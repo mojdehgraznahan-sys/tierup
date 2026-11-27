@@ -23,6 +23,8 @@ export const hoursFor = (durationMin: number) => Math.round((durationMin / 60) *
 /** Sessions a tutor can log: completed, or confirmed and already over. Never no-shows or cancellations. */
 function loggable(now: Date): Prisma.TutoringSessionWhereInput {
   return {
+    // Independent (paid) sessions never earn service hours.
+    path: "school",
     OR: [{ status: "completed" }, { status: "confirmed", startsAt: { lt: now } }],
   };
 }
@@ -118,7 +120,7 @@ export async function hoursExport(tutorId: string, now = new Date()) {
   const year = schoolYear(now);
   const tutor = await db.user.findUniqueOrThrow({ where: { id: tutorId }, include: { school: { include: { slots: true } } } });
   const logs = await db.hourLog.findMany({
-    where: { tutorId, session: { startsAt: { gte: year.start, lt: year.end } } },
+    where: { tutorId, session: { path: "school", startsAt: { gte: year.start, lt: year.end } } },
     include: { session: { include: { subject: true, learner: { select: { name: true } } } }, reviewedBy: { select: { name: true } } },
     orderBy: { session: { startsAt: "asc" } },
   });

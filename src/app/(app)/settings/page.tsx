@@ -3,27 +3,39 @@ import {
   AvailabilitySection,
   BasicsSection,
   BioSection,
+  IndependentSubjectsSection,
   LearnerSubjectsSection,
   ParentFyiSection,
   ParentSection,
+  PathsSection,
   PrivacySection,
   StaffNameSection,
   TutorSubjectsSection,
 } from "@/components/settings/sections";
 import { requireOnboarded } from "@/server/policies/session";
-import { subjectGroups } from "@/server/services/catalog";
+import { schoolGroups, subjectGroups } from "@/server/services/catalog";
 import { settingsView } from "@/server/services/profile";
-import { parentConsentEnabled, transcriptsEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled, transcriptsEnabled } from "@/server/policies/rules";
 import { currentConsents } from "@/server/services/privacy-consent";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireOnboarded();
-  const [v, groups, consents] = await Promise.all([settingsView(user.id), subjectGroups(), currentConsents(user.id)]);
+  const showPaths = independentPathEnabled();
+  const [v, groups, consents, schools] = await Promise.all([
+    settingsView(user.id),
+    subjectGroups(),
+    currentConsents(user.id),
+    showPaths ? schoolGroups() : Promise.resolve([]),
+  ]);
   const isStaff = v.roles.includes("staff");
   const isLearner = v.roles.includes("learner");
   const isTutor = v.roles.includes("tutor");
+  // Accounts from before the two paths have no rows and are on the school path.
+  const onPath = (path: "school" | "independent") => v.paths.some((p) => p.path === path) || (path === "school" && !v.paths.length);
+  const schoolTutor = isTutor && onPath("school");
+  const independentOnly = !onPath("school");
 
   return (
     <div className="flex max-w-[720px] flex-col gap-6">
@@ -35,12 +47,35 @@ export default async function SettingsPage() {
       {isStaff ? (
         <StaffNameSection name={v.staffName} />
       ) : (
-        <BasicsSection firstName={v.firstName} lastName={v.lastName} grade={v.grade} schoolEmail={v.schoolEmail} formats={v.formats} />
+        <BasicsSection
+          firstName={v.firstName}
+          lastName={v.lastName}
+          grade={v.grade}
+          schoolEmail={v.schoolEmail}
+          formats={v.formats}
+          independentOnly={independentOnly}
+        />
+      )}
+      {showPaths && (isLearner || isTutor) && (
+        <PathsSection
+          paths={v.paths}
+          isTutor={isTutor}
+          hasSchool={!!v.school}
+          grade={v.grade}
+          hasBirthDate={v.hasBirthDate}
+          minor={v.minor}
+          hasLocation={v.hasLocation}
+          consentApproved={v.consent?.status === "approved"}
+          schoolGroups={schools}
+        />
       )}
       {isTutor && <BioSection bio={v.bio} />}
-      {(isLearner || isTutor) && <AvailabilitySection slots={v.slots} selected={v.availability} hasSchool={!!v.school} />}
+      {(isLearner || isTutor) && (
+        <AvailabilitySection slots={v.slots} selected={v.availability} hasSchool={!!v.school} independentBlocks={independentOnly ? v.availabilityBlocks : undefined} />
+      )}
       {isLearner && <LearnerSubjectsSection subjects={v.learnerSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
-      {isTutor && <TutorSubjectsSection subjects={v.tutorSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
+      {schoolTutor && <TutorSubjectsSection subjects={v.tutorSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
+      {isTutor && onPath("independent") && <IndependentSubjectsSection subjects={v.independentSubjects} />}
       {(isLearner || isTutor) && <PrivacySection askTranscripts={transcriptsEnabled()} transcripts={consents.transcripts} analytics={consents.analytics} />}
       {!parentConsentEnabled() && isLearner && <ParentFyiSection parentEmail={v.parentFyi.email} on={v.parentFyi.on} />}
       {parentConsentEnabled() && v.consent && <ParentSection parentEmail={v.consent.parentEmail} status={v.consent.status} sendSummaries={v.consent.sendSummaries} />}

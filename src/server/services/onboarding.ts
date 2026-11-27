@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import type { Format, Prisma, Subject } from "@prisma/client";
 import { db } from "@/server/db";
 import { demoSchoolsEnabled, staffDomainsRelaxed } from "@/server/demo";
-import { parentConsentEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import { independentAgeProblem, isMinor } from "@/server/policies/independent";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentConsentEmail } from "@/server/email/templates";
@@ -36,24 +37,38 @@ const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 const WEEKDAYS = [1, 2, 3, 4, 5];
 
 /**
- * Finishes student onboarding: profile, school, subjects (with a pending per-subject approval
- * for tutors), availability and a pending parent consent. Emails go out after the commit.
+ * Finishes student onboarding on either path.
+ * - School: profile, school, subjects (with a pending per-subject approval for tutors),
+ *   availability and a pending parent consent (when PARENT_CONSENT is on).
+ * - Independent: no school and no teacher approval; tutor subjects are active right away. Under-18s
+ *   always need parent consent here, whatever PARENT_CONSENT says.
+ * Emails go out after the commit.
  */
-export async function completeOnboarding(userId: string, raw: OnboardingInput) {
+export async function completeOnboarding(userId: string, raw: OnboardingInput, now = new Date()) {
   const input = onboardingSchema.parse(raw);
   const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (user.onboardedAt) throw new UserError("You've already finished signing up.");
 
+  const independent = input.path === "independent";
+  if (independent && !independentPathEnabled()) throw new UserError("Independent tutoring isn't open yet.");
+
+  const birthDate = independent ? new Date(`${input.birthDate}T00:00:00Z`) : null;
+  if (birthDate) {
+    const problem = Number.isNaN(birthDate.getTime()) ? "Check your date of birth." : independentAgeProblem(input.role, birthDate, now);
+    if (problem) throw new UserError(problem);
+  }
+
   const ownEmail = user.email.toLowerCase();
-  const consentOn = parentConsentEnabled();
+  const consentOn = independent ? isMinor(birthDate, now) : parentConsentEnabled();
   if (consentOn && !input.parentEmail) throw new UserError("Enter your parent's email.");
   if (consentOn && input.parentEmail === ownEmail) throw new UserError("Enter your parent's email, not your own.");
 
+  const schoolChoice = independent ? null : input.school!;
   const school =
-    input.school.kind === "listed"
-      ? await db.school.findUnique({ where: { id: input.school.schoolId }, include: { slots: true } })
+    schoolChoice?.kind === "listed"
+      ? await db.school.findUnique({ where: { id: schoolChoice.schoolId }, include: { slots: true } })
       : null;
-  if (input.school.kind === "listed") {
+  if (schoolChoice?.kind === "listed") {
     if (!school || (school.isDemo && !demoSchoolsEnabled())) throw new UserError("Pick your school from the list.");
   }
 
@@ -62,13 +77,14 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
   const catalog = await db.subject.findMany({ where: { id: { in: catalogIds }, isCustom: false } });
   if (catalog.length !== new Set(catalogIds).size) throw new UserError("One of those subjects isn't available. Please reselect.");
 
+  const classes = independent ? {} : input.classes;
   if (input.role === "learner") {
-    for (const info of Object.values(input.classes)) assertClassTeacher(info.teacherEmail || undefined, [ownEmail], school?.staffEmailDomains ?? []);
+    for (const info of Object.values(classes)) assertClassTeacher(info.teacherEmail || undefined, [ownEmail], school?.staffEmailDomains ?? []);
   }
   const parentFyi = !consentOn && input.role === "learner" && input.parentEmail ? input.parentEmail : null;
   if (parentFyi === ownEmail) throw new UserError("Enter your parent's email, not your own.");
 
-  if (input.role === "tutor") {
+  if (input.role === "tutor" && !independent) {
     const domains = staffDomainsRelaxed() ? [] : (school?.staffEmailDomains ?? []);
     for (const { teacherEmail } of Object.values(input.endorsements)) {
       if (teacherEmail === ownEmail) throw new UserError("Your endorsing teacher can't be you. Enter a teacher's email.");
@@ -78,7 +94,8 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
     }
   }
 
-  const formats: Format[] = input.format === "both" ? ["in_person", "online"] : [input.format];
+  // Independent sessions are online only, on Google Meet.
+  const formats: Format[] = independent ? ["online"] : input.format === "both" ? ["in_person", "online"] : [input.format];
   const token = newToken();
   const fullName = `${input.firstName} ${input.lastName}`;
 
@@ -96,13 +113,15 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
         name: fullName,
         roles: [input.role],
         schoolId: school?.id ?? null,
-        grade: input.grade,
-        schoolEmail: input.schoolEmail || null,
+        grade: input.grade ?? null,
+        schoolEmail: independent ? null : input.schoolEmail || null,
+        ...(independent ? { birthDate, city: input.city, region: input.region, timeZone: input.timeZone || null } : {}),
         formats,
         availabilityBlocks: input.blocks,
-        onboardedAt: new Date(),
+        onboardedAt: now,
       },
     });
+    await tx.pathProfile.create({ data: { userId, role: input.role, path: input.path } });
 
     if (school) {
       const slots = school.slots.filter((s) => (input.blocks as string[]).includes(s.block));
@@ -115,7 +134,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
     if (input.role === "learner") {
       await tx.learnerSubject.createMany({
         data: input.subjectKeys.map((k) => {
-          const info = input.classes[k] ?? {};
+          const info = classes[k] ?? {};
           return {
             userId,
             subjectId: subjectIdForKey(k),
@@ -127,6 +146,14 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
         skipDuplicates: true,
       });
       if (parentFyi) await tx.user.update({ where: { id: userId }, data: { parentEmail: parentFyi, parentOptOutToken: newToken() } });
+    } else if (independent) {
+      // No teacher approval: the subjects are active once the tutor finishes setup (rate, payout, ID).
+      await tx.independentTutorProfile.create({ data: { tutorId: userId } });
+      await tx.independentTutorSubject.createMany({
+        data: input.subjectKeys.map((k) => ({ tutorId: userId, subjectId: subjectIdForKey(k) })),
+        skipDuplicates: true,
+      });
+      await tx.tutorStatus.upsert({ where: { tutorId: userId }, create: { tutorId: userId }, update: {} });
     } else {
       const teacherEmails = [...new Set(Object.values(input.endorsements).map((e) => e.teacherEmail))];
       const staff = school
@@ -149,11 +176,11 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
     if (consentOn && input.parentEmail) await tx.parentConsent.upsert({
       where: { studentId: userId },
       create: { studentId: userId, parentEmail: input.parentEmail, token, sendSummaries: input.sendSummaries },
-      update: { parentEmail: input.parentEmail, token, sendSummaries: input.sendSummaries, status: "pending", decidedAt: null, lastSentAt: new Date() },
+      update: { parentEmail: input.parentEmail, token, sendSummaries: input.sendSummaries, status: "pending", decidedAt: null, lastSentAt: now },
     });
 
-    if (input.school.kind === "unlisted") {
-      await tx.schoolWaitlist.create({ data: { kind: "student", email: user.email, schoolName: input.school.schoolName } });
+    if (schoolChoice?.kind === "unlisted") {
+      await tx.schoolWaitlist.create({ data: { kind: "student", email: user.email, schoolName: schoolChoice.schoolName } });
     }
 
   });
@@ -168,17 +195,21 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput) {
         schoolName: school?.name ?? null,
         role: input.role,
         url: `${appUrl()}/consent/${token}`,
+        path: input.path,
       }),
     );
   }
-  if (input.role === "tutor") {
+  if (input.role === "tutor" && !independent) {
     const requested = await db.tutorSubject.findMany({ where: { tutorId: userId }, select: { id: true } });
     await notifyTeachersOfRequests(requested.map((r) => r.id));
   }
 
-  return input.role === "tutor"
-    ? { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" }
-    : { redirectTo: "/home", toast: consentOn ? "Consent link sent to your parent" : "You're all set" };
+  if (input.role === "tutor") {
+    return independent
+      ? { redirectTo: "/dashboard", toast: consentOn ? "Consent link sent to your parent" : "You're signed up" }
+      : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
+  }
+  return { redirectTo: "/home", toast: consentOn ? "Consent link sent to your parent" : "You're all set" };
 }
 
 /**

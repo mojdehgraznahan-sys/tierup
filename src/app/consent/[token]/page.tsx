@@ -17,13 +17,25 @@ const SAFETY = [
   "School staff can see every chat and session, and anyone can report a problem.",
 ];
 
+/** The independent (paid) path: no school, so the safety story is different. */
+const INDEPENDENT_SAFETY = [
+  "Independent tutors pass an ID check before anyone can book them.",
+  "Paid sessions happen only online, on a private, one-time Google Meet.",
+  "TierUp's safety team can see every chat, and anyone can report a problem.",
+  "Payment is held until the session happens, and refunds are reviewed by TierUp.",
+];
+
 export default async function ConsentPage({ params }: Props) {
-  if (!parentConsentEnabled()) notFound();
   const { token } = await params;
   const consent = await getConsentByToken(token);
   if (!consent) notFound();
 
   const { student } = consent;
+  // Independent minors always need consent; the school path only while PARENT_CONSENT is on.
+  const independent = student.paths.some((p) => p.path === "independent");
+  const schoolPath = parentConsentEnabled() && (!independent || student.paths.some((p) => p.path === "school"));
+  if (!independent && !schoolPath) notFound();
+  const safety = [...(schoolPath ? SAFETY : []), ...(independent ? INDEPENDENT_SAFETY : [])];
   const name = displayName(student.name);
   const tutor = student.roles.includes("tutor");
 
@@ -44,13 +56,15 @@ export default async function ConsentPage({ params }: Props) {
             {name} wants to {tutor ? "tutor on" : "get help on"} TierUp
           </h1>
           <p className="muted m-0">
-            {[gradeLabel(student.grade) && `${gradeLabel(student.grade)} grade`, student.school?.name].filter(Boolean).join(" · ")}
+            {[gradeLabel(student.grade) && `${gradeLabel(student.grade)} grade`, student.school?.name ?? (student.city && student.region ? `${student.city}, ${student.region}` : null)]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
 
         <Card blueprint kicker="How TierUp keeps students safe" className="gap-3 p-6">
           <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-            {SAFETY.map((s) => (
+            {safety.map((s) => (
               <li key={s} className="flex gap-2">
                 <span className="text-accent-700">✓</span>
                 {s}
@@ -58,7 +72,9 @@ export default async function ConsentPage({ params }: Props) {
             ))}
           </ul>
           <p className="muted m-0 text-sm">
-            {tutor
+            {tutor && !schoolPath
+              ? "Payouts go to an account a parent or guardian holds, and you'll confirm it."
+              : tutor
               ? "Tutors earn volunteer service hours that their teachers sign off on."
               : "You'll get an email whenever they book a session"}
             {!tutor && (consent.sendSummaries ? ", plus a short summary after each one." : ".")}
@@ -82,7 +98,7 @@ export default async function ConsentPage({ params }: Props) {
               </Tag>
               <span className="text-sm">
                 {consent.status === "approved"
-                  ? `Thanks! ${name} can now ${tutor ? "tutor once a teacher approves their subjects" : "book sessions"}.`
+                  ? `Thanks! ${name} can now ${tutor ? (schoolPath ? "tutor once a teacher approves their subjects" : "finish setting up to tutor") : "book sessions"}.`
                   : `${name} can browse, but can't book or tutor.`}
               </span>
             </div>

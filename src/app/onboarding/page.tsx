@@ -5,15 +5,17 @@ import { OnboardingWizard } from "@/components/onboarding/wizard";
 import { homePathFor, requireUser } from "@/server/policies/session";
 import { schoolGroups, subjectGroups } from "@/server/services/catalog";
 import { firstName } from "@/lib/names";
-import { parentConsentEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import { dollars, feeConfig } from "@/server/policies/independent";
 
 export const metadata: Metadata = { title: "Sign up" };
 
-type Props = { searchParams: Promise<{ role?: string }> };
+type Props = { searchParams: Promise<{ role?: string; path?: string }> };
 
 export default async function OnboardingPage({ searchParams }: Props) {
-  const { role } = await searchParams;
-  const user = await requireUser(`/onboarding${role ? `?role=${encodeURIComponent(role)}` : ""}`);
+  const { role, path } = await searchParams;
+  const qs = new URLSearchParams({ ...(role ? { role } : {}), ...(path ? { path } : {}) }).toString();
+  const user = await requireUser(`/onboarding${qs ? `?${qs}` : ""}`);
   if (user.onboardedAt) redirect(homePathFor(user));
 
   const [schools, subjects] = await Promise.all([schoolGroups(), subjectGroups()]);
@@ -24,6 +26,9 @@ export default async function OnboardingPage({ searchParams }: Props) {
       <PublicHeader right={<ExitLink />} />
       <OnboardingWizard
         initialRole={role === "tutor" ? "tutor" : "learner"}
+        independentEnabled={independentPathEnabled()}
+        initialPath={path === "independent" ? "independent" : "school"}
+        minRateLabel={dollars(feeConfig().minRateCents)}
         consentEnabled={parentConsentEnabled()}
         initialFirstName={firstName(user.name)}
         initialLastName={nameParts.length > 1 ? nameParts.slice(1).join(" ") : ""}

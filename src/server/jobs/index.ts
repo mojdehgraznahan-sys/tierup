@@ -93,7 +93,8 @@ export async function endMeetings(now = new Date()) {
 /** Emails staff at the involved school(s) about each new report. */
 export async function alertStaffOfReports(now = new Date()) {
   const reports = await db.report.findMany({
-    where: { staffNotifiedAt: null },
+    // Independent-path reports go to Trust & Safety, never to school staff.
+    where: { staffNotifiedAt: null, path: "school" },
     include: { againstUser: { select: { name: true, schoolId: true } }, reporter: { select: { schoolId: true } } },
   });
   let alerted = 0;

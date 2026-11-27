@@ -13,7 +13,7 @@ const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 export async function getConsentByToken(token: string) {
   return db.parentConsent.findUnique({
     where: { token },
-    include: { student: { include: { school: true } } },
+    include: { student: { include: { school: true, paths: true } } },
   });
 }
 
@@ -33,7 +33,7 @@ export async function decideConsent(token: string, decision: "approved" | "decli
 export async function resendConsent(studentId: string) {
   const consent = await db.parentConsent.findUnique({
     where: { studentId },
-    include: { student: { include: { school: true } } },
+    include: { student: { include: { school: true, paths: true } } },
   });
   if (!consent) throw new UserError("There's no consent request on your account.");
   if (consent.status === "approved") throw new UserError("Your parent already approved.");
@@ -49,6 +49,7 @@ export async function resendConsent(studentId: string) {
       schoolName: student.school?.name ?? null,
       role: student.roles.includes("tutor") ? "tutor" : "learner",
       url: `${appUrl()}/consent/${consent.token}`,
+      path: student.paths.some((p) => p.path === "independent") ? "independent" : "school",
     }),
   );
 }

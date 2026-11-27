@@ -1,4 +1,5 @@
 import "server-only";
+import { isMinor } from "@/server/policies/independent";
 import { z } from "zod";
 import type { Format, Prisma } from "@prisma/client";
 import { db } from "@/server/db";
@@ -25,6 +26,8 @@ export async function settingsView(userId: string) {
       availability: true,
       learnerSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
       tutorSubjects: { include: { subject: true, endorser: { select: { name: true } } }, orderBy: { subject: { name: "asc" } } },
+      paths: true,
+      independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
     },
   });
   const parts = user.name?.trim().split(/\s+/) ?? [];
@@ -40,6 +43,7 @@ export async function settingsView(userId: string) {
     school: user.school ? { name: user.school.name, staffDomain: staffDomainsRelaxed() ? null : (user.school.staffEmailDomains[0] ?? null) } : null,
     slots: (user.school?.slots ?? []).filter((s) => s.block !== "weekend").map((s) => ({ id: s.id, label: s.label })),
     availability: user.availability.map((a) => `${a.weekday}:${a.slotId}`),
+    availabilityBlocks: user.availabilityBlocks,
     learnerSubjects: user.learnerSubjects.map((l) => ({
       id: l.subjectId,
       name: l.subject.name,
@@ -55,6 +59,12 @@ export async function settingsView(userId: string) {
       status: t.status,
       teacher: t.endorser?.name ?? t.endorserEmail ?? null,
     })),
+    paths: user.paths.map((p) => ({ role: p.role, path: p.path })),
+    hasBirthDate: !!user.birthDate,
+    /** Null until we know their date of birth. */
+    minor: user.birthDate ? isMinor(user.birthDate) : null,
+    hasLocation: !!user.city && !!user.region,
+    independentSubjects: user.independentSubjects.map((s) => s.subject.name),
     consent: user.consent ? { parentEmail: user.consent.parentEmail, status: user.consent.status, sendSummaries: user.consent.sendSummaries } : null,
   };
 }
@@ -64,23 +74,32 @@ export async function settingsView(userId: string) {
 export const basicsSchema = z.object({
   firstName: z.string().trim().min(1, "Enter your first name").max(40),
   lastName: z.string().trim().min(1, "Enter your last name").max(40),
-  grade: z.number().int().min(9).max(12).optional(),
+  /** Null: not in high school (independent path only). */
+  grade: z.number().int().min(9).max(12).nullable().optional(),
   schoolEmail: z.union([email, z.literal("")]).optional(),
   format: z.enum(["in_person", "online", "both"]).optional(),
 });
 
 export async function updateBasics(userId: string, raw: z.input<typeof basicsSchema>) {
   const input = basicsSchema.parse(raw);
-  const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, include: { paths: true } });
   const student = user.roles.includes("learner") || user.roles.includes("tutor");
-  const formats: Format[] | undefined =
-    student && input.format ? (input.format === "both" ? ["in_person", "online"] : [input.format]) : undefined;
+  // Independent-only accounts meet online only and may be past high school.
+  const independentOnly = user.paths.length > 0 && !user.paths.some((p) => p.path === "school");
+  const formats: Format[] | undefined = independentOnly
+    ? ["online"]
+    : student && input.format
+      ? input.format === "both"
+        ? ["in_person", "online"]
+        : [input.format]
+      : undefined;
   await db.user.update({
     where: { id: userId },
     data: {
       name: `${input.firstName} ${input.lastName}`,
       ...(student && input.grade ? { grade: input.grade } : {}),
-      ...(student ? { schoolEmail: input.schoolEmail || null } : {}),
+      ...(student && independentOnly && input.grade === null ? { grade: null } : {}),
+      ...(student && !independentOnly ? { schoolEmail: input.schoolEmail || null } : {}),
       ...(formats ? { formats } : {}),
     },
   });

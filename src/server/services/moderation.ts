@@ -100,6 +100,7 @@ export async function hoursQueue(staff: Staff) {
   const logs = await db.hourLog.findMany({
     where: {
       tutor: { schoolId },
+      session: { path: "school" },
       OR: [{ status: "logged" }, { reviewedAt: { gte: new Date(Date.now() - DECIDED_WINDOW_MS) } }],
     },
     include: {
@@ -136,7 +137,7 @@ async function decideHours(staff: Staff, ids: string[], decision: "approved" | "
       id: { in: ids },
       status: "logged",
       tutor: { schoolId },
-      ...(requireConfirmed ? { session: { learnerConfirmedAt: { not: null } } } : {}),
+      session: { path: "school", ...(requireConfirmed ? { learnerConfirmedAt: { not: null } } : {}) },
     },
     include: { tutor: true, session: { include: { subject: true, learner: { include: { school: { include: { slots: true } } } } } } },
   });
@@ -183,7 +184,7 @@ export async function approveAllConfirmed(staff: Staff) {
   const schoolId = schoolOf(staff);
   const ids = (
     await db.hourLog.findMany({
-      where: { status: "logged", tutor: { schoolId }, session: { learnerConfirmedAt: { not: null } } },
+      where: { status: "logged", tutor: { schoolId }, session: { path: "school", learnerConfirmedAt: { not: null } } },
       select: { id: true },
     })
   ).map((l) => l.id);
@@ -197,7 +198,7 @@ export async function approveAllConfirmed(staff: Staff) {
 export async function reportsQueue(staff: Staff) {
   const schoolId = schoolOf(staff);
   const reports = await db.report.findMany({
-    where: { OR: [{ againstUser: { schoolId } }, { reporter: { schoolId } }] },
+    where: { path: "school", OR: [{ againstUser: { schoolId } }, { reporter: { schoolId } }] },
     include: {
       reporter: { select: { name: true, roles: true } },
       againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true } },
@@ -260,7 +261,7 @@ export async function reportsQueue(staff: Staff) {
 async function ownReport(staff: Staff, id: string) {
   const schoolId = schoolOf(staff);
   const report = await db.report.findFirst({
-    where: { id, OR: [{ againstUser: { schoolId } }, { reporter: { schoolId } }] },
+    where: { id, path: "school", OR: [{ againstUser: { schoolId } }, { reporter: { schoolId } }] },
     include: {
       againstUser: { include: { consent: true, tutorStatus: true } },
       reporter: { include: { consent: true } },
@@ -362,7 +363,7 @@ const STATUS_LABEL = { requested: "Requested", confirmed: "Confirmed", completed
 export async function sessionLog(staff: Staff, limit = 100) {
   const schoolId = schoolOf(staff);
   const sessions = await db.tutoringSession.findMany({
-    where: { OR: [{ tutor: { schoolId } }, { learner: { schoolId } }] },
+    where: { path: "school", OR: [{ tutor: { schoolId } }, { learner: { schoolId } }] },
     include: {
       tutor: { select: { id: true, name: true } },
       learner: { select: { id: true, name: true, school: { include: { slots: true } } } },

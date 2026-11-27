@@ -36,7 +36,8 @@ export async function stopTeacherDigest(email: string, sig: string): Promise<boo
 export async function sendTeacherDigests(now = new Date()) {
   // Claim everything new in one statement; overlapping runs each get their own rows.
   const { count } = await db.sessionSummary.updateMany({
-    where: { generatedAt: { not: null, gte: new Date(now.getTime() - LOOKBACK_DAYS * 86400000) }, teacherDigestedAt: null },
+    // School teachers only hear about school-path sessions.
+    where: { generatedAt: { not: null, gte: new Date(now.getTime() - LOOKBACK_DAYS * 86400000) }, teacherDigestedAt: null, session: { path: "school" } },
     data: { teacherDigestedAt: now },
   });
   if (count === 0) return { teachers: 0, sessions: 0 };

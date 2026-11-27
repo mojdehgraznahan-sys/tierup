@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { US_STATES } from "@/server/policies/independent";
 
 // Shared by the onboarding wizard (client-side step checks) and the server action.
 
@@ -32,13 +33,24 @@ export type ClassInfo = z.input<typeof classInfoSchema>;
 export const onboardingSchema = z
   .object({
     role: z.enum(["learner", "tutor"]),
+    /** "independent" needs no school: paid sessions, no teacher approval (INDEPENDENT_PATH=on). */
+    path: z.enum(["school", "independent"]).default("school"),
     firstName: z.string().trim().min(1, "Enter your first name").max(40),
     lastName: z.string().trim().min(1, "Enter your last name").max(40),
-    school: z.discriminatedUnion("kind", [
-      z.object({ kind: z.literal("listed"), schoolId: z.string().min(1, "Pick your school") }),
-      z.object({ kind: z.literal("unlisted"), schoolName: z.string().trim().min(2, "Tell us your school's name").max(120) }),
-    ]),
-    grade: z.number().int().min(9).max(12),
+    // School path only.
+    school: z
+      .discriminatedUnion("kind", [
+        z.object({ kind: z.literal("listed"), schoolId: z.string().min(1, "Pick your school") }),
+        z.object({ kind: z.literal("unlisted"), schoolName: z.string().trim().min(2, "Tell us your school's name").max(120) }),
+      ])
+      .optional(),
+    // Required on the school path; optional on the independent path (college students, adults).
+    grade: z.number().int().min(9).max(12).nullable().optional(),
+    // Independent path only.
+    birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth").optional(),
+    city: z.string().trim().max(60, "Keep the city under 60 characters").optional(),
+    region: z.enum(US_STATES).optional(),
+    timeZone: z.string().max(64).optional(),
     schoolEmail: z.union([email, z.literal("")]).optional(),
     subjectKeys: z.array(z.string().min(1)).min(1, "Pick at least one subject").max(40),
     endorsements: z
@@ -58,12 +70,20 @@ export const onboardingSchema = z
     sendSummaries: z.boolean().default(true),
   })
   .superRefine((v, ctx) => {
+    if (v.path === "school") {
+      if (!v.school) ctx.addIssue({ code: "custom", path: ["school"], message: "Pick your school" });
+      if (v.grade == null) ctx.addIssue({ code: "custom", path: ["grade"], message: "Pick your grade" });
+    } else {
+      if (!v.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: "Enter your date of birth" });
+      if (!v.city || v.city.length < 2) ctx.addIssue({ code: "custom", path: ["city"], message: "Enter your city" });
+      if (!v.region) ctx.addIssue({ code: "custom", path: ["region"], message: "Pick your state" });
+    }
     for (const key of v.subjectKeys) {
       if (isCustomKey(key) && (customName(key).trim().length < 2 || customName(key).length > 60)) {
         ctx.addIssue({ code: "custom", path: ["subjectKeys"], message: "Custom course names need 2–60 characters" });
       }
     }
-    if (v.role === "tutor") {
+    if (v.role === "tutor" && v.path === "school") {
       const missing = v.subjectKeys.filter((k) => !v.endorsements[k]);
       if (missing.length) {
         ctx.addIssue({ code: "custom", path: ["endorsements"], message: "Add a teacher's email for every subject you want to teach" });

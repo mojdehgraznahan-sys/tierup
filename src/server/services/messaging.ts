@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Role } from "@prisma/client";
+import type { Path, Role } from "@prisma/client";
 import { db } from "@/server/db";
 import { micWindow } from "@/server/services/transcripts";
 import { UserError } from "@/server/errors";
@@ -34,15 +34,17 @@ const threadInclude = {
 
 /**
  * Who may see a thread: its learner and tutor, plus staff at either person's school
- * ("School staff can view this chat"). Returns null when the viewer has no access.
+ * ("School staff can view this chat"). Independent threads are never visible to school staff.
+ * Returns null when the viewer has no access.
  */
 export function threadRole(
   viewer: Viewer,
-  thread: { learnerId: string; tutorId: string; learner: { schoolId: string | null }; tutor: { schoolId: string | null } },
+  thread: { learnerId: string; tutorId: string; path: Path; learner: { schoolId: string | null }; tutor: { schoolId: string | null } },
 ): ThreadRole | null {
   if (thread.learnerId === viewer.id) return "learner";
   if (thread.tutorId === viewer.id) return "tutor";
   if (
+    thread.path === "school" &&
     viewer.roles.includes("staff") &&
     viewer.schoolId &&
     (thread.learner.schoolId === viewer.schoolId || thread.tutor.schoolId === viewer.schoolId)

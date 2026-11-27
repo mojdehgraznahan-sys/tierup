@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ConsentBanner } from "@/components/app/consent-banner";
 import { parentConsentEnabled } from "@/server/policies/rules";
+import { dollars, independentSetup, isMinor, rateFor } from "@/server/policies/independent";
 import { CompletedSessions } from "@/components/dashboard/completed-sessions";
 import { RequestInbox } from "@/components/dashboard/request-inbox";
 import { ActionButton } from "@/components/staff/action-button";
@@ -38,6 +39,9 @@ function expiresIn(date: Date) {
 
 export default async function TutorDashboardPage() {
   const user = await requireOnboarded(["tutor"]);
+  const paths = await db.pathProfile.findMany({ where: { userId: user.id, role: "tutor" } });
+  // Accounts from before the two paths have no rows and are on the school path.
+  if (paths.length && !paths.some((p) => p.path === "school")) return <IndependentDashboard userId={user.id} />;
   const [hours, upcoming, inbox, weekCount, subjects, toWrapUp] = await Promise.all([
     tutorHours(user.id),
     upcomingForTutor(user.id),
@@ -210,6 +214,91 @@ export default async function TutorDashboardPage() {
           You show up to learners for a subject once {parentConsentEnabled() && "your parent has consented and "}a teacher approves
           it.
         </p>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * Independent-only tutors: no service hours, no teacher approval. Until earnings and payouts land
+ * (screen 2j), this shows what's left to set up and the subjects with their rates.
+ */
+async function IndependentDashboard({ userId }: { userId: string }) {
+  const [user, upcoming] = await Promise.all([
+    db.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: {
+        consent: true,
+        tutorStatus: true,
+        independentTutor: true,
+        independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
+      },
+    }),
+    upcomingForTutor(userId),
+  ]);
+  const minor = isMinor(user.birthDate);
+  const steps = independentSetup({ profile: user.independentTutor, minor, consentApproved: user.consent?.status === "approved" });
+  const left = steps.filter((s) => !s.done);
+  const base = user.independentTutor?.baseRateCents ?? null;
+
+  return (
+    <div className="flex flex-col">
+      <div className="pt-8 pb-5">
+        <span className="kicker">Tutor dashboard</span>
+        <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <Tag tone="accent-2">Independent</Tag>
+          {base && <span className="muted">Rate: {dollars(base)}/hr</span>}
+        </div>
+      </div>
+
+      {minor && user.consent && user.consent.status !== "approved" && (
+        <div className="mb-6">
+          <ConsentBanner status={user.consent.status} parentEmail={user.consent.parentEmail} blocked="tutor" />
+        </div>
+      )}
+      {user.tutorStatus?.paused && (
+        <p role="status" className="mt-0 mb-6 border border-accent-2-300 bg-accent-2-100 px-4 py-3 text-sm text-accent-2-800">
+          Your tutoring is paused. You&apos;re hidden from learners until it&apos;s lifted.
+        </p>
+      )}
+
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
+        <Card kicker="Finish setting up" className="gap-2.5 p-5">
+          <ul className="m-0 flex list-none flex-col p-0">
+            {steps.map((s) => (
+              <li key={s.key} className="flex items-center justify-between gap-2 border-t border-divider py-2.5 first:border-t-0">
+                <span className="text-sm">{s.label}</span>
+                <Tag tone={s.done ? "accent" : "neutral"}>{s.done ? "✓ Done" : "To do"}</Tag>
+              </li>
+            ))}
+          </ul>
+          <span className="muted text-xs">
+            {left.length ? "Learners can find you once these are done." : "Setup is done."}
+          </span>
+        </Card>
+
+        <Card kicker="Your upcoming sessions" className="gap-2.5 p-5">
+          {upcoming.length === 0 && <span className="muted border-t border-divider pt-2.5 text-[13px]">Nothing booked yet.</span>}
+          {upcoming.map((s) => (
+            <Link key={s.id} href={`/sessions/${s.threadId}`} className="border-t border-divider py-2.5 font-semibold text-ink no-underline hover:text-accent-700">
+              {s.when} · {s.subjectName} · with {s.learnerName}
+            </Link>
+          ))}
+        </Card>
+      </div>
+
+      <Card kicker="Subjects & rates" className="mt-9 gap-0">
+        {user.independentSubjects.map((s) => {
+          const rate = rateFor(base, s.rateCents);
+          return (
+            <div key={s.subjectId} className="flex flex-wrap items-center justify-between gap-2 border-t border-divider py-2.5 first-of-type:border-t-0">
+              <b className="h text-lg">{s.subject.name}</b>
+              <Tag tone="accent-2">{rate ? `${dollars(rate)}/hr${s.rateCents ? "" : " · base"}` : "Rate not set"}</Tag>
+            </div>
+          );
+        })}
+        <p className="muted m-0 pt-3 text-[13px]">No teacher approval on the independent path. Your subjects are active once setup is done.</p>
       </Card>
     </div>
   );

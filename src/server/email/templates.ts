@@ -56,7 +56,28 @@ export function parentConsentEmail(opts: {
   schoolName: string | null;
   role: "learner" | "tutor";
   url: string;
+  /** The independent (paid) path explains payments and payouts instead of school oversight. */
+  path?: "school" | "independent";
 }): Email {
+  if (opts.path === "independent") {
+    const what =
+      opts.role === "tutor"
+        ? `${opts.studentName} wants to tutor for pay on TierUp, as an independent tutor.`
+        : `${opts.studentName} wants to book paid sessions with independent student tutors on TierUp.`;
+    return build(opts.to, `${opts.studentName} needs your consent to use TierUp`, {
+      kicker: "Parent consent",
+      title: `Approve ${opts.studentName} for TierUp`,
+      paragraphs: [
+        what,
+        "Independent sessions are paid and happen only online, on a private one-time Google Meet. Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem.",
+        opts.role === "tutor"
+          ? "Payouts for tutors under 18 go to an account a parent or guardian holds, which you'll confirm."
+          : "You'll approve and pay for each session before it's booked.",
+        `Your child can browse now, but can't ${opts.role === "tutor" ? "tutor" : "book"} until you approve.`,
+      ],
+      cta: { label: "Review and respond", url: opts.url },
+    });
+  }
   const what =
     opts.role === "tutor"
       ? `${opts.studentName} wants to tutor other students on TierUp and earn service hours.`

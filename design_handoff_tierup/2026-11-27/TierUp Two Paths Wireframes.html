@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TierUp: Two paths (school-connected and independent) wireframes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600&display=swap">
+<style>
+/* ---- Design-system base (Industry: blueprint frame, components) ---- */
+/* Industry — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
+
+:root {
+  --color-bg: #f2f2f3;
+  --color-surface: #e9e9ea;
+  --color-text: #1d1f20;
+  --color-accent: #5980a6;
+  --color-accent-2: #728fab;
+  --color-divider: color-mix(in srgb, #1d1f20 16%, transparent);
+
+  /* Tonal ramps — generated in OKLCH on one shared lightness scale, so the
+     same step of any role matches the others in visual value. */
+  --color-neutral-100: #f5f5f8;
+  --color-neutral-200: #e7e7ea;
+  --color-neutral-300: #d4d4d7;
+  --color-neutral-400: #b7b7ba;
+  --color-neutral-500: #98989b;
+  --color-neutral-600: #7a7a7d;
+  --color-neutral-700: #5d5d60;
+  --color-neutral-800: #424244;
+  --color-neutral-900: #2b2b2d;
+
+  --color-accent-100: #eef6ff;
+  --color-accent-200: #d6ebff;
+  --color-accent-300: #b5d9fd;
+  --color-accent-400: #94bce3;
+  --color-accent-500: #749dc4;
+  --color-accent-600: #597ea3;
+  --color-accent-700: #416180;
+  --color-accent-800: #2c455d;
+  --color-accent-900: #1d2d3d;
+
+  --color-accent-2-100: #eef6ff;
+  --color-accent-2-200: #d6ebff;
+  --color-accent-2-300: #bdd8f2;
+  --color-accent-2-400: #9ebbd8;
+  --color-accent-2-500: #7e9cb8;
+  --color-accent-2-600: #627d98;
+  --color-accent-2-700: #486077;
+  --color-accent-2-800: #314457;
+  --color-accent-2-900: #1f2d3a;
+
+  --font-heading: "Barlow Condensed", system-ui, sans-serif;
+  --font-heading-weight: 600;
+  --font-body: "Barlow", system-ui, sans-serif;
+
+  --space-1: 3.4px;
+  --space-2: 6.8px;
+  --space-3: 10.2px;
+  --space-4: 13.6px;
+  --space-6: 20.4px;
+  --space-8: 27.2px;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 7px;
+
+  /* Elevation — derived from the ground: soft ink-tinted shadows on a
+     light theme, a hairline edge + ambient darkness on a dark one. */
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #2b2b2d 14%, transparent);
+  --shadow-md: 0 3px 10px color-mix(in srgb, #2b2b2d 16%, transparent);
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #2b2b2d 22%, transparent);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+h1, h2, h3, h4 { font-family: var(--font-heading); font-weight: var(--font-heading-weight); }
+
+.blueprint {
+  position: relative;
+  border: 1px solid var(--color-divider);
+  border-radius: 0;
+}
+/* The overlay image treatments (halftone, duotone) clip their overlay
+   (overflow:hidden); a blueprint wrapper draws its registration marks
+   outside the box, so when both classes share a wrapper the frame must
+   win. */
+.blueprint.halftone, .blueprint.plate, .blueprint.duotone { overflow: visible; }
+.blueprint > .corner {
+  position: absolute; width: 11px; height: 11px;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.blueprint > .corner::before, .blueprint > .corner::after {
+  content: ""; position: absolute; background: currentColor;
+}
+.blueprint > .corner::before { left: 5px; top: 0; width: 1px; height: 100%; }
+.blueprint > .corner::after  { top: 5px; left: 0; width: 100%; height: 1px; }
+.blueprint > .corner.tl { top: -6px; left: -6px; }
+.blueprint > .corner.tr { top: -6px; right: -6px; }
+.blueprint > .corner.bl { bottom: -6px; left: -6px; }
+.blueprint > .corner.br { bottom: -6px; right: -6px; }
+
+.duotone{position:relative;overflow:hidden}
+.duotone::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:var(--color-accent);mix-blend-mode:color}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Components — built with the tokens above. Plain CSS
+   on plain HTML: no JavaScript, no build step. Each class is documented in
+   readme.md and demonstrated in foundations/ and components/.
+   ══════════════════════════════════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-size: 15px; line-height: 1.55; font-weight: 400; }
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  line-height: 1.12; letter-spacing: -0.015em; margin: 0 0 var(--space-2);
+}
+h1 { font-size: 42px; }
+h2 { font-size: 32px; }
+h3 { font-size: 25px; }
+h4 { font-size: 20px; }
+h5 { font-size: 16px; }
+h6 { font-size: 13px; }
+h6 { letter-spacing: 0.08em; text-transform: uppercase; }
+p { margin: 0 0 var(--space-3); }
+a { color: var(--color-accent); text-underline-offset: 3px; }
+img { display: block; max-width: 100%; }
+figure { margin: 0; }
+figcaption {
+  font-size: 11px; margin-top: var(--space-1);
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.text-muted { color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
+
+/* — rules — */
+.hr {
+  height: 1px; border: 0; margin: var(--space-4) 0;
+  background: var(--color-divider);
+}
+
+/* — buttons — */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; text-decoration: none;
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 14px; line-height: 1.2; color: var(--color-text); /* matches the .input's 14px —
+     the pair sits side by side in sign-up rows */
+  background: transparent; border: 1px solid transparent;
+  padding: var(--space-2) calc(var(--space-3) * 1.2);
+  border-radius: var(--radius-md);
+}
+.btn svg { display: block; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--color-accent); color: var(--color-bg); }
+.btn-primary:hover { background: var(--color-accent-600); }
+.btn-primary:active { background: var(--color-accent-700); }
+.btn-secondary { border-color: var(--color-divider); }
+.btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.btn-secondary:active { background: color-mix(in srgb, var(--color-text) 14%, transparent); }
+.btn-ghost { color: var(--color-accent); padding-inline: var(--space-1); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.btn-ghost:active { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.btn-icon { width: 36px; height: 36px; padding: 0; }
+.btn-block { width: 100%; margin-top: var(--space-2); }
+
+/* — forms — */
+.field > label {
+  display: block; font-size: 12px; margin-bottom: 5px;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+.input {
+  width: 100%; min-height: 36px; padding: 6px 10px; font: inherit;
+  font-size: 14px; color: var(--color-text); caret-color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
+.input:hover { border-color: color-mix(in srgb, var(--color-text) 45%, transparent); }
+.input:focus-visible { border-color: var(--color-accent); outline-offset: 0; }
+textarea.input { min-height: 90px; resize: vertical; }
+.radio { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.radio input, .seg-opt input {
+  position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
+}
+.radio .dot {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--color-divider);
+}
+.radio:hover .dot { border-color: var(--color-accent); }
+.radio input:checked + .dot {
+  border-color: var(--color-accent); background: var(--color-accent);
+  box-shadow: inset 0 0 0 4px var(--color-bg);
+}
+.radio input:focus-visible + .dot { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.seg {
+  display: inline-flex; overflow: hidden;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
+.seg-opt {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; font-size: 13px; cursor: pointer;
+}
+.seg-opt + .seg-opt { border-left: 1px solid var(--color-divider); }
+.seg-opt:has(input:checked) { background: var(--color-accent); color: var(--color-bg); }
+.seg-opt:not(:has(input:checked)):hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.seg-opt:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+/* — cards — */
+.card {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface);
+}
+.card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
+.card-title {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 17px; line-height: 1.2;
+}
+.card-body { margin: 0; font-size: 13px; opacity: 0.8; flex: 1; }
+.card-meta {
+  display: flex; align-items: center; gap: 6px; font-size: 11px;
+  color: color-mix(in srgb, var(--color-text) 50%, transparent);
+}
+.elev-sm { box-shadow: var(--shadow-sm); }
+.elev-md { box-shadow: var(--shadow-md); }
+.elev-lg { box-shadow: var(--shadow-lg); }
+
+/* — tags — */
+.tag {
+  display: inline-flex; align-items: center; font-size: 11px;
+  letter-spacing: 0.02em; padding: 3px 10px;
+  border-radius: calc(var(--radius-md) * 0.75);
+}
+.tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
+.tag-accent-2 { background: var(--color-accent-2-100); color: var(--color-accent-2-800); }
+.tag-neutral { background: var(--color-neutral-100); color: var(--color-neutral-800); }
+.tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent); }
+
+/* — navigation — */
+.nav {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: none;
+}
+.nav-brand {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 18px; margin-right: auto;
+}
+.nav a { color: inherit; text-decoration: none; font-size: 14px; }
+.nav a:hover, .nav a[aria-current='page'] { color: var(--color-accent); }
+
+/* — tables — */
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th {
+  text-align: left; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 60%, transparent);
+  padding: var(--space-2); border-bottom: 1px solid var(--color-divider);
+}
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.table tbody tr:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); }
+
+/* — dialog — */
+.dialog-backdrop {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--color-neutral-900) 50%, transparent);
+}
+.dialog {
+  width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-lg);
+  background: var(--color-surface); box-shadow: var(--shadow-lg);
+}
+.dialog-title {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 20px;
+}
+.dialog-body { font-size: 14px; opacity: 0.85; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* — blueprint frame: components are wireframe objects (see .blueprint
+     and .corner above) — square, transparent, hairline-bordered — */
+.card, .btn, .input, .tag, .seg, .dialog { border-radius: 0; }
+.card, .dialog { background: transparent; border: 1px solid var(--color-divider); }
+.btn { border: 1px solid var(--color-divider); }
+.btn-primary { border-color: var(--color-accent); }
+.btn-ghost { border-color: transparent; }
+
+
+</style>
+<style>
+/* ---- TierUp tokens + wireframe helpers ---- */
+h1,h2,h3,.card-title,.nav-brand,.dialog-title,.h,.dv-tname,[style*="var(--font-heading)"]{font-stretch:112%!important;font-weight:800!important;letter-spacing:-.01em}
+:root{--font-heading:"Archivo",system-ui,sans-serif;--color-bg:#FDFBF7;--color-surface:#EDE0D9;--color-text:#3B2314;--color-accent:#DDA15E;--color-accent-2:#D954AA;--color-divider:color-mix(in srgb,#3B2314 18%,transparent);
+--color-neutral-100:#faf3ef;--color-neutral-200:#ede2dc;--color-neutral-300:#ddcfc7;--color-neutral-400:#c2b1a7;--color-neutral-500:#a28f84;--color-neutral-600:#827064;--color-neutral-700:#64534a;--color-neutral-800:#4a3a31;--color-neutral-900:#3B2314;
+--color-accent-100:#fbf2e7;--color-accent-200:#f5e0c6;--color-accent-300:#eccb9f;--color-accent-400:#e4b47a;--color-accent-500:#DDA15E;--color-accent-600:#c0854a;--color-accent-700:#96663a;--color-accent-800:#6b482a;--color-accent-900:#3B2314;
+--color-accent-2-100:#fbeef6;--color-accent-2-200:#f6d5ea;--color-accent-2-300:#eeb2d8;--color-accent-2-400:#e585c1;--color-accent-2-500:#D954AA;--color-accent-2-600:#c13d93;--color-accent-2-700:#9b2d75;--color-accent-2-800:#722156;--color-accent-2-900:#3B2314}
+
+body{margin:0;background:var(--color-bg)}
+a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
+.dv-turn{padding:44px 48px 36px;scroll-margin-top:16px}
+.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}
+.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:var(--color-text);color:var(--color-bg);text-decoration:none}
+.dv-tname{font:600 22px/1.2 var(--font-heading);color:var(--color-text)}
+.dv-intro{font-size:13px;color:var(--color-neutral-700);max-width:760px;margin:0 0 28px}
+.dv-grp{display:flex;align-items:baseline;gap:12px;margin:36px 0 18px;padding-top:14px;border-top:1px solid var(--color-divider);font-size:20px}
+.dv-grp span{font:500 11px ui-monospace,Menlo,monospace;color:var(--color-accent-2)}
+.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.dv-opt{flex:none;display:flex;flex-direction:column;gap:10px;scroll-margin-top:16px;max-width:100%}
+.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:var(--color-neutral-200);color:var(--color-text);text-decoration:none}
+.dv-olabel{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--color-neutral-700);max-width:540px}
+.dv-card{max-width:100%;background:var(--color-bg)}
+.dv-opt:target .dv-oid{background:var(--color-accent);color:var(--color-bg)}
+.dv-next{margin:36px 0 0;font-size:13px;color:var(--color-neutral-700)}
+.wf{font-size:11.5px;line-height:1.4;display:flex;flex-direction:column}
+.wf .btn{font-size:12px;padding:4px 10px}
+.wf .tag{font-size:10px;padding:2px 7px}
+.wf-top{display:flex;align-items:center;gap:5px;padding:6px 10px;border-bottom:1px solid var(--color-divider)}
+.wf-top i{width:7px;height:7px;border-radius:50%;border:1px solid var(--color-neutral-500)}
+.wf-top span{margin-left:8px;font:10px ui-monospace,monospace;color:var(--color-neutral-600)}
+.wf-nav{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--color-divider)}
+.wf-nav b{font:600 16px var(--font-heading);margin-right:auto}
+.wf-sb{display:flex;justify-content:space-between;padding:6px 14px;font:10px ui-monospace,monospace;color:var(--color-neutral-600)}
+.ph{background:repeating-linear-gradient(135deg,var(--color-neutral-200) 0 5px,transparent 5px 10px);border:1px solid var(--color-divider);display:grid;place-items:center;font:10px ui-monospace,monospace;color:var(--color-neutral-700);text-align:center}
+.ln{height:6px;background:var(--color-neutral-300);border-radius:3px}
+.av{border-radius:50%;background:var(--color-neutral-300);flex:none;width:28px;height:28px}
+.k{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-2)}
+.h{font-family:var(--font-heading);font-weight:600;line-height:1.1;letter-spacing:-.01em}
+.n{font:10px/1.35 ui-monospace,monospace;color:var(--color-accent-800);background:var(--color-accent-100);padding:3px 6px;align-self:flex-start}
+.bx{border:1px solid var(--color-divider);padding:8px}
+.row{display:flex;gap:8px;align-items:center}
+.col{display:flex;flex-direction:column;gap:8px}
+.mu{color:var(--color-neutral-600)}
+.chk{width:11px;height:11px;border:1px solid var(--color-neutral-600);flex:none}
+.chk.on{background:var(--color-accent);border-color:var(--color-accent)}
+.slot{border:1px solid var(--color-divider);height:18px}
+.slot.av2{background:var(--color-accent-200)}
+.slot.pk{background:var(--color-accent);border-color:var(--color-accent)}
+
+</style>
+</head>
+<body>
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Two paths: school-connected and independent</span></div>
+<p class="dv-intro">Everyone picks a path at sign-up. <b>School</b> works as in round 1: teachers approve tutors, sessions are free, and tutors earn service hours. <b>Independent</b> needs no school and no teacher approval. Tutors set an hourly rate and add a payout method, learners pay at booking, and every session runs on Google Meet. Pink tags mark the independent path. Safety still applies on both paths: ID check, parent consent for under-18s, the report button, and a trust &amp; safety team in place of school staff.</p>
+
+<h3 class="dv-grp">Choose your path<span>01</span></h3>
+<div class="dv-opts">
+<div class="dv-opt" id="2a"><div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Side-by-side path cards right after the role pick, with a plain comparison</div>
+<div class="dv-card blueprint" style="width:560px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/join/path</span></div>
+<div class="row" style="padding:12px 22px;gap:0;border-bottom:1px solid var(--color-divider)">
+<span class="tag tag-outline">1 Role</span><span class="mu" style="flex:1;text-align:center">—</span><span class="tag tag-accent">2 Path</span><span class="mu" style="flex:1;text-align:center">—</span><span class="tag tag-neutral">3 Subjects</span><span class="mu" style="flex:1;text-align:center">—</span><span class="tag tag-neutral">4 Set up</span><span class="mu" style="flex:1;text-align:center">—</span><span class="tag tag-neutral">5 Consent</span></div>
+<div class="col" style="padding:18px 22px 6px;gap:4px"><div class="h" style="font-size:22px">How do you want to tutor?</div><span class="mu">You can add the other path later in Settings.</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 22px">
+<label class="bx col" style="padding:14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="k">School-connected</span><input type="radio" name="path2a" aria-label="School-connected path"></div><div class="h" style="font-size:17px">Through my school</div><span class="mu">✓ Teacher approves each subject<br>✓ Free sessions<br>✓ Earn service hours<br>✓ In person or online</span><span class="tag tag-accent" style="align-self:flex-start">Needs a participating school</span></label>
+<label class="bx col" style="padding:14px;gap:6px;border-color:var(--color-accent-2)"><div class="row" style="justify-content:space-between"><span class="k">Independent</span><input type="radio" name="path2a" checked aria-label="Independent path"></div><div class="h" style="font-size:17px">On my own</div><span class="mu">✓ No teacher approval<br>✓ Set your own hourly rate<br>✓ Get paid to your bank or PayPal<br>✓ Online only, on Google Meet</span><span class="tag tag-accent-2" style="align-self:flex-start">Any school, or none</span></label></div>
+<div class="row" style="padding:8px 22px 18px;justify-content:space-between"><span class="n">Learners get the same choice: free school tutors, or paid independent ones</span><button type="button" class="btn btn-primary">Continue</button></div>
+</div></div></div>
+
+<div class="dv-opt" id="2b"><div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Mobile: the path question is one screen, and the next steps change with the answer</div>
+<div class="row" style="gap:14px;align-items:flex-start">
+<div class="dv-card blueprint" style="width:210px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-sb"><span>2 / 5</span><span>✕</span></div><div style="height:2px;background:var(--color-neutral-300)"><div style="width:40%;height:2px;background:var(--color-accent)"></div></div>
+<div class="col" style="padding:14px;gap:8px"><div class="h" style="font-size:18px">Pick your path</div>
+<label class="bx row"><input type="radio" name="path2b"><div class="col" style="gap:2px"><b>With my school</b><span class="mu">Free · service hours · teacher-approved</span></div></label>
+<label class="bx row" style="border-color:var(--color-accent-2)"><input type="radio" name="path2b" checked><div class="col" style="gap:2px"><b>Independent</b><span class="mu">Paid · your rate · Google Meet</span></div></label>
+<button type="button" class="btn btn-primary btn-block">Next</button></div></div></div>
+<div class="dv-card blueprint" style="width:210px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-sb"><span>Steps ahead</span><span></span></div>
+<div class="col" style="padding:10px 14px 14px;gap:8px"><div class="k">School path</div><span class="mu">School → Subjects → Teacher approval → Parent consent → Availability</span>
+<div class="k" style="margin-top:4px">Independent path</div><span>Subjects → <b>Hourly rate</b> → <b>Payout method</b> → <b>Connect Google</b> → ID check → Parent consent (under 18)</span>
+<span class="n">No school or teacher step on the independent path</span></div></div></div>
+</div></div>
+
+<div class="dv-opt" id="2c"><div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Landing page: the hero offers both paths, so independent users never hit a school search</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app</span></div>
+<div class="wf-nav"><b>TierUp</b><span>How it works</span><span>For schools</span><span>Pricing</span><button type="button" class="btn btn-secondary">Log in</button></div>
+<div class="col" style="padding:24px 22px 14px;gap:8px"><div class="h" style="font-size:28px;max-width:400px">Learn it from someone who just aced it.</div><div class="mu" style="max-width:380px">Free peer tutoring through your school, or paid one-on-one sessions with independent student tutors.</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 22px 22px">
+<div class="bx col" style="padding:14px;gap:6px"><span class="tag tag-accent" style="align-self:flex-start">School</span><b>My school uses TierUp</b><span class="mu">Find your school, get teacher-approved help for free</span><button type="button" class="btn btn-secondary" style="align-self:flex-start">Find my school →</button></div>
+<div class="bx col" style="padding:14px;gap:6px"><span class="tag tag-accent-2" style="align-self:flex-start">Independent</span><b>Go independent</b><span class="mu">Tutors from $15/hr on Google Meet. Or tutor and get paid.</span><div class="row"><button type="button" class="btn btn-primary">Find a tutor</button><button type="button" class="btn btn-ghost">Tutor for pay</button></div></div></div>
+</div></div></div>
+</div>
+
+<h3 class="dv-grp">Independent tutor setup<span>02</span></h3>
+<div class="dv-opts">
+<div class="dv-opt" id="2d"><div class="dv-olabel"><a class="dv-oid" href="#2d">2d</a>Hourly rate: one base rate, optional per-subject changes, with a live "you receive" preview</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/join/tutor/rate</span></div>
+<div style="display:grid;grid-template-columns:150px 1fr">
+<div class="col" style="padding:18px 14px;border-right:1px solid var(--color-divider);gap:10px"><div class="k">Independent setup</div><span class="mu">✓ Profile</span><span class="mu">✓ Subjects</span><b>● Hourly rate</b><span class="mu">○ Payout method</span><span class="mu">○ Connect Google</span><span class="mu">○ ID check</span></div>
+<div class="col" style="padding:18px;gap:10px"><div class="h" style="font-size:20px">Set your hourly rate</div>
+<div class="row" style="align-items:flex-end"><div class="field" style="width:120px"><label for="rate2d">Base rate (USD / hr)</label><input id="rate2d" class="input" style="min-height:30px;font-size:13px" value="$25"></div><span class="mu">Typical for Algebra II: $18–30</span></div>
+<div class="bx col" style="gap:5px"><div class="k">Per subject (optional)</div>
+<div class="row" style="justify-content:space-between"><b>Algebra II</b><span class="mu">Base · $25/hr</span></div>
+<div class="row" style="justify-content:space-between"><b>SAT Math</b><span class="tag tag-accent-2">$35/hr</span></div></div>
+<div class="bx col" style="gap:3px;background:var(--color-neutral-100)"><div class="row" style="justify-content:space-between"><span>60 min at $25</span><span>$25.00</span></div><div class="row" style="justify-content:space-between"><span class="mu">TierUp fee (10%)</span><span class="mu">− $2.50</span></div><div class="row" style="justify-content:space-between"><b>You receive</b><b>$22.50</b></div></div>
+<span class="n">30-min sessions are billed at half the hourly rate. You can change your rate any time, and it applies to new bookings only.</span>
+<div class="row" style="justify-content:space-between"><button type="button" class="btn btn-ghost">← Back</button><button type="button" class="btn btn-primary">Next: payout method</button></div></div></div>
+</div></div></div>
+
+<div class="dv-opt" id="2e"><div class="dv-olabel"><a class="dv-oid" href="#2e">2e</a>Payout method: pick where the money goes and how often</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/join/tutor/payout</span></div>
+<div class="col" style="padding:18px 22px;gap:10px"><div class="h" style="font-size:20px">How do you want to get paid?</div>
+<label class="bx row" style="justify-content:space-between;border-color:var(--color-accent-2)"><span class="row"><input type="radio" name="pay2e" checked><span class="col" style="gap:1px"><b>Bank account (direct deposit)</b><span class="mu">Free · arrives in 2–3 business days</span></span></span><span class="tag tag-accent-2">Recommended</span></label>
+<label class="bx row"><input type="radio" name="pay2e"><span class="col" style="gap:1px"><b>PayPal</b><span class="mu">Free · arrives in 1 day</span></span></label>
+<label class="bx row"><input type="radio" name="pay2e"><span class="col" style="gap:1px"><b>Debit card (instant)</b><span class="mu">1.5% fee · arrives in minutes</span></span></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="field"><label for="acct2e">Account holder name</label><input id="acct2e" class="input" style="min-height:30px;font-size:12px"></div><div class="field"><label for="sched2e">Payout schedule</label><select id="sched2e" class="input" style="min-height:30px;font-size:12px"><option>Weekly, on Fridays</option><option>Every 2 weeks</option><option>Monthly</option></select></div></div>
+<span class="n">Under 18: payouts go to an account a parent or guardian holds, and they confirm it in the consent step. Bank details are held by the payment provider, never stored by TierUp.</span>
+<div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-primary">Save payout method</button></div></div>
+</div></div></div>
+
+<div class="dv-opt" id="2f"><div class="dv-olabel"><a class="dv-oid" href="#2f">2f</a>Mobile: connect Google so every booking gets a Meet link on its own</div>
+<div class="dv-card blueprint" style="width:250px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-sb"><span>5 / 6</span><span>✕</span></div><div style="height:2px;background:var(--color-neutral-300)"><div style="width:83%;height:2px;background:var(--color-accent)"></div></div>
+<div class="col" style="padding:14px;gap:9px"><div class="h" style="font-size:18px">Sessions run on Google Meet</div><span class="mu">Connect your Google account. We'll create a private Meet link for each paid booking and add it to both calendars.</span>
+<div class="bx row" style="justify-content:space-between"><span class="row"><span class="ph" style="width:22px;height:22px">G</span><span class="col" style="gap:1px"><b>maya.r@gmail.com</b><span class="mu">Connected</span></span></span><span class="tag tag-accent-2">✓</span></div>
+<label class="row"><input type="checkbox" checked><span class="mu">Add sessions to my Google Calendar</span></label>
+<label class="row"><input type="checkbox" checked><span class="mu">Learner waits in the lobby until I admit them</span></label>
+<button type="button" class="btn btn-primary btn-block">Next: ID check</button>
+<span class="n">Meet links are single-use and expire after the slot</span></div>
+</div></div></div>
+</div>
+
+<h3 class="dv-grp">Independent learner: find, pay, join<span>03</span></h3>
+<div class="dv-opts">
+<div class="dv-opt" id="2g"><div class="dv-olabel"><a class="dv-oid" href="#2g">2g</a>Browse with a path filter: rate and "Google Meet" tags replace "Teacher-approved"</div>
+<div class="dv-card blueprint" style="width:560px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/find?path=independent</span></div>
+<div class="wf-nav"><b>TierUp</b><span style="color:var(--color-accent-700)">Find</span><span>Sessions</span><span>Messages</span><div class="av" style="width:22px;height:22px"></div></div>
+<div style="display:grid;grid-template-columns:140px 1fr">
+<div class="col" style="padding:14px;border-right:1px solid var(--color-divider);gap:9px"><div class="k">Path</div><span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 6px">School</span><span class="seg-opt" style="padding:4px 6px;background:var(--color-accent-2-700);color:var(--color-bg)">Independent</span></span><div class="k">Subject</div><div class="input" style="min-height:26px;font-size:11px">Algebra II</div><div class="k">Price per hour</div><div class="row" style="gap:4px"><div class="input" style="min-height:24px;font-size:11px">$10</div><span class="mu">–</span><div class="input" style="min-height:24px;font-size:11px">$30</div></div><div class="k">When</div><label class="row"><input type="checkbox" checked>Evenings</label><label class="row"><input type="checkbox">Weekends</label></div>
+<div class="col" style="padding:14px;gap:8px"><div class="row" style="justify-content:space-between"><b>22 independent tutors · Algebra II</b><span class="mu">Sort: price ▾</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Maya R.</b><span class="mu">12th · Portland, OR</span></div><b style="margin-left:auto">$25/hr</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-neutral">★ 4.9</span></div><span class="mu">Next: Tue 7:00 · Google Meet</span></div>
+<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Arun K.</b><span class="mu">College fr. · Austin, TX</span></div><b style="margin-left:auto">$18/hr</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-neutral">★ 4.8</span></div><span class="mu">Next: Wed 6:30 · Google Meet</span></div>
+<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Rosa L.</b><span class="mu">12th · Miami, FL</span></div><b style="margin-left:auto">$15/hr</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-neutral">New</span></div><span class="mu">Next: Thu 5:00 · Google Meet</span></div>
+<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Theo B.</b><span class="mu">11th · Denver, CO</span></div><b style="margin-left:auto">$22/hr</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-neutral">★ 5.0</span></div><span class="mu">Next: Sat 10:00 · Google Meet</span></div></div>
+<span class="n">Independent tutors meet online only. First 15 minutes of a first session can be refunded if it's not a fit.</span></div></div>
+</div></div></div>
+
+<div class="dv-opt" id="2h"><div class="dv-olabel"><a class="dv-oid" href="#2h">2h</a>Checkout: slot, price breakdown, payment method, and the Meet link promised after payment</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/book/maya-r/checkout</span></div>
+<div style="display:grid;grid-template-columns:1fr 190px;gap:16px;padding:18px">
+<div class="col" style="gap:10px"><div class="h" style="font-size:20px">Pay for your session</div>
+<div class="bx row" style="justify-content:space-between"><span><b>Tue Oct 13 · 7:00–8:00 pm</b><br><span class="mu">Algebra II with Maya R. · Google Meet</span></span><button type="button" class="btn btn-ghost">Change</button></div>
+<div class="k">Pay with</div>
+<label class="bx row" style="border-color:var(--color-accent-2)"><input type="radio" name="pm2h" checked><b>Card</b><span class="mu" style="margin-left:auto">Visa •••• 4242</span></label>
+<label class="bx row"><input type="radio" name="pm2h"><b>Google Pay</b></label>
+<label class="bx row"><input type="radio" name="pm2h"><b>PayPal</b></label>
+<label class="row"><input type="checkbox" checked><span class="mu">My parent approves payments (sent to parent@email.com)</span></label></div>
+<div class="bx col" style="gap:6px;align-self:flex-start"><b>Summary</b><div class="row" style="justify-content:space-between"><span class="mu">60 min × $25/hr</span><span>$25.00</span></div><div class="row" style="justify-content:space-between"><span class="mu">Service fee</span><span>$1.50</span></div><div class="row" style="justify-content:space-between;border-top:1px solid var(--color-divider);padding-top:5px"><b>Total</b><b>$26.50</b></div><button type="button" class="btn btn-primary">Pay $26.50</button><span class="mu" style="font-size:10px">Free cancellation up to 24h before. Payment is held until the session ends.</span></div></div>
+<div class="row" style="padding:0 18px 16px"><span class="n">After payment a Google Meet link is created and sent to both of you. The tutor is paid out after the learner confirms the session happened.</span></div>
+</div></div></div>
+
+<div class="dv-opt" id="2i"><div class="dv-olabel"><a class="dv-oid" href="#2i">2i</a>Mobile: booking confirmed, with the Meet link front and center</div>
+<div class="dv-card blueprint" style="width:250px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-sb"><span>9:41</span><span>▮▮▮</span></div>
+<div class="col" style="padding:6px 14px 14px;gap:9px"><span class="tag tag-accent-2" style="align-self:flex-start">✓ Paid · $26.50</span><div class="h" style="font-size:20px">You're booked with Maya</div><span class="mu">Tue Oct 13 · 7:00–8:00 pm · Algebra II</span>
+<div class="bx col" style="gap:6px;border-color:var(--color-accent-2)"><div class="k">Google Meet</div><span style="font:10px ui-monospace,monospace">meet.google.com/hkt-pwmz-qra</span><button type="button" class="btn btn-primary btn-block">Join Meet</button><span class="mu" style="font-size:10px">Opens 10 min before start</span></div>
+<button type="button" class="btn btn-secondary">Add to Google Calendar</button>
+<div class="row" style="justify-content:space-between"><button type="button" class="btn btn-ghost">Receipt</button><button type="button" class="btn btn-ghost">⚑ Report</button></div></div>
+</div></div></div>
+</div>
+
+<h3 class="dv-grp">Independent tutor dashboard<span>04</span></h3>
+<div class="dv-opts">
+<div class="dv-opt" id="2j"><div class="dv-olabel"><a class="dv-oid" href="#2j">2j</a>Earnings take the place of service hours; today's sessions have Join Meet buttons</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/tutor</span></div>
+<div class="row" style="padding:12px 18px 0;justify-content:space-between"><span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 8px">School · 14.5 hrs</span><span class="seg-opt" style="padding:4px 8px;background:var(--color-accent-2-700);color:var(--color-bg)">Independent</span></span><span class="mu">Rate: $25/hr · <a href="#2d">Edit</a></span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 18px">
+<div class="bx col" style="gap:6px"><div class="k">Earnings · October</div><div class="row" style="align-items:baseline"><div class="h" style="font-size:34px">$337.50</div><span class="mu">15 sessions</span></div><div class="row" style="justify-content:space-between"><span class="mu">$67.50 waiting for learner confirm</span></div><div class="row" style="justify-content:space-between"><span>Next payout <b>Fri · $90.00</b></span><span class="mu">Bank ••4821</span></div></div>
+<div class="bx col" style="gap:6px"><div class="k">Today</div><div class="row" style="justify-content:space-between"><b>7:00 Alex · Algebra II</b><span class="mu">$25</span></div><div class="row" style="justify-content:space-between"><span class="mu" style="font:10px ui-monospace,monospace">meet.google.com/hkt-pwmz-qra</span><button type="button" class="btn btn-primary">Join Meet</button></div><div class="row" style="justify-content:space-between"><b>8:30 Jordan · SAT Math</b><span class="mu">$35</span></div></div></div>
+<div class="col" style="padding:0 18px 18px;gap:6px"><div class="row" style="justify-content:space-between"><div class="k">Payouts</div><a href="#2e">Payout settings</a></div>
+<div class="bx row" style="justify-content:space-between"><span>Oct 18</span><span class="mu">4 sessions</span><b>$112.50</b><span class="tag tag-accent-2">Paid</span></div>
+<div class="bx row" style="justify-content:space-between"><span>Oct 11</span><span class="mu">5 sessions</span><b>$135.00</b><span class="tag tag-accent-2">Paid</span></div></div>
+</div></div></div>
+
+<div class="dv-opt" id="2k"><div class="dv-olabel"><a class="dv-oid" href="#2k">2k</a>Independent tutor profile: no teacher endorsement; rate, ID check and reviews build trust</div>
+<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/tutor/maya-r</span></div>
+<div style="display:grid;grid-template-columns:1fr 170px;gap:16px;padding:18px">
+<div class="col" style="gap:12px"><div class="row" style="gap:12px"><div class="av" style="width:56px;height:56px"></div><div class="col" style="gap:3px"><div class="h" style="font-size:22px">Maya R.</div><span class="mu">12th grade · Portland, OR · 31 sessions</span><div class="row" style="gap:4px"><span class="tag tag-accent-2">Independent</span><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-neutral">★ 4.9 (24)</span></div></div></div>
+<div class="col" style="gap:4px"><div class="k">About</div><div class="ln"></div><div class="ln" style="width:80%"></div></div>
+<div class="col" style="gap:4px"><div class="k">Subjects &amp; rates</div><div class="row" style="gap:4px"><span class="tag tag-outline">Algebra II · $25/hr</span><span class="tag tag-outline">Pre-calc · $25/hr</span><span class="tag tag-outline">SAT Math · $35/hr</span></div></div></div>
+<div class="bx col" style="gap:8px;align-self:flex-start"><b>Book a session</b><span><b>$25</b><span class="mu">/hr · 30 or 60 min</span></span><span class="mu">Online · Google Meet</span><div class="slot av2"></div><div class="slot av2"></div><div class="slot"></div><button type="button" class="btn btn-primary">See times</button><button type="button" class="btn btn-secondary">Message</button><button type="button" class="btn btn-ghost" style="font-size:10px">⚑ Report</button></div></div>
+</div></div></div>
+
+<div class="dv-opt" id="2l"><div class="dv-olabel"><a class="dv-oid" href="#2l">2l</a>Mobile: after a paid session, confirm it so the tutor gets paid</div>
+<div class="dv-card blueprint" style="width:250px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="wf-sb"><span>9:41</span><span>▮▮▮</span></div>
+<div class="col" style="padding:4px 14px 14px;gap:10px"><div class="h" style="font-size:20px">How did it go?</div>
+<div class="bx col" style="gap:6px;border-color:var(--color-accent-2)"><div class="k">Just ended · Google Meet</div><b>Algebra II with Maya · 60m</b><span class="mu">Meet log: you 7:01–8:00 · Maya 6:58–8:00</span>
+<span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 8px;background:var(--color-accent-2-700);color:var(--color-bg)">It happened</span><span class="seg-opt" style="padding:4px 8px">No-show</span><span class="seg-opt" style="padding:4px 8px">Problem</span></span>
+<button type="button" class="btn btn-primary btn-block">Confirm &amp; rate</button></div>
+<span class="n">Auto-confirms after 48h. "No-show" or "Problem" pauses the payout and opens a refund review.</span></div>
+</div></div></div>
+</div>
+
+<p class="dv-next">Try next: "let one tutor run both paths with a split calendar, from <a class="dv-oid" href="#2j">2j</a>" · "full independent flow from <a class="dv-oid" href="#2c">2c</a> to <a class="dv-oid" href="#2i">2i</a>" · "parent view for approving payments in <a class="dv-oid" href="#2h">2h</a>"</p>
+</section>
+</body>
+</html>

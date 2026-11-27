@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useState, useTransition } from "react";
 import {
   addLearnerSubjectAction,
+  addPathAction,
   addTutorSubjectAction,
   removeLearnerSubjectAction,
   removeTutorSubjectAction,
@@ -18,7 +19,9 @@ import {
 import { Button, Card, Field, Tag } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import type { ActionResult } from "@/server/errors";
-import { COURSE_GRADES, STUDENT_GRADES } from "@/lib/validation/onboarding";
+import { COURSE_GRADES, STUDENT_GRADES, TIME_BLOCKS } from "@/lib/validation/onboarding";
+import { US_STATES } from "@/server/policies/independent";
+import type { SchoolGroup } from "@/server/services/catalog";
 import { WEEKDAYS } from "@/lib/time";
 import { CONSENT_COPY } from "@/lib/consent";
 import { savePrivacyAction } from "@/app/(app)/actions";
@@ -54,11 +57,19 @@ type FormatChoice = "in_person" | "online" | "both";
 const formatChoice = (formats: string[]): FormatChoice =>
   formats.includes("in_person") && formats.includes("online") ? "both" : formats.includes("in_person") ? "in_person" : "online";
 
-export function BasicsSection(props: { firstName: string; lastName: string; grade: number | null; schoolEmail: string; formats: string[] }) {
+export function BasicsSection(props: {
+  firstName: string;
+  lastName: string;
+  grade: number | null;
+  schoolEmail: string;
+  formats: string[];
+  /** No school path: online only, no school email, and "Not in high school" is a grade choice. */
+  independentOnly?: boolean;
+}) {
   const { pending, error, save } = useSave();
   const [firstName, setFirstName] = useState(props.firstName);
   const [lastName, setLastName] = useState(props.lastName);
-  const [grade, setGrade] = useState(props.grade ?? 10);
+  const [grade, setGrade] = useState<number | null>(props.grade ?? (props.independentOnly ? null : 10));
   const [schoolEmail, setSchoolEmail] = useState(props.schoolEmail);
   const [format, setFormat] = useState<FormatChoice>(formatChoice(props.formats));
 
@@ -75,7 +86,8 @@ export function BasicsSection(props: { firstName: string; lastName: string; grad
       <p className="muted -mt-1.5 m-0 text-xs">Other students see your first name and last initial.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Grade" htmlFor="s-grade">
-          <select id="s-grade" className="input" value={grade} onChange={(e) => setGrade(Number(e.target.value))}>
+          <select id="s-grade" className="input" value={grade ?? ""} onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : null)}>
+            {props.independentOnly && <option value="">Not in high school</option>}
             {STUDENT_GRADES.map((g) => (
               <option key={g} value={g}>
                 {g}th
@@ -83,10 +95,15 @@ export function BasicsSection(props: { firstName: string; lastName: string; grad
             ))}
           </select>
         </Field>
-        <Field label="School email (optional)" htmlFor="s-semail">
-          <input id="s-semail" type="email" className="input" value={schoolEmail} onChange={(e) => setSchoolEmail(e.target.value)} />
-        </Field>
+        {!props.independentOnly && (
+          <Field label="School email (optional)" htmlFor="s-semail">
+            <input id="s-semail" type="email" className="input" value={schoolEmail} onChange={(e) => setSchoolEmail(e.target.value)} />
+          </Field>
+        )}
       </div>
+      {props.independentOnly ? (
+        <p className="muted m-0 text-[13px]">Independent sessions are online only, on Google Meet.</p>
+      ) : (
       <div className="field">
         <span className="field-label">How you meet</span>
         <div className="seg" role="radiogroup" aria-label="How you meet">
@@ -104,6 +121,7 @@ export function BasicsSection(props: { firstName: string; lastName: string; grad
           ))}
         </div>
       </div>
+      )}
       <ErrorLine error={error} />
       <Button
         variant="primary"
@@ -157,11 +175,30 @@ export function BioSection({ bio }: { bio: string }) {
   );
 }
 
-export function AvailabilitySection({ slots, selected, hasSchool }: { slots: { id: string; label: string }[]; selected: string[]; hasSchool: boolean }) {
+export function AvailabilitySection({
+  slots,
+  selected,
+  hasSchool,
+  independentBlocks,
+}: {
+  slots: { id: string; label: string }[];
+  selected: string[];
+  hasSchool: boolean;
+  /** Independent-only accounts (no school timetable): the times picked at sign-up. */
+  independentBlocks?: string[];
+}) {
   const { pending, error, save } = useSave();
   const [cells, setCells] = useState<string[]>(selected);
   const toggle = (key: string) => setCells((c) => (c.includes(key) ? c.filter((k) => k !== key) : [...c, key]));
 
+  if (!hasSchool && independentBlocks) {
+    const labels = TIME_BLOCKS.filter((b) => independentBlocks.includes(b.value)).map((b) => (b.value === "after_school" ? "Afternoons" : b.label));
+    return (
+      <Card id="availability" kicker="When you're free">
+        <p className="muted m-0 text-sm">You picked these times at sign-up: {labels.join(", ") || "none yet"}.</p>
+      </Card>
+    );
+  }
   if (!hasSchool) {
     return (
       <Card id="availability" kicker="When you're free">
@@ -506,6 +543,175 @@ export function PrivacySection(props: { askTranscripts: boolean; transcripts: bo
       >
         Save
       </Button>
+    </Card>
+  );
+}
+
+type PathRow = { role: "learner" | "tutor" | "staff" | "trust_safety"; path: "school" | "independent" };
+
+/** Settings › Your paths: shows each path the student holds and lets them add the other one. */
+export function PathsSection(props: {
+  paths: PathRow[];
+  isTutor: boolean;
+  hasSchool: boolean;
+  grade: number | null;
+  hasBirthDate: boolean;
+  minor: boolean | null;
+  hasLocation: boolean;
+  consentApproved: boolean;
+  schoolGroups: SchoolGroup[];
+}) {
+  const { pending, error, save } = useSave();
+  const role = props.isTutor ? "tutor" : "learner";
+  const has = (path: PathRow["path"]) => props.paths.some((p) => p.role === role && p.path === path);
+  const [adding, setAdding] = useState<PathRow["path"] | null>(null);
+  const [birthDate, setBirthDate] = useState("");
+  const [city, setCity] = useState("");
+  const [region, setRegion] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
+  const [schoolId, setSchoolId] = useState("");
+  const [grade, setGrade] = useState(10);
+
+  const birth = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) ? new Date(`${birthDate}T00:00:00Z`) : null;
+  const ageNow = birth ? Math.floor((Date.now() - birth.getTime()) / (365.25 * 86400000)) : null;
+  // Only ask for a parent's email when we can tell they're under 18 and no consent is approved yet.
+  const askParent = !props.consentApproved && (props.minor ?? (ageNow !== null && ageNow < 18));
+
+  function submit() {
+    if (adding === "independent") {
+      save(
+        () =>
+          addPathAction({
+            path: "independent",
+            ...(props.hasBirthDate ? {} : { birthDate }),
+            ...(props.hasLocation ? {} : { city, region: (region || undefined) as (typeof US_STATES)[number] | undefined }),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            ...(parentEmail ? { parentEmail } : {}),
+          }),
+        () => setAdding(null),
+      );
+    } else if (adding === "school") {
+      save(() => addPathAction({ path: "school", schoolId, ...(props.grade == null ? { grade } : {}) }), () => setAdding(null));
+    }
+  }
+
+  return (
+    <Card id="paths" kicker="Your paths" className="gap-3.5">
+      <div className="flex flex-wrap gap-2">
+        {has("school") && <Tag tone="neutral">School-connected</Tag>}
+        {has("independent") && <Tag tone="accent-2">Independent</Tag>}
+      </div>
+      <p className="muted m-0 text-[13px]">
+        {props.isTutor
+          ? "School: teachers approve each subject, sessions are free and you earn service hours. Independent: no teacher approval, you set a rate and get paid."
+          : "School: free tutors approved by your teachers. Independent: paid, ID-verified tutors on Google Meet."}
+      </p>
+
+      {!adding && (
+        <div className="flex flex-wrap gap-2">
+          {!has("independent") && <Button onClick={() => setAdding("independent")}>Add the independent path</Button>}
+          {!has("school") && <Button onClick={() => setAdding("school")}>Add the school path</Button>}
+        </div>
+      )}
+
+      {adding === "independent" && (
+        <div className="flex flex-col gap-3 border-t border-divider pt-3">
+          {!props.hasBirthDate && (
+            <Field label="Date of birth" htmlFor="p-dob">
+              <input id="p-dob" type="date" className="input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+            </Field>
+          )}
+          {!props.hasLocation && (
+            <div className="grid grid-cols-[1fr_120px] gap-3">
+              <Field label="City" htmlFor="p-city">
+                <input id="p-city" className="input" maxLength={60} value={city} onChange={(e) => setCity(e.target.value)} />
+              </Field>
+              <Field label="State" htmlFor="p-region">
+                <select id="p-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
+                  <option value="" disabled>
+                    State
+                  </option>
+                  {US_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
+          {askParent && (
+            <Field label="Parent or guardian email" htmlFor="p-parent">
+              <input id="p-parent" type="email" className="input" placeholder="parent@email.com" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} />
+            </Field>
+          )}
+          <p className="muted m-0 text-xs">
+            Independent sessions are online only, on Google Meet.{" "}
+            {props.isTutor ? "Next you'll set your rate and payout method." : "You'll pay the tutor's rate when you book."}
+          </p>
+        </div>
+      )}
+
+      {adding === "school" && (
+        <div className="flex flex-col gap-3 border-t border-divider pt-3">
+          {props.hasSchool ? (
+            <p className="muted m-0 text-sm">Your account is already linked to your school.</p>
+          ) : (
+            <Field label="School" htmlFor="p-school">
+              <select id="p-school" className="input" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+                <option value="" disabled>
+                  Select your school
+                </option>
+                {props.schoolGroups.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.schools.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </Field>
+          )}
+          {props.grade == null && (
+            <Field label="Grade" htmlFor="p-grade">
+              <select id="p-grade" className="input" value={grade} onChange={(e) => setGrade(Number(e.target.value))}>
+                {STUDENT_GRADES.map((g) => (
+                  <option key={g} value={g}>
+                    {g}th
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {props.isTutor && <p className="muted m-0 text-xs">Then add a subject under Tutor subjects, and we&apos;ll ask your teacher to approve it.</p>}
+        </div>
+      )}
+
+      <ErrorLine error={error} />
+      {adding && (
+        <div className="flex gap-2">
+          <Button variant="primary" disabled={pending} onClick={submit}>
+            {pending ? "Adding…" : "Add path"}
+          </Button>
+          <Button variant="ghost" disabled={pending} onClick={() => setAdding(null)}>
+            Cancel
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Independent tutors' subjects: active right away, no teacher approval. Rates are set separately. */
+export function IndependentSubjectsSection({ subjects }: { subjects: string[] }) {
+  return (
+    <Card id="independent-subjects" kicker="Independent subjects" className="gap-2.5">
+      <div className="flex flex-wrap gap-2">
+        {subjects.length ? subjects.map((s) => <Tag key={s} tone="accent-2">{s}</Tag>) : <span className="muted text-sm">No subjects yet.</span>}
+      </div>
+      <p className="muted m-0 text-[13px]">No teacher approval on the independent path.</p>
     </Card>
   );
 }

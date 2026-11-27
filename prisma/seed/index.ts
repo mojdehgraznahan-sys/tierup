@@ -211,6 +211,63 @@ async function main() {
     await db.learnerSubject.create({ data: { userId: U("alex"), subjectId: subj(s) } });
   }
 
+  // Everyone above is on the school path.
+  for (const p of people) {
+    for (const role of p.roles.filter((r) => r === "learner" || r === "tutor")) {
+      await db.pathProfile.create({ data: { userId: U(p.key), role, path: "school" } });
+    }
+  }
+
+  // ── Independent path (screen 2g): no school, no teacher approval, paid on Google Meet ──
+  const yearsAgo = (y: number) => new Date(Date.UTC(new Date().getUTCFullYear() - y, 2, 14));
+  const independents: {
+    key: string; name: string; role: "learner" | "tutor"; grade: number | null; born: Date; city: string; region: string; timeZone: string;
+    bio?: string; rateCents?: number; subjects: [string, number?][];
+  }[] = [
+    {
+      key: "arun", name: "Arun K.", role: "tutor", grade: null, born: yearsAgo(19), city: "Austin", region: "TX", timeZone: "America/Chicago",
+      bio: "College freshman studying engineering. I explain the why, then we do your homework together.", rateCents: 1800,
+      subjects: [["Algebra II"], ["Precalculus"]],
+    },
+    {
+      key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Miami", region: "FL", timeZone: "America/New_York",
+      bio: "Algebra was my worst subject until it wasn't. Patient and step by step.", rateCents: 1500,
+      subjects: [["Algebra II"], ["Geometry", 2000]],
+    },
+    { key: "taylorw", name: "Taylor W.", role: "learner", grade: 11, born: yearsAgo(16), city: "Portland", region: "OR", timeZone: "America/Los_Angeles", subjects: [["Algebra II"]] },
+  ];
+  for (const p of independents) {
+    const slug = p.name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "");
+    const minor = p.born > yearsAgo(18);
+    const user = await db.user.create({
+      data: {
+        name: p.name, email: `${slug}@independent.test`, emailVerified: new Date(), roles: [p.role], grade: p.grade, bio: p.bio,
+        birthDate: p.born, city: p.city, region: p.region, timeZone: p.timeZone, formats: ["online"],
+        availabilityBlocks: ["evening", "weekend"], onboardedAt: new Date(),
+        paths: { create: { role: p.role, path: "independent" } },
+        consent: minor
+          ? { create: { parentEmail: `parent.${slug}@example.com`, token: token(), status: "approved", decidedAt: new Date() } }
+          : undefined,
+        tutorStatus: p.role === "tutor" ? { create: {} } : undefined,
+        // Seeded as fully set up (ID check, payout and Google done) so they're bookable once checkout lands.
+        independentTutor:
+          p.role === "tutor"
+            ? {
+                create: {
+                  baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
+                  payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, googleConnected: true, googleAccountEmail: `${slug}@gmail.test`,
+                },
+              }
+            : undefined,
+      },
+    });
+    users[p.key] = user;
+    for (const [name, rateCents] of p.subjects) {
+      if (p.role === "tutor") await db.independentTutorSubject.create({ data: { tutorId: user.id, subjectId: subj(name), rateCents } });
+      else await db.learnerSubject.create({ data: { userId: user.id, subjectId: subj(name) } });
+    }
+  }
+
   // ── Sessions ──
   const now = new Date();
   const thisWeek = weekStart(now);

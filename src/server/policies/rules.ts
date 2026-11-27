@@ -34,6 +34,14 @@ export function crossSchoolEnabled(): boolean {
 }
 
 /**
+ * The independent (paid) path: INDEPENDENT_PATH=on. Off, everyone is on the school path and the
+ * path choice, pricing and paid booking stay hidden.
+ */
+export function independentPathEnabled(): boolean {
+  return process.env.INDEPENDENT_PATH === "on";
+}
+
+/**
  * Session transcripts for AI summaries: TRANSCRIPTS=on. Sessions are only transcribed when both
  * students opted in and they're at the same school.
  */

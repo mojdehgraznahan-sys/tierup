@@ -22,6 +22,55 @@ enum Role {
   learner
   tutor
   staff
+  /// TierUp's platform-level Trust & Safety team: moderates the independent path (never school data).
+  trust_safety
+}
+
+/// "school": teacher-approved, free, service hours. "independent": no school, paid, Google Meet only.
+enum Path {
+  school
+  independent
+}
+
+enum IdVerificationStatus {
+  pending
+  verified
+  failed
+}
+
+enum PayoutProvider {
+  stripe_bank
+  paypal
+  debit_instant
+}
+
+enum PayoutSchedule {
+  weekly
+  biweekly
+  monthly
+}
+
+enum PayoutStatus {
+  scheduled
+  paid
+  failed
+}
+
+enum PaymentStatus {
+  none
+  pending
+  held
+  captured
+  refunded
+  disputed
+}
+
+/// The learner's answer after an independent session ("auto" after 48 h with no answer).
+enum SessionConfirmation {
+  happened
+  no_show
+  problem
+  auto
 }
 
 enum UsState {
@@ -203,8 +252,16 @@ model User {
 
   roles              Role[]      @default([])
   schoolId           String?
-  /// 9–12 for students; null for staff.
+  /// 9–12 for students; null for staff (and for independent users past high school).
   grade              Int?
+  /// Independent path: who's a minor (parent consent, parent-held payouts) is decided by this.
+  birthDate          DateTime?   @db.Date
+  /// Independent path: shown instead of a school ("Portland, OR").
+  city               String?
+  /// Two-letter US state code.
+  region             String?
+  /// IANA time zone, e.g. "America/Los_Angeles".
+  timeZone           String?
   schoolEmail        String?
   bio                String?
   formats            Format[]    @default([])
@@ -252,7 +309,79 @@ model User {
   reportsAgainst    Report[]          @relation("ReportedUser")
   reportsHandled    Report[]          @relation("ReportHandler")
 
+  paths               PathProfile[]
+  independentTutor    IndependentTutorProfile?
+  independentSubjects IndependentTutorSubject[]
+  payouts             Payout[]
+
   @@index([schoolId])
+}
+
+/// Which paths a user holds, per role. One account can hold both paths.
+model PathProfile {
+  id        String   @id @default(cuid())
+  userId    String
+  role      Role
+  path      Path
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role, path])
+}
+
+/// Independent tutor setup. Only provider account/token IDs are stored, never bank or card details.
+model IndependentTutorProfile {
+  tutorId              String               @id
+  /// USD cents; null until the tutor sets a rate.
+  baseRateCents        Int?
+  idVerificationStatus IdVerificationStatus @default(pending)
+  idVerificationRef    String?
+  payoutProvider       PayoutProvider?
+  payoutAccountRef     String?
+  payoutSchedule       PayoutSchedule       @default(weekly)
+  /// Optional Google Calendar sync (Meets are hosted by TierUp's organizer, so it isn't required).
+  googleConnected      Boolean              @default(false)
+  googleAccountEmail   String?
+  /// Encrypted token reference.
+  googleTokenRef       String?
+  addToCalendar        Boolean              @default(true)
+  lobbyEnabled         Boolean              @default(true)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  tutor User @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+}
+
+/// A subject an independent tutor teaches: active right away (no teacher approval), with an
+/// optional rate that overrides the base rate.
+model IndependentTutorSubject {
+  tutorId   String
+  subjectId String
+  rateCents Int?
+  createdAt DateTime @default(now())
+
+  tutor   User    @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@id([tutorId, subjectId])
+}
+
+model Payout {
+  id          String       @id @default(cuid())
+  tutorId     String
+  periodStart DateTime
+  periodEnd   DateTime
+  amountCents Int
+  status      PayoutStatus @default(scheduled)
+  providerRef String?
+  paidAt      DateTime?
+  createdAt   DateTime     @default(now())
+
+  tutor    User              @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  sessions TutoringSession[]
+
+  @@index([tutorId, periodEnd])
 }
 
 model AvailabilitySlot {
@@ -301,12 +430,13 @@ model Subject {
   createdById String?
   createdAt   DateTime @default(now())
 
-  createdBy       User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  learnerSubjects LearnerSubject[]
-  tutorSubjects   TutorSubject[]
-  helpRequests    HelpRequest[]
-  threads         Thread[]
-  sessions        TutoringSession[]
+  createdBy         User?                     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  learnerSubjects   LearnerSubject[]
+  tutorSubjects     TutorSubject[]
+  independentTutors IndependentTutorSubject[]
+  helpRequests      HelpRequest[]
+  threads           Thread[]
+  sessions          TutoringSession[]
 
   @@unique([name, group, createdById])
   @@index([group])
@@ -414,6 +544,8 @@ model Thread {
   learnerId         String
   tutorId           String
   subjectId         String
+  /// Independent threads are moderated by Trust & Safety, never by school staff.
+  path              Path      @default(school)
   /// Last message time; drives thread ordering.
   lastMessageAt     DateTime  @default(now())
   learnerLastReadAt DateTime?
@@ -490,8 +622,24 @@ model TutoringSession {
   reminderSentAt     DateTime?
   /// Set once the Meet conference has been ended after the session.
   meetEndedAt        DateTime?
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+
+  /// Independent sessions are paid, online only, earn no service hours and never reach school staff.
+  path               Path                 @default(school)
+  /// The tutor's hourly rate when booked (a later rate change never touches this session).
+  rateCentsAtBooking Int?
+  /// The tutor-side price for this session's length, before fees.
+  priceCents         Int?
+  /// Charged to the learner on top of the price.
+  serviceFeeCents    Int?
+  /// TierUp's cut of the price.
+  platformFeeCents   Int?
+  paymentStatus      PaymentStatus        @default(none)
+  paymentRef         String?
+  confirmation       SessionConfirmation?
+  confirmedAt        DateTime?
+  payoutId           String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   thread      Thread              @relation(fields: [threadId], references: [id], onDelete: Cascade)
   cancelledBy User?               @relation("CancelledSessions", fields: [cancelledById], references: [id], onDelete: SetNull)
@@ -505,6 +653,7 @@ model TutoringSession {
   transcript  TranscriptSegment[]
   hourLog     HourLog?
   reports     Report[]
+  payout      Payout?             @relation(fields: [payoutId], references: [id], onDelete: SetNull)
 
   @@index([tutorId, startsAt])
   @@index([learnerId, startsAt])
@@ -628,6 +777,8 @@ model Report {
   reason          String
   /// True when raised by the automatic contact-info filter rather than a person.
   automatic       Boolean      @default(false)
+  /// "independent" reports go to Trust & Safety, never to school staff.
+  path            Path         @default(school)
   status          ReportStatus @default(new)
   /// Audit trail of staff actions, e.g. ["warned", "notified_parents"].
   actions         String[]     @default([])
