@@ -10,6 +10,7 @@ import { independentPathEnabled } from "@/server/policies/rules";
 import { US_STATES, independentAgeProblem, isMinor } from "@/server/policies/independent";
 import { newToken } from "@/server/services/onboarding";
 import { displayName } from "@/lib/names";
+import { windowsFromBlocks } from "@/lib/windows";
 
 // Settings › Your paths: a student adds the other path later. One account can hold both, per role.
 
@@ -41,7 +42,7 @@ export async function addPath(userId: string, raw: AddPathInput, now = new Date(
   const input = addPathSchema.parse(raw);
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    include: { paths: true, consent: true, tutorSubjects: { where: { status: { not: "revoked" } } } },
+    include: { paths: true, consent: true, tutorSubjects: { where: { status: { not: "revoked" } } }, _count: { select: { windows: true } } },
   });
   const roles = studentRoles(user.roles);
   if (!roles.length) throw new UserError("Only students can add a path.");
@@ -73,6 +74,9 @@ export async function addPath(userId: string, raw: AddPathInput, now = new Date(
         data: { birthDate, city, region, timeZone: user.timeZone ?? (input.timeZone || null) },
       });
       await tx.pathProfile.createMany({ data: missing.map((role) => ({ userId, role, path: "independent" as const })), skipDuplicates: true });
+      if (user._count.windows === 0) {
+        await tx.availabilityWindow.createMany({ data: windowsFromBlocks(user.availabilityBlocks).map((w) => ({ userId, ...w })) });
+      }
       if (missing.includes("tutor")) {
         await tx.independentTutorProfile.upsert({ where: { tutorId: userId }, create: { tutorId: userId }, update: {} });
         // Start from the subjects they already teach; no teacher approval on this path.

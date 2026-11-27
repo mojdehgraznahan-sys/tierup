@@ -10,6 +10,7 @@ import { sendEmailSafely } from "@/server/email/send";
 import { parentConsentEmail } from "@/server/email/templates";
 import { notifyTeachersOfRequests } from "@/server/services/approval-notifications";
 import { displayName } from "@/lib/names";
+import { windowsFromBlocks } from "@/lib/windows";
 import {
   customName,
   emailDomain,
@@ -122,6 +123,10 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
       },
     });
     await tx.pathProfile.create({ data: { userId, role: input.role, path: input.path } });
+    // Independent: starting clock-time windows from the times picked at sign-up (editable in Settings).
+    if (independent) {
+      await tx.availabilityWindow.createMany({ data: windowsFromBlocks(input.blocks).map((w) => ({ userId, ...w })), skipDuplicates: true });
+    }
 
     if (school) {
       const slots = school.slots.filter((s) => (input.blocks as string[]).includes(s.block));

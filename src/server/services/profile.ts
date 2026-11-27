@@ -27,6 +27,7 @@ export async function settingsView(userId: string) {
       learnerSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
       tutorSubjects: { include: { subject: true, endorser: { select: { name: true } } }, orderBy: { subject: { name: "asc" } } },
       paths: true,
+      windows: { orderBy: [{ weekday: "asc" }, { startMinute: "asc" }] },
       independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
     },
   });
@@ -43,7 +44,8 @@ export async function settingsView(userId: string) {
     school: user.school ? { name: user.school.name, staffDomain: staffDomainsRelaxed() ? null : (user.school.staffEmailDomains[0] ?? null) } : null,
     slots: (user.school?.slots ?? []).filter((s) => s.block !== "weekend").map((s) => ({ id: s.id, label: s.label })),
     availability: user.availability.map((a) => `${a.weekday}:${a.slotId}`),
-    availabilityBlocks: user.availabilityBlocks,
+    timeZone: user.timeZone,
+    windows: user.windows.map(({ weekday, startMinute, endMinute }) => ({ weekday, startMinute, endMinute })),
     learnerSubjects: user.learnerSubjects.map((l) => ({
       id: l.subjectId,
       name: l.subject.name,

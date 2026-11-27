@@ -8,6 +8,7 @@ import {
   ParentFyiSection,
   ParentSection,
   PathsSection,
+  WindowsSection,
   PrivacySection,
   StaffNameSection,
   TutorSubjectsSection,
@@ -70,9 +71,8 @@ export default async function SettingsPage() {
         />
       )}
       {isTutor && <BioSection bio={v.bio} />}
-      {(isLearner || isTutor) && (
-        <AvailabilitySection slots={v.slots} selected={v.availability} hasSchool={!!v.school} independentBlocks={independentOnly ? v.availabilityBlocks : undefined} />
-      )}
+      {(isLearner || isTutor) && !independentOnly && <AvailabilitySection slots={v.slots} selected={v.availability} hasSchool={!!v.school} />}
+      {(isLearner || isTutor) && onPath("independent") && <WindowsSection timeZone={v.timeZone} windows={v.windows} alsoSchool={!independentOnly} />}
       {isLearner && <LearnerSubjectsSection subjects={v.learnerSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
       {schoolTutor && <TutorSubjectsSection subjects={v.tutorSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
       {isTutor && onPath("independent") && <IndependentSubjectsSection subjects={v.independentSubjects} />}

@@ -310,6 +310,7 @@ model User {
   reportsHandled    Report[]          @relation("ReportHandler")
 
   paths               PathProfile[]
+  windows             AvailabilityWindow[]
   independentTutor    IndependentTutorProfile?
   independentSubjects IndependentTutorSubject[]
   payouts             Payout[]
@@ -394,6 +395,22 @@ model AvailabilitySlot {
   slot SchoolSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
 
   @@id([userId, weekday, slotId])
+}
+
+/// Independent path: weekly free time by the clock, in the user's own time zone (User.timeZone).
+/// School-path availability stays on the school's bell schedule (AvailabilitySlot).
+model AvailabilityWindow {
+  id          String @id @default(cuid())
+  userId      String
+  /// 0 = Sunday … 6 = Saturday.
+  weekday     Int
+  /// Minutes after local midnight, on 30-minute steps; end is exclusive (up to 1440).
+  startMinute Int
+  endMinute   Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekday, startMinute])
 }
 
 model ParentConsent {

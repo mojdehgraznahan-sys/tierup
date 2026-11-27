@@ -8,6 +8,7 @@ import {
   addTutorSubjectAction,
   removeLearnerSubjectAction,
   removeTutorSubjectAction,
+  saveWindowsAction,
   setAvailabilityAction,
   updateBasicsAction,
   updateBioAction,
@@ -19,10 +20,11 @@ import {
 import { Button, Card, Field, Tag } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import type { ActionResult } from "@/server/errors";
-import { COURSE_GRADES, STUDENT_GRADES, TIME_BLOCKS } from "@/lib/validation/onboarding";
+import { COURSE_GRADES, STUDENT_GRADES } from "@/lib/validation/onboarding";
 import { US_STATES } from "@/server/policies/independent";
 import type { SchoolGroup } from "@/server/services/catalog";
-import { WEEKDAYS } from "@/lib/time";
+import { WEEKDAYS, minuteLabel } from "@/lib/time";
+import { DAY_NAMES, STEP_MIN, US_TIME_ZONES, WEEK_ORDER, normalizeWindows, windowsProblem, type Window } from "@/lib/windows";
 import { CONSENT_COPY } from "@/lib/consent";
 import { savePrivacyAction } from "@/app/(app)/actions";
 
@@ -175,30 +177,11 @@ export function BioSection({ bio }: { bio: string }) {
   );
 }
 
-export function AvailabilitySection({
-  slots,
-  selected,
-  hasSchool,
-  independentBlocks,
-}: {
-  slots: { id: string; label: string }[];
-  selected: string[];
-  hasSchool: boolean;
-  /** Independent-only accounts (no school timetable): the times picked at sign-up. */
-  independentBlocks?: string[];
-}) {
+export function AvailabilitySection({ slots, selected, hasSchool }: { slots: { id: string; label: string }[]; selected: string[]; hasSchool: boolean }) {
   const { pending, error, save } = useSave();
   const [cells, setCells] = useState<string[]>(selected);
   const toggle = (key: string) => setCells((c) => (c.includes(key) ? c.filter((k) => k !== key) : [...c, key]));
 
-  if (!hasSchool && independentBlocks) {
-    const labels = TIME_BLOCKS.filter((b) => independentBlocks.includes(b.value)).map((b) => (b.value === "after_school" ? "Afternoons" : b.label));
-    return (
-      <Card id="availability" kicker="When you're free">
-        <p className="muted m-0 text-sm">You picked these times at sign-up: {labels.join(", ") || "none yet"}.</p>
-      </Card>
-    );
-  }
   if (!hasSchool) {
     return (
       <Card id="availability" kicker="When you're free">
@@ -712,6 +695,105 @@ export function IndependentSubjectsSection({ subjects }: { subjects: string[] })
         {subjects.length ? subjects.map((s) => <Tag key={s} tone="accent-2">{s}</Tag>) : <span className="muted text-sm">No subjects yet.</span>}
       </div>
       <p className="muted m-0 text-[13px]">No teacher approval on the independent path.</p>
+    </Card>
+  );
+}
+
+const TIME_OPTIONS = Array.from({ length: 1440 / STEP_MIN + 1 }, (_, i) => i * STEP_MIN);
+const timeText = (min: number) => (min === 1440 ? "Midnight" : minuteLabel(min));
+
+/**
+ * Independent path: weekly free time by the clock, in the user's own time zone. Booking offers
+ * the times both people are free, converted to each person's time zone.
+ */
+export function WindowsSection(props: { timeZone: string | null; windows: Window[]; alsoSchool: boolean }) {
+  const { pending, error, save } = useSave();
+  const detected = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "America/New_York";
+  const [timeZone, setTimeZone] = useState(props.timeZone ?? detected);
+  const [windows, setWindows] = useState<Window[]>(props.windows);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const zones = US_TIME_ZONES.some((z) => z.value === timeZone) ? US_TIME_ZONES : [{ value: timeZone, label: timeZone }, ...US_TIME_ZONES];
+
+  const update = (i: number, patch: Partial<Window>) => setWindows((ws) => ws.map((w, j) => (j === i ? { ...w, ...patch } : w)));
+  const remove = (i: number) => setWindows((ws) => ws.filter((_, j) => j !== i));
+  function add(weekday: number) {
+    const last = windows.filter((w) => w.weekday === weekday).sort((a, b) => b.endMinute - a.endMinute)[0];
+    const start = last ? Math.min(last.endMinute + 60, 1380) : 18 * 60;
+    setWindows((ws) => [...ws, { weekday, startMinute: start, endMinute: Math.min(start + 120, 1440) }]);
+  }
+  function submit() {
+    const problem = windowsProblem(windows);
+    setLocalError(problem);
+    if (problem) return;
+    save(() => saveWindowsAction({ timeZone, windows }), () => setWindows(normalizeWindows(windows)));
+  }
+
+  return (
+    <Card id="independent-times" kicker={props.alsoSchool ? "Independent sessions: when you're free" : "When you're free"} className="gap-3.5">
+      <p className="muted m-0 text-[13px]">
+        Add the times you can usually meet online. Learners only see times you&apos;re both free, in their own time zone.
+      </p>
+      <Field label="Your time zone" htmlFor="s-tz">
+        <select id="s-tz" className="input" value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
+          {zones.map((z) => (
+            <option key={z.value} value={z.value}>
+              {z.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="flex flex-col">
+        {WEEK_ORDER.map((day) => {
+          const rows = windows.map((w, i) => ({ w, i })).filter((r) => r.w.weekday === day);
+          return (
+            <div key={day} className="grid grid-cols-[48px_1fr] items-start gap-2 border-t border-divider py-2.5 first:border-t-0">
+              <span className="pt-2 text-sm font-semibold">{DAY_NAMES[day]}</span>
+              <div className="flex flex-col gap-2">
+                {rows.length === 0 && <span className="muted pt-2 text-[13px]">Not free</span>}
+                {rows.map(({ w, i }) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`${DAY_NAMES[day]} from`}
+                      className="input w-auto"
+                      value={w.startMinute}
+                      onChange={(e) => update(i, { startMinute: Number(e.target.value) })}
+                    >
+                      {TIME_OPTIONS.filter((t) => t < 1440).map((t) => (
+                        <option key={t} value={t}>
+                          {timeText(t)}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="muted text-[13px]">to</span>
+                    <select
+                      aria-label={`${DAY_NAMES[day]} until`}
+                      className="input w-auto"
+                      value={w.endMinute}
+                      onChange={(e) => update(i, { endMinute: Number(e.target.value) })}
+                    >
+                      {TIME_OPTIONS.filter((t) => t > 0).map((t) => (
+                        <option key={t} value={t}>
+                          {timeText(t)}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" className="btn btn-ghost px-2 text-[13px]" aria-label={`Remove ${DAY_NAMES[day]} ${timeText(w.startMinute)}`} onClick={() => remove(i)}>
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-ghost self-start px-0 text-[13px]" onClick={() => add(day)}>
+                  + Add time
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <ErrorLine error={localError ?? error} />
+      <Button variant="primary" className="self-start" disabled={pending} onClick={submit}>
+        Save times
+      </Button>
     </Card>
   );
 }

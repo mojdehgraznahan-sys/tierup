@@ -8,6 +8,7 @@ import { PrismaClient, type Format, type Role } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_SLOTS as SLOTS, DEFAULT_SPACES as SPACES, seedCatalog } from "./catalog";
 import { slotInstant, weekStart } from "../../src/lib/time";
+import { windowsFromBlocks } from "../../src/lib/windows";
 
 // Refuse to wipe anything but a local database.
 const host = (() => {
@@ -244,6 +245,7 @@ async function main() {
         name: p.name, email: `${slug}@independent.test`, emailVerified: new Date(), roles: [p.role], grade: p.grade, bio: p.bio,
         birthDate: p.born, city: p.city, region: p.region, timeZone: p.timeZone, formats: ["online"],
         availabilityBlocks: ["evening", "weekend"], onboardedAt: new Date(),
+        windows: { create: windowsFromBlocks(["evening", "weekend"]) },
         paths: { create: { role: p.role, path: "independent" } },
         consent: minor
           ? { create: { parentEmail: `parent.${slug}@example.com`, token: token(), status: "approved", decidedAt: new Date() } }
