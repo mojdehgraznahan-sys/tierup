@@ -248,7 +248,11 @@ async function IndependentDashboard({ userId }: { userId: string }) {
         <h1 className="mt-1">Hey {firstName(user.name)}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           <Tag tone="accent-2">Independent</Tag>
-          {base && <span className="muted">Rate: {dollars(base)}/hr</span>}
+          {base && (
+            <span className="muted">
+              Rate: {dollars(base)}/hr · <Link href="/dashboard/setup/rate">Edit</Link>
+            </span>
+          )}
         </div>
       </div>
 
@@ -273,8 +277,11 @@ async function IndependentDashboard({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-          <span className="muted text-xs">
+          <span className="muted flex flex-wrap items-center justify-between gap-2 text-xs">
             {left.length ? "Learners can find you once these are done." : "Setup is done."}
+            <Link href="/dashboard/setup" className={left.length ? "btn btn-primary" : "text-[13px]"}>
+              {left.length ? "Finish setup" : "Setup & payouts"}
+            </Link>
           </span>
         </Card>
 

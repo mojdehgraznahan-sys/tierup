@@ -61,7 +61,7 @@ describe("onboarding on the two paths", () => {
     const [algebra, sat] = await makeSubjects("Algebra II", "SAT Math");
     const account = await makeAccount("arun@gmail.test");
     const result = await completeOnboarding(account.id, independent({ subjectKeys: [algebra!.id, sat!.id] }), NOW);
-    expect(result.redirectTo).toBe("/dashboard");
+    expect(result.redirectTo).toBe("/dashboard/setup");
 
     const user = await db.user.findUniqueOrThrow({
       where: { id: account.id },

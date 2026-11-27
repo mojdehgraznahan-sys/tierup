@@ -211,7 +211,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
 
   if (input.role === "tutor") {
     return independent
-      ? { redirectTo: "/dashboard", toast: consentOn ? "Consent link sent to your parent" : "You're signed up" }
+      ? { redirectTo: "/dashboard/setup", toast: consentOn ? "Consent link sent to your parent" : "You're signed up. Next: your rate" }
       : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
   }
   return { redirectTo: "/home", toast: consentOn ? "Consent link sent to your parent" : "You're all set" };

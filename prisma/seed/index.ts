@@ -257,7 +257,8 @@ async function main() {
             ? {
                 create: {
                   baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
-                  payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, googleConnected: true, googleAccountEmail: `${slug}@gmail.test`,
+                  payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
+                  payoutHolder: minor ? "parent" : "tutor", googleConnected: true, googleAccountEmail: `${slug}@gmail.test`,
                 },
               }
             : undefined,

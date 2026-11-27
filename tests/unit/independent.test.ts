@@ -59,7 +59,7 @@ describe("ages", () => {
 });
 
 describe("independent setup", () => {
-  const profile = { baseRateCents: 2500, payoutAccountRef: "acct_1", idVerificationStatus: "verified" as const };
+  const profile = { baseRateCents: 2500, payoutsEnabled: true, idVerificationStatus: "verified" as const };
   it("is done once rate, payout and ID are set", () => {
     expect(independentSetup({ profile, minor: false, consentApproved: false }).every((s) => s.done)).toBe(true);
   });
@@ -68,7 +68,7 @@ describe("independent setup", () => {
     expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["consent"]);
   });
   it("lists what's missing", () => {
-    const steps = independentSetup({ profile: { baseRateCents: null, payoutAccountRef: null, idVerificationStatus: "failed" }, minor: false, consentApproved: true });
+    const steps = independentSetup({ profile: { baseRateCents: null, payoutsEnabled: false, idVerificationStatus: "failed" }, minor: false, consentApproved: true });
     expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["rate", "payout", "id"]);
   });
 });

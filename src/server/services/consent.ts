@@ -13,7 +13,7 @@ const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 export async function getConsentByToken(token: string) {
   return db.parentConsent.findUnique({
     where: { token },
-    include: { student: { include: { school: true, paths: true } } },
+    include: { student: { include: { school: true, paths: true, independentTutor: true } } },
   });
 }
 

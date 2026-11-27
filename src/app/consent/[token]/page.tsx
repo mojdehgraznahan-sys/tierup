@@ -3,12 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { PublicHeader } from "@/components/app/public-header";
 import { Button, Card, Tag } from "@/components/ui/primitives";
 import { decideConsent, getConsentByToken } from "@/server/services/consent";
+import { startParentPayoutSetup, syncPayoutAccount } from "@/server/services/independent-setup";
+import { isMinor } from "@/server/policies/independent";
 import { parentConsentEnabled } from "@/server/policies/rules";
 import { displayName, gradeLabel } from "@/lib/names";
 
 export const metadata: Metadata = { title: "Parent consent", robots: { index: false } };
 
-type Props = { params: Promise<{ token: string }> };
+type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ payout?: string }> };
 
 const SAFETY = [
   "Tutors are students approved by a teacher for each subject they teach.",
@@ -25,10 +27,16 @@ const INDEPENDENT_SAFETY = [
   "Payment is held until the session happens, and refunds are reviewed by TierUp.",
 ];
 
-export default async function ConsentPage({ params }: Props) {
+export default async function ConsentPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const consent = await getConsentByToken(token);
+  const { payout } = await searchParams;
+  let consent = await getConsentByToken(token);
   if (!consent) notFound();
+  // Back from Stripe: read the payout account now rather than waiting for the webhook.
+  if (payout && consent.student.independentTutor?.payoutAccountRef) {
+    await syncPayoutAccount(consent.studentId).catch(() => null);
+    consent = (await getConsentByToken(token))!;
+  }
 
   const { student } = consent;
   // Independent minors always need consent; the school path only while PARENT_CONSENT is on.
@@ -38,6 +46,14 @@ export default async function ConsentPage({ params }: Props) {
   const safety = [...(schoolPath ? SAFETY : []), ...(independent ? INDEPENDENT_SAFETY : [])];
   const name = displayName(student.name);
   const tutor = student.roles.includes("tutor");
+
+  // Under-18 independent tutors: the parent holds the payout account (rule 11).
+  const payoutProfile = independent && tutor && isMinor(student.birthDate) ? student.independentTutor : null;
+
+  async function setUpPayout() {
+    "use server";
+    redirect(await startParentPayoutSetup(token));
+  }
 
   async function decide(formData: FormData) {
     "use server";
@@ -102,6 +118,30 @@ export default async function ConsentPage({ params }: Props) {
                   : `${name} can browse, but can't book or tutor.`}
               </span>
             </div>
+            {consent.status === "approved" && payoutProfile && (
+              <div className="flex flex-col gap-2 border-t border-divider pt-3">
+                <span className="kicker">Payout account</span>
+                {payoutProfile.payoutsEnabled ? (
+                  <span className="text-sm">
+                    ✓ {name}&apos;s pay goes to your {payoutProfile.payoutProvider === "debit_instant" ? "debit card" : "bank account"}
+                    {payoutProfile.payoutLast4 ? ` ••${payoutProfile.payoutLast4}` : ""}.
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-sm">
+                      {name}&apos;s earnings go to an account you hold. Add a bank account or debit card with Stripe, our payment provider.
+                      TierUp never sees the details.
+                      {payout === "done" && " Stripe still needs a few details."}
+                    </span>
+                    <form action={setUpPayout}>
+                      <Button type="submit" variant="primary">
+                        {payoutProfile.payoutAccountRef ? "Continue with Stripe" : "Set up the payout account"}
+                      </Button>
+                    </form>
+                  </>
+                )}
+              </div>
+            )}
             <form action={decide}>
               <Button
                 type="submit"

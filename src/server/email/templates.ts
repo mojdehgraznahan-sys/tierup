@@ -94,6 +94,19 @@ export function parentConsentEmail(opts: {
   });
 }
 
+/** Under-18 independent tutors: the parent or guardian sets up and holds the payout account. */
+export function parentPayoutEmail(opts: { to: string; studentName: string; url: string }): Email {
+  return build(opts.to, `Set up ${opts.studentName}'s payout account`, {
+    kicker: "Payouts",
+    title: `Set up where ${opts.studentName}'s pay goes`,
+    paragraphs: [
+      `${opts.studentName} is tutoring for pay on TierUp. Because they're under 18, their earnings go to an account you hold.`,
+      "You'll add a bank account or debit card with Stripe, our payment provider. TierUp never sees or stores the bank or card details.",
+    ],
+    cta: { label: "Set up the payout account", url: opts.url },
+  });
+}
+
 export type ApprovalEmailKind = "request" | "ready" | "reminder";
 
 /**

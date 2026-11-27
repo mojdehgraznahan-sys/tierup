@@ -44,6 +44,12 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   if (env.TRANSCRIPTS === "on" && env.TRANSCRIPT_STT !== "google") problems.push('TRANSCRIPTS=on needs TRANSCRIPT_STT=google (Google Cloud Speech-to-Text)');
   if (env.GOOGLE_EDUCATION_SCHOOLS && env.MEET_PROVIDER !== "google") problems.push("GOOGLE_EDUCATION_SCHOOLS needs MEET_PROVIDER=google");
   if (env.TRANSCRIPT_ARCHIVE && (env.ARCHIVE_SALT ?? "").length < 32) problems.push("TRANSCRIPT_ARCHIVE needs ARCHIVE_SALT (32+ random characters; keep it secret and never change it)");
+  // The independent (paid) path needs Stripe for payouts, ID checks and checkout.
+  if (env.INDEPENDENT_PATH === "on") {
+    need("STRIPE_SECRET_KEY", "INDEPENDENT_PATH=on");
+    need("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "INDEPENDENT_PATH=on");
+    need("STRIPE_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; from the /api/stripe/webhook endpoint in Stripe");
+  }
   return problems;
 }
 

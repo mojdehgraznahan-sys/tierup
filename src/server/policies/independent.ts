@@ -116,14 +116,48 @@ export type SetupStep = { key: "rate" | "payout" | "id" | "consent"; label: stri
  * (TierUp's organizer hosts the Meets). Pausing is checked separately.
  */
 export function independentSetup(p: {
-  profile: { baseRateCents: number | null; payoutAccountRef: string | null; idVerificationStatus: "pending" | "verified" | "failed" } | null;
+  profile: { baseRateCents: number | null; payoutsEnabled: boolean; idVerificationStatus: "pending" | "verified" | "failed" } | null;
   minor: boolean;
   consentApproved: boolean;
 }): SetupStep[] {
   return [
     { key: "rate", label: "Hourly rate", done: !!p.profile?.baseRateCents },
-    { key: "payout", label: "Payout method", done: !!p.profile?.payoutAccountRef },
+    { key: "payout", label: "Payout method", done: !!p.profile?.payoutsEnabled },
     { key: "id", label: "ID check", done: p.profile?.idVerificationStatus === "verified" },
     ...(p.minor ? [{ key: "consent" as const, label: "Parent consent", done: p.consentApproved }] : []),
   ];
+}
+
+/**
+ * Rule 3: an independent tutor is discoverable only with a rate, a payout account Stripe can pay
+ * out to, a passed ID check, an approved parent consent if under 18, and not paused.
+ * (Google is optional: TierUp's organizer hosts the Meets.)
+ */
+export function isIndependentDiscoverable(
+  t: {
+    onboardedAt: Date | null;
+    birthDate: Date | null;
+    paths: { role: string; path: string }[];
+    independentTutor: { baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
+    consent: { status: string } | null;
+    tutorStatus: { paused: boolean } | null;
+  },
+  now = new Date(),
+): boolean {
+  const p = t.independentTutor;
+  return (
+    !!t.onboardedAt &&
+    t.paths.some((x) => x.role === "tutor" && x.path === "independent") &&
+    !!p?.baseRateCents &&
+    !!p.payoutAccountRef &&
+    p.payoutsEnabled &&
+    p.idVerificationStatus === "verified" &&
+    (!isMinor(t.birthDate, now) || t.consent?.status === "approved") &&
+    !t.tutorStatus?.paused
+  );
+}
+
+/** Born on or before this date means 18 or older on `now`. */
+export function adultCutoff(now = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
 }

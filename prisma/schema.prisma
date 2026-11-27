@@ -318,6 +318,13 @@ model User {
   @@index([schoolId])
 }
 
+/// Stripe webhook events already handled (Stripe retries, so each is processed once).
+model StripeEvent {
+  id         String   @id
+  type       String
+  receivedAt DateTime @default(now())
+}
+
 /// Which paths a user holds, per role. One account can hold both paths.
 model PathProfile {
   id        String   @id @default(cuid())
@@ -339,7 +346,14 @@ model IndependentTutorProfile {
   idVerificationStatus IdVerificationStatus @default(pending)
   idVerificationRef    String?
   payoutProvider       PayoutProvider?
+  /// Stripe Connect (Express) account ID.
   payoutAccountRef     String?
+  /// Stripe says the account can receive payouts (onboarding finished, bank or card added).
+  payoutsEnabled       Boolean              @default(false)
+  /// Last 4 digits of the bank account or debit card, for "Bank ••4821".
+  payoutLast4          String?
+  /// "tutor", or "parent" when the tutor is under 18 and a parent or guardian holds the account.
+  payoutHolder         String?
   payoutSchedule       PayoutSchedule       @default(weekly)
   /// Optional Google Calendar sync (Meets are hosted by TierUp's organizer, so it isn't required).
   googleConnected      Boolean              @default(false)

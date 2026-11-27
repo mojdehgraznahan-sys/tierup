@@ -1,5 +1,6 @@
 import type { Format, Prisma } from "@prisma/client";
 import { crossSchoolEnabled, parentConsentEnabled } from "./rules";
+import { adultCutoff } from "./independent";
 
 /**
  * BACKEND.md › Discoverability: a tutor shows for a subject only if that TutorSubject is approved,
@@ -38,4 +39,23 @@ export function formatLabel(formats: Format[]): string {
   if (formats.includes("online")) return "Online only";
   if (formats.includes("in_person")) return "In person only";
   return "Unavailable";
+}
+
+/**
+ * The same rule as isIndependentDiscoverable(), as a query: Browse, Match and request fan-out on
+ * the independent path all use this.
+ */
+export function discoverableIndependentTutor(now = new Date()): Prisma.UserWhereInput {
+  return {
+    onboardedAt: { not: null },
+    roles: { has: "tutor" },
+    paths: { some: { role: "tutor", path: "independent" } },
+    independentTutor: {
+      is: { baseRateCents: { not: null }, payoutAccountRef: { not: null }, payoutsEnabled: true, idVerificationStatus: "verified" },
+    },
+    AND: [
+      { OR: [{ birthDate: { lte: adultCutoff(now) } }, { consent: { is: { status: "approved" } } }] },
+      { OR: [{ tutorStatus: { is: null } }, { tutorStatus: { is: { paused: false } } }] },
+    ],
+  };
 }
