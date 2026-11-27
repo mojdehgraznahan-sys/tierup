@@ -48,7 +48,8 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   if (env.INDEPENDENT_PATH === "on") {
     need("STRIPE_SECRET_KEY", "INDEPENDENT_PATH=on");
     need("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "INDEPENDENT_PATH=on");
-    need("STRIPE_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; from the /api/stripe/webhook endpoint in Stripe");
+    need("STRIPE_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; signing secret of the 'Your account' webhook destination in Stripe");
+    need("STRIPE_CONNECT_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; signing secret of the 'Connected accounts' webhook destination in Stripe");
   }
   return problems;
 }

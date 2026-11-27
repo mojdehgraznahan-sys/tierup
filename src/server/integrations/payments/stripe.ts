@@ -2,6 +2,14 @@ import "server-only";
 import Stripe from "stripe";
 import type { IdCheckStatus, PaymentsEvent, PaymentsProvider, PayoutAccountStatus } from "./types";
 
+/**
+ * Stripe sends your own account's events (ID checks, payments) and connected accounts' events
+ * (tutor payout accounts) through separate destinations, each with its own signing secret.
+ */
+export function webhookSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [env.STRIPE_WEBHOOK_SECRET, env.STRIPE_CONNECT_WEBHOOK_SECRET].map((s) => s?.trim()).filter((s): s is string => !!s);
+}
+
 export class StripePaymentsProvider implements PaymentsProvider {
   readonly name = "stripe" as const;
   private stripe: Stripe;
@@ -49,6 +57,18 @@ export class StripePaymentsProvider implements PaymentsProvider {
     };
   }
 
+  private verify(body: string, signature: string): Stripe.Event {
+    let lastError: unknown = new Error("No webhook secret configured");
+    for (const secret of webhookSecrets()) {
+      try {
+        return this.stripe.webhooks.constructEvent(body, signature, secret);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError;
+  }
+
   async createIdCheck(opts: { tutorId: string; returnUrl: string }) {
     const session = await this.stripe.identity.verificationSessions.create({
       type: "document",
@@ -68,7 +88,7 @@ export class StripePaymentsProvider implements PaymentsProvider {
   }
 
   parseWebhook(body: string, signature: string): PaymentsEvent {
-    const event = this.stripe.webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET!);
+    const event = this.verify(body, signature);
     // Snapshot (v1) events from connected accounts; the v2 account sends "v2.core.account..." thin events to a separate destination.
     if (event.type === "account.updated" || event.type === "account.external_account.created" || event.type === "account.external_account.updated") {
       return { id: event.id, type: "account.updated", accountId: event.account ?? (event.data.object as { id: string }).id };

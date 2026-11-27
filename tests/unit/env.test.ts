@@ -41,9 +41,9 @@ describe("production env check", () => {
 describe("testing switches in production", () => {
   it("needs Stripe keys once the independent path is on", () => {
     expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on" }).join("\n")).toMatch(
-      /STRIPE_SECRET_KEY is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing/,
+      /STRIPE_SECRET_KEY is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*STRIPE_CONNECT_WEBHOOK_SECRET is missing/,
     );
-    expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec" })).toEqual([]);
+    expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", STRIPE_CONNECT_WEBHOOK_SECRET: "whsec2" })).toEqual([]);
   });
 
   it("refuses RELAX_STAFF_DOMAINS", () => {
