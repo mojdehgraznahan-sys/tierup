@@ -80,6 +80,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           againstUserId: s.tutorId,
           sessionId: s.id,
           threadId: s.threadId,
+          path: s.path,
           reason: happened
             ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
             : `Learner says the tutor didn't show up${input.comment ? `: ${input.comment}` : ""}`,
@@ -163,6 +164,7 @@ export async function tutorWrapUp(tutorId: string, sessionId: string, raw: z.inp
         againstUserId: s.learnerId,
         sessionId: s.id,
         threadId: s.threadId,
+        path: s.path,
         reason:
           (endsSession
             ? "Tutor says the learner didn't show up"

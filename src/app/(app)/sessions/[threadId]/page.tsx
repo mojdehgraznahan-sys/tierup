@@ -29,7 +29,7 @@ export default async function ThreadPage({ params, searchParams }: Props) {
   return (
     <SessionsLayout threads={threads} selectedId={view.id}>
       <div className="flex min-h-[420px] flex-col border-divider lg:min-h-0 lg:border-r">
-        <Chat key={view.id} threadId={view.id} title={title} initialMessages={view.messages} readOnly={staff} showSenders={staff} />
+        <Chat key={view.id} threadId={view.id} title={title} initialMessages={view.messages} readOnly={staff} showSenders={staff} independent={view.path === "independent"} />
       </div>
       <div className="border-t border-divider lg:overflow-y-auto lg:border-t-0">
         <SessionPanel view={view} openWrapUp={wrapup === "1"} />

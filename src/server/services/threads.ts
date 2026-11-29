@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
-import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
+import { discoverableIndependentTutor, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 
 /**
  * Opens (or reuses) the learner's pre-booking chat with a tutor about a subject.
@@ -10,11 +10,12 @@ import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@
  */
 export async function getOrCreatePreBookingThread(
   learnerId: string,
-  opts: { tutorId: string; subjectId?: string; seedResponseId?: string },
+  opts: { tutorId: string; subjectId?: string; seedResponseId?: string; path?: "school" | "independent" },
 ) {
-  const learner = await db.user.findUniqueOrThrow({ where: { id: learnerId } });
+  const learner = await db.user.findUniqueOrThrow({ where: { id: learnerId }, include: { paths: true } });
   if (!learner.roles.includes("learner")) throw new UserError("Only learners can start a chat with a tutor.");
   if (opts.tutorId === learnerId) throw new UserError("You can't message yourself.");
+  if (opts.path === "independent") return independentThread(learner, opts.tutorId, opts.subjectId);
 
   const tutor = await db.user.findFirst({
     where: { id: opts.tutorId, ...discoverableTutor() },
@@ -33,7 +34,7 @@ export async function getOrCreatePreBookingThread(
   }
 
   const existing = await db.thread.findFirst({
-    where: { learnerId, tutorId: tutor.id, subjectId, session: { is: null } },
+    where: { learnerId, tutorId: tutor.id, subjectId, path: "school", session: { is: null } },
     orderBy: { createdAt: "desc" },
   });
   if (existing) return existing;
@@ -52,4 +53,27 @@ export async function getOrCreatePreBookingThread(
       messages: seed ? { create: { senderId: tutor.id, body: seed.message, createdAt: seed.createdAt } } : undefined,
     },
   });
+}
+
+/** Pre-booking chat with an independent tutor (moderated by Trust & Safety, never school staff). */
+async function independentThread(
+  learner: { id: string; schoolId: string | null; paths: { role: string; path: string }[] },
+  tutorId: string,
+  wanted?: string,
+) {
+  if (!learner.paths.some((p) => p.role === "learner" && p.path === "independent")) {
+    throw new UserError("Add the independent path in Settings to message paid tutors.");
+  }
+  const tutor = await db.user.findFirst({
+    where: { AND: [{ id: tutorId }, discoverableIndependentTutor()] },
+    include: { independentSubjects: { orderBy: { subject: { name: "asc" } } } },
+  });
+  if (!tutor || (learner.schoolId && tutor.schoolId === learner.schoolId)) throw new UserError("This tutor isn't available right now.");
+  const teaches = tutor.independentSubjects.map((s) => s.subjectId);
+  const subjectId = wanted && teaches.includes(wanted) ? wanted : teaches[0]!;
+  const existing = await db.thread.findFirst({
+    where: { learnerId: learner.id, tutorId, subjectId, path: "independent", session: { is: null } },
+    orderBy: { createdAt: "desc" },
+  });
+  return existing ?? db.thread.create({ data: { learnerId: learner.id, tutorId, subjectId, path: "independent" } });
 }

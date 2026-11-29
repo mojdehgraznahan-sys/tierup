@@ -1,0 +1,68 @@
+"use client";
+
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { useState } from "react";
+import { Button } from "@/components/ui/primitives";
+
+let stripePromise: Promise<Stripe | null> | null = null;
+const getStripe = () => (stripePromise ??= loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ""));
+
+/**
+ * Screen 2h's "Pay with": Stripe's Payment Element (card, Google Pay, Apple Pay and whatever else
+ * is turned on in the Stripe Dashboard). Card details go straight to Stripe, never to TierUp.
+ */
+export function PaymentForm(props: { clientSecret: string; returnUrl: string; totalLabel: string }) {
+  if (!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
+    return <p className="muted m-0 text-sm">Payments aren&apos;t set up on this server (NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing).</p>;
+  }
+  return (
+    <Elements
+      stripe={getStripe()}
+      options={{
+        clientSecret: props.clientSecret,
+        appearance: {
+          theme: "flat",
+          variables: { colorPrimary: "#9b2d75", fontFamily: "Barlow, system-ui, sans-serif", borderRadius: "0px" },
+        },
+      }}
+    >
+      <Inner returnUrl={props.returnUrl} totalLabel={props.totalLabel} />
+    </Elements>
+  );
+}
+
+function Inner({ returnUrl, totalLabel }: { returnUrl: string; totalLabel: string }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pay() {
+    if (!stripe || !elements) return;
+    setPending(true);
+    setError(null);
+    // A bank's extra check (3-D Secure) opens in a pop-up; nothing leaves the page.
+    const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: returnUrl }, redirect: "if_required" });
+    if (error) {
+      setPending(false);
+      setError(error.message ?? "The payment didn't go through. Try again.");
+      return;
+    }
+    window.location.href = returnUrl;
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <PaymentElement options={{ layout: "accordion" }} />
+      {error && (
+        <p role="alert" className="m-0 border border-accent-2-300 bg-accent-2-100 px-3 py-2 text-sm text-accent-2-800">
+          {error}
+        </p>
+      )}
+      <Button variant="primary" className="w-full py-3 text-base" disabled={!stripe || pending} onClick={pay}>
+        {pending ? "Paying…" : `Pay ${totalLabel}`}
+      </Button>
+    </div>
+  );
+}

@@ -5,7 +5,9 @@ import { BrowseFilters, RequestForm, SubjectSelect } from "@/components/discover
 import { ResponseCard } from "@/components/discovery/response-card";
 import { TutorCard } from "@/components/discovery/tutor-card";
 import { db } from "@/server/db";
-import { crossSchoolEnabled } from "@/server/policies/rules";
+import { crossSchoolEnabled, independentPathEnabled } from "@/server/policies/rules";
+import { IndependentFilters, IndependentResults } from "@/components/discovery/independent-browse";
+import { browseIndependent, independentSubjects, isIndependentLearner } from "@/server/services/independent-booking";
 import { requireOnboarded } from "@/server/policies/session";
 import { subjectGroups } from "@/server/services/catalog";
 import { browseTutors, matchTutors, subjectsWithTutors } from "@/server/services/discovery";
@@ -25,6 +27,32 @@ type Props = { searchParams: Promise<Record<string, string | undefined>> };
 export default async function FindPage({ searchParams }: Props) {
   const user = await requireOnboarded(["learner"]);
   const params = await searchParams;
+
+  // The learner's path sets the default (rule 14); either can be picked when the flag is on.
+  if (independentPathEnabled()) {
+    const paths = await db.pathProfile.findMany({ where: { userId: user.id, role: "learner" } });
+    const holdsIndependent = isIndependentLearner({ roles: user.roles, paths });
+    const holdsSchool = !paths.length || paths.some((p) => p.path === "school");
+    const path = params.path === "independent" || params.path === "school" ? params.path : holdsSchool ? "school" : "independent";
+    if (path === "independent") {
+      return (
+        <div className="flex flex-col">
+          <FindHeader path="independent" />
+          {holdsIndependent ? (
+            <IndependentBrowse learnerId={user.id} params={params} />
+          ) : (
+            <Card className="max-w-[560px] gap-2 p-6">
+              <span className="card-title">Paid, ID-verified tutors on Google Meet</span>
+              <p className="muted m-0 text-sm">Add the independent path to browse and book independent tutors.</p>
+              <ButtonLink href="/settings#paths" variant="primary" className="self-start">
+                Add the independent path
+              </ButtonLink>
+            </Card>
+          )}
+        </div>
+      );
+    }
+  }
   const mode: Mode = params.mode === "request" || params.mode === "match" ? params.mode : "browse";
   const viewer = { id: user.id, schoolId: user.schoolId };
 
@@ -38,6 +66,7 @@ export default async function FindPage({ searchParams }: Props) {
 
   return (
     <div className="flex flex-col">
+      {independentPathEnabled() && <FindHeader path="school" />}
       <div className="flex flex-wrap items-end justify-between gap-4 pt-8 pb-5">
         <h1>Find help</h1>
         <nav className="seg" aria-label="Ways to find help">
@@ -185,6 +214,40 @@ async function MatchMe({ viewer, subjectId }: { viewer: { id: string; schoolId: 
           </Card>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Path switch (screen 2g): School | Independent. */
+function FindHeader({ path }: { path: "school" | "independent" }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 pt-6">
+      <span className="field-label m-0">Path</span>
+      <nav className="seg" aria-label="Path">
+        <Link href="/find?path=school" className="seg-opt" aria-current={path === "school" ? "page" : undefined}>
+          School
+        </Link>
+        <Link href="/find?path=independent" className="seg-opt" aria-current={path === "independent" ? "page" : undefined}>
+          Independent
+        </Link>
+      </nav>
+      {path === "independent" && <h1 className="sr-only">Find an independent tutor</h1>}
+    </div>
+  );
+}
+
+const cents = (raw?: string) => (raw && /^\d+$/.test(raw.replace("$", "")) ? Number(raw.replace("$", "")) * 100 : undefined);
+
+async function IndependentBrowse({ learnerId, params }: { learnerId: string; params: Record<string, string | undefined> }) {
+  const subjects = await independentSubjects(learnerId);
+  const subjectId = subjects.some((s) => s.id === params.subject) ? params.subject : undefined;
+  const sort = params.sort === "soonest" || params.sort === "rating" ? params.sort : "price";
+  const f = { subjectId, min: params.min, max: params.max, evenings: params.evenings === "1", weekends: params.weekends === "1", sort };
+  const tutors = await browseIndependent(learnerId, { subjectId, minCents: cents(params.min), maxCents: cents(params.max), evenings: f.evenings, weekends: f.weekends, sort });
+  return (
+    <div className="grid gap-7 pt-5 md:grid-cols-[200px_minmax(0,1fr)]">
+      <IndependentFilters subjects={subjects} f={f} />
+      <IndependentResults tutors={tutors} subjectId={subjectId} subjectName={subjects.find((s) => s.id === subjectId)?.name} />
     </div>
   );
 }

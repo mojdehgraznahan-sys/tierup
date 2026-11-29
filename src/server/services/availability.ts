@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
@@ -30,8 +31,10 @@ export async function saveWindows(userId: string, raw: z.input<typeof windowsSch
   return { toast: windows.length ? "Times saved" : "Times cleared. Nobody can book you until you add some" };
 }
 
-async function person(userId: string): Promise<Person> {
-  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, include: { windows: true } });
+type Client = Prisma.TransactionClient;
+
+async function person(userId: string, client: Client = db): Promise<Person> {
+  const user = await client.user.findUniqueOrThrow({ where: { id: userId }, include: { windows: true } });
   return {
     timeZone: user.timeZone ?? DEFAULT_TZ,
     windows: user.windows.map(({ weekday, startMinute, endMinute }): Window => ({ weekday, startMinute, endMinute })),
@@ -39,8 +42,8 @@ async function person(userId: string): Promise<Person> {
 }
 
 /** Sessions (either side, either path) that block new bookings for these users. */
-async function busyFor(userIds: string[], now: Date): Promise<Busy[]> {
-  return db.tutoringSession.findMany({
+async function busyFor(userIds: string[], now: Date, client: Client = db): Promise<Busy[]> {
+  return client.tutoringSession.findMany({
     where: {
       status: { in: ["requested", "confirmed"] },
       startsAt: { gte: new Date(now.getTime() - 86400000) },
@@ -51,8 +54,8 @@ async function busyFor(userIds: string[], now: Date): Promise<Busy[]> {
 }
 
 /** When an independent learner and tutor are both free for a session of this length. */
-export async function independentOpenStarts(learnerId: string, tutorId: string, durationMin: number, now = new Date()) {
-  const [tutor, learner, busy] = await Promise.all([person(tutorId), person(learnerId), busyFor([tutorId, learnerId], now)]);
+export async function independentOpenStarts(learnerId: string, tutorId: string, durationMin: number, now = new Date(), client: Client = db) {
+  const [tutor, learner, busy] = await Promise.all([person(tutorId, client), person(learnerId, client), busyFor([tutorId, learnerId], now, client)]);
   return openStarts({ tutor, learner, durationMin, now, busy });
 }
 

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConsentBanner } from "@/components/app/consent-banner";
-import { parentConsentEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import { IndependentTimes } from "@/components/booking/independent-times";
+import { independentProfile, independentTimes } from "@/server/services/independent-booking";
+import { US_TIME_ZONES } from "@/lib/windows";
 import { BookingForm } from "@/components/booking/booking-form";
 import { requireOnboarded } from "@/server/policies/session";
 import { bookingGrid } from "@/server/services/booking";
@@ -11,13 +14,16 @@ export const metadata: Metadata = { title: "Book" };
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ subject?: string; thread?: string; request?: string; week?: string }>;
+  searchParams: Promise<{ subject?: string; thread?: string; request?: string; week?: string; path?: string; len?: string }>;
 };
 
 export default async function BookPage({ params, searchParams }: Props) {
   const user = await requireOnboarded(["learner"]);
   const { id } = await params;
   const sp = await searchParams;
+  if (sp.path === "independent" && independentPathEnabled()) {
+    return <IndependentBook learnerId={user.id} tutorId={id} subjectId={sp.subject} durationMin={sp.len === "30" ? 30 : 60} />;
+  }
   const grid = await bookingGrid(user.id, id, sp.week);
   if (!grid) notFound();
 
@@ -92,6 +98,36 @@ export default async function BookPage({ params, searchParams }: Props) {
         requestId={sp.request}
         canBook={grid.consentOk}
       />
+    </div>
+  );
+}
+
+/** Independent booking: pick subject, 30 or 60 min, and a time; then checkout (2h). */
+async function IndependentBook(props: { learnerId: string; tutorId: string; subjectId?: string; durationMin: 30 | 60 }) {
+  const tutor = await independentProfile(props.learnerId, props.tutorId);
+  if (!tutor) notFound();
+  const subjectId = tutor.subjects.some((s) => s.id === props.subjectId) ? props.subjectId! : tutor.subjects[0]!.id;
+  const times = tutor.canBook ? null : await independentTimes(props.learnerId, props.tutorId, props.durationMin);
+  const tzLabel = US_TIME_ZONES.find((z) => z.value === times?.timeZone)?.label ?? times?.timeZone ?? "";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link href={`/tutors/${tutor.id}?path=independent&subject=${subjectId}`} className="inline-block pt-6 text-[13px] whitespace-nowrap">
+        ← {tutor.name}
+      </Link>
+      <h1 className="m-0">Book with {tutor.name}</h1>
+      {tutor.canBook || !times ? (
+        <p className="muted m-0 text-sm">{tutor.canBook}</p>
+      ) : (
+        <IndependentTimes
+          tutorId={tutor.id}
+          subjects={tutor.subjects}
+          subjectId={subjectId}
+          durationMin={props.durationMin}
+          days={times.days}
+          timeZoneLabel={tzLabel}
+        />
+      )}
     </div>
   );
 }

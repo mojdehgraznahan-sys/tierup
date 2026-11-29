@@ -30,7 +30,7 @@ export async function closeRequestAction(requestId: string) {
 }
 
 /** Message button: open (or create) the pre-booking chat and go to it. */
-export async function messageTutorAction(input: { tutorId: string; subjectId?: string; seedResponseId?: string }) {
+export async function messageTutorAction(input: { tutorId: string; subjectId?: string; seedResponseId?: string; path?: "school" | "independent" }) {
   const user = await requireOnboarded(["learner"]);
   const result = await toActionResult(async () => ({ thread: await getOrCreatePreBookingThread(user.id, input) }));
   if (!result.ok) return result;
@@ -40,7 +40,9 @@ export async function messageTutorAction(input: { tutorId: string; subjectId?: s
 export async function reportAction(input: z.input<typeof reportSchema>) {
   const user = await requireOnboarded();
   return toActionResult(async () => {
-    await createReport(user.id, input);
-    return { toast: "Report sent to school staff. Thanks for flagging it." };
+    const report = await createReport(user.id, input);
+    return {
+      toast: report.path === "independent" ? "Report sent to TierUp's safety team. Thanks for flagging it." : "Report sent to school staff. Thanks for flagging it.",
+    };
   });
 }

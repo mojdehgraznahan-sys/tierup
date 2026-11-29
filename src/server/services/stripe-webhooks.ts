@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import type { PaymentsEvent } from "@/server/integrations/payments";
 import { syncIdCheck, syncPayoutAccount } from "@/server/services/independent-setup";
+import { syncPayment } from "@/server/services/independent-booking";
 
 /**
  * Applies a verified Stripe event once. Stripe retries and may deliver twice, so the event ID is
@@ -24,6 +25,11 @@ export async function handlePaymentsEvent(event: PaymentsEvent): Promise<"handle
     if (event.type === "identity.updated") {
       const profile = await db.independentTutorProfile.findFirst({ where: { idVerificationRef: event.sessionId } });
       if (profile) await syncIdCheck(profile.tutorId);
+      return "handled";
+    }
+    if (event.type === "payment.updated") {
+      const session = await db.tutoringSession.findFirst({ where: { paymentRef: event.paymentId } });
+      if (session) await syncPayment(session.id);
       return "handled";
     }
     return "ignored";

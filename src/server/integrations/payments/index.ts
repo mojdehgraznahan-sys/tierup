@@ -2,7 +2,7 @@ import "server-only";
 import { FakePaymentsProvider } from "./fake";
 import type { PaymentsProvider } from "./types";
 
-export type { IdCheckStatus, PaymentsEvent, PaymentsProvider, PayoutAccountStatus } from "./types";
+export type { ChargeStatus, IdCheckStatus, PaymentsEvent, PaymentsProvider, PayoutAccountStatus } from "./types";
 
 let provider: PaymentsProvider | null = null;
 

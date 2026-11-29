@@ -67,7 +67,8 @@ async function weekLoad(client: Prisma.TransactionClient, week: Date, learnerId:
   const to = new Date(slotInstant(week, 1, 0).getTime() + 7 * DAY_MS);
   const sessions = await client.tutoringSession.findMany({
     where: {
-      status: "confirmed",
+      // Unpaid independent bookings hold their slot too.
+      status: { in: ["requested", "confirmed"] },
       OR: [{ tutorId }, { learnerId }, { tutorId: learnerId }, { learnerId: tutorId }],
       startsAt: { gte: new Date(from.getTime() - DAY_MS), lt: new Date(to.getTime() + DAY_MS) },
     },
@@ -192,7 +193,7 @@ export async function createBooking(learnerId: string, raw: z.input<typeof booki
 
     // Keep the chat history: book from the pre-booking thread when there is one (BACKEND.md › Thread → Session).
     let thread = input.threadId
-      ? await tx.thread.findFirst({ where: { id: input.threadId, learnerId, tutorId: input.tutorId, session: { is: null } } })
+      ? await tx.thread.findFirst({ where: { id: input.threadId, learnerId, tutorId: input.tutorId, path: "school", session: { is: null } } })
       : null;
     thread ??= await tx.thread.findFirst({
       where: { learnerId, tutorId: input.tutorId, subjectId: input.subjectId, session: { is: null } },

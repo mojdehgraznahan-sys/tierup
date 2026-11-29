@@ -8,15 +8,18 @@ import { formatLabel } from "@/server/policies/discoverability";
 import { requireOnboarded } from "@/server/policies/session";
 import { tutorProfile } from "@/server/services/discovery";
 import { ratingText } from "@/lib/format";
+import { IndependentProfile } from "@/components/discovery/independent-profile";
+import { independentPathEnabled } from "@/server/policies/rules";
 
 export const metadata: Metadata = { title: "Tutor" };
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ subject?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ subject?: string; path?: string }> };
 
 export default async function TutorProfilePage({ params, searchParams }: Props) {
   const user = await requireOnboarded(["learner"]);
   const { id } = await params;
-  const { subject } = await searchParams;
+  const { subject, path } = await searchParams;
+  if (path === "independent" && independentPathEnabled()) return <IndependentProfile learnerId={user.id} tutorId={id} subject={subject} />;
   const tutor = await tutorProfile({ id: user.id, schoolId: user.schoolId }, id);
   if (!tutor) notFound();
 

@@ -14,9 +14,9 @@ const REASONS = [
   "Something else",
 ] as const;
 
-type Props = { againstUserId?: string; sessionId?: string; threadId?: string; label?: string; className?: string };
+type Props = { againstUserId?: string; sessionId?: string; threadId?: string; path?: "school" | "independent"; label?: string; className?: string };
 
-/** "⚑ Report": a small dialog that files a Report for school staff. */
+/** "⚑ Report": a small dialog that files a Report for school staff (or, on the independent path, TierUp's safety team). */
 export function ReportButton({ label = "⚑ Report", className = "text-xs text-neutral-700", ...target }: Props) {
   const flash = useToast();
   const { open, setOpen, trigger, dialog } = useDialog();

@@ -18,10 +18,12 @@ type Props = {
   readOnly: boolean;
   /** Staff see who sent each message. */
   showSenders: boolean;
+  /** Independent chats are moderated by TierUp's safety team, not school staff. */
+  independent?: boolean;
 };
 
 /** The middle column: messages (polling for new ones) and the composer. */
-export function Chat({ threadId, title, initialMessages, readOnly, showSenders }: Props) {
+export function Chat({ threadId, title, initialMessages, readOnly, showSenders, independent }: Props) {
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function Chat({ threadId, title, initialMessages, readOnly, showSenders }
         <h2 className="truncate text-xl">{title}</h2>
         <p className="m-0 flex items-start gap-1.5 text-xs text-neutral-700">
           <ShieldCheck size={14} strokeWidth={1.5} aria-hidden className="mt-px shrink-0" />
-          <span>School staff can view this chat. No sharing phone numbers or socials.</span>
+          <span>{independent ? "TierUp's safety team" : "School staff"} can view this chat. No sharing phone numbers or socials.</span>
         </p>
       </header>
 

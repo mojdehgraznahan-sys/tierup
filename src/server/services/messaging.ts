@@ -137,6 +137,7 @@ export async function threadView(viewer: Viewer, threadId: string) {
   const s = thread.session;
   return {
     id: thread.id,
+    path: thread.path,
     role,
     learner: { id: thread.learner.id, name: displayName(thread.learner.name) },
     tutor: { id: thread.tutor.id, name: displayName(thread.tutor.name) },
@@ -225,6 +226,7 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
         await tx.report.create({
           data: {
             automatic: true,
+            path: thread.path,
             againstUserId: viewer.id,
             threadId,
             sessionId: thread.session?.id,

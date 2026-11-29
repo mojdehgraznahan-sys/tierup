@@ -30,7 +30,7 @@ const tutorInclude = {
 } as const;
 
 /** Average stars and count per tutor, from reviews of their sessions. */
-async function ratings(tutorIds: string[]) {
+export async function ratings(tutorIds: string[]) {
   if (tutorIds.length === 0) return new Map<string, { avg: number; count: number }>();
   const rows = await db.$queryRaw<{ tutorId: string; avg: number; count: bigint }[]>`
     SELECT s."tutorId", AVG(r.stars)::float AS avg, COUNT(*) AS count

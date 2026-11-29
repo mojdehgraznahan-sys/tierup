@@ -107,6 +107,20 @@ export function parentPayoutEmail(opts: { to: string; studentName: string; url: 
   });
 }
 
+/** Under-18 learners: the parent approves and pays for each independent session. */
+export function parentPaymentEmail(opts: { to: string; studentName: string; tutorName: string; subjectName: string; when: string; total: string; url: string }): Email {
+  return build(opts.to, `Approve ${opts.studentName}'s tutoring session (${opts.total})`, {
+    kicker: "Approve a payment",
+    title: `${opts.studentName} wants to book a session`,
+    paragraphs: [
+      `${opts.subjectName} with ${opts.tutorName}, ${opts.when}, on Google Meet. Total ${opts.total}.`,
+      "The time is held for you for up to 12 hours. Payment is held until the session happens, and cancelling up to 24 hours before is free.",
+      "If you didn't expect this, you can ignore this email and the time will be released.",
+    ],
+    cta: { label: `Review and pay ${opts.total}`, url: opts.url },
+  });
+}
+
 export type ApprovalEmailKind = "request" | "ready" | "reminder";
 
 /**

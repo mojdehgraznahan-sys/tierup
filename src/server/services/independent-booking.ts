@@ -1,0 +1,414 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { db } from "@/server/db";
+import { UserError } from "@/server/errors";
+import { sendEmailSafely } from "@/server/email/send";
+import { parentPaymentEmail } from "@/server/email/templates";
+import { getPayments } from "@/server/integrations/payments";
+import { discoverableIndependentTutor } from "@/server/policies/discoverability";
+import { SESSION_LENGTHS, dollars, isMinor, priceFor, rateFor, type SessionLength } from "@/server/policies/independent";
+import { independentOpenStarts, nextOpenStart } from "@/server/services/availability";
+import { ratings } from "@/server/services/discovery";
+import { DEFAULT_TZ, startLabel } from "@/lib/windows";
+import { displayName, gradeLabel } from "@/lib/names";
+
+// The independent (paid) path for learners: browse (2g), profile (2k), times, checkout (2h).
+// Everything that matters (slot, rate, discoverability, who may book) is re-checked on the server
+// when the booking is created and again when the payment lands.
+
+const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+/** How long an unpaid booking holds its slot. */
+export const SELF_PAY_HOLD_MIN = 20;
+/** A parent gets up to 12 h to approve and pay (ending no later than 30 min before the start). */
+export const PARENT_HOLD_MIN = 12 * 60;
+
+type Learner = Awaited<ReturnType<typeof loadLearner>>;
+
+async function loadLearner(learnerId: string) {
+  return db.user.findUniqueOrThrow({ where: { id: learnerId }, include: { paths: true, consent: true } });
+}
+
+export function isIndependentLearner(l: { roles: string[]; paths: { role: string; path: string }[] }) {
+  return l.roles.includes("learner") && l.paths.some((p) => p.role === "learner" && p.path === "independent");
+}
+
+/**
+ * Rule 14 plus the agreed cross-path rule: the learner holds the independent path (and, under 18,
+ * an approved parent consent), and a tutor at the learner's own school can't be booked for pay.
+ */
+function bookingProblem(learner: Learner, tutor: { id: string; schoolId: string | null }): string | null {
+  if (!isIndependentLearner(learner)) return "Add the independent path in Settings to book paid tutors.";
+  if (tutor.id === learner.id) return "You can't book yourself.";
+  if (isMinor(learner.birthDate) && learner.consent?.status !== "approved") return "You can book once your parent approves your account.";
+  if (learner.schoolId && tutor.schoolId === learner.schoolId) return "Tutors from your own school tutor for free on the school path.";
+  return null;
+}
+
+const tutorInclude = {
+  independentTutor: true,
+  independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" as const } } },
+} as const;
+
+/** Discoverable independent tutors this learner may book (never someone from their own school). */
+function bookableWhere(learner: Learner, subjectId?: string) {
+  return {
+    ...discoverableIndependentTutor(),
+    id: { not: learner.id },
+    ...(learner.schoolId ? { OR: [{ schoolId: null }, { schoolId: { not: learner.schoolId } }] } : {}),
+    ...(subjectId ? { independentSubjects: { some: { subjectId } } } : {}),
+  };
+}
+
+type TutorRow = Awaited<ReturnType<typeof findTutors>>[number];
+async function findTutors(learner: Learner, subjectId?: string) {
+  return db.user.findMany({ where: bookableWhere(learner, subjectId), include: tutorInclude });
+}
+
+function subjectRates(t: TutorRow) {
+  const base = t.independentTutor!.baseRateCents!;
+  return t.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: rateFor(base, s.rateCents)! }));
+}
+
+const place = (t: { city: string | null; region: string | null }) => (t.city && t.region ? `${t.city}, ${t.region}` : null);
+const level = (grade: number | null) => (grade ? `${gradeLabel(grade)}` : "College");
+
+// ─── Browse (2g) ────────────────────────────────────────────────────────────
+
+export type IndependentCard = {
+  id: string;
+  name: string;
+  level: string;
+  place: string | null;
+  rateCents: number;
+  rating: { avg: number; count: number } | null;
+  next: { label: string; at: number } | null;
+  subjects: { id: string; name: string; rateCents: number }[];
+};
+
+export const browseSchema = z.object({
+  subjectId: z.string().optional(),
+  minCents: z.number().int().nonnegative().optional(),
+  maxCents: z.number().int().positive().optional(),
+  evenings: z.boolean().default(false),
+  weekends: z.boolean().default(false),
+  sort: z.enum(["price", "soonest", "rating"]).default("price"),
+});
+
+export async function browseIndependent(learnerId: string, raw: z.input<typeof browseSchema>, now = new Date()) {
+  const f = browseSchema.parse(raw);
+  const learner = await loadLearner(learnerId);
+  const tz = learner.timeZone ?? DEFAULT_TZ;
+  const tutors = await findTutors(learner, f.subjectId);
+  const windows = await db.availabilityWindow.findMany({ where: { userId: { in: tutors.map((t) => t.id) } } });
+  const rated = await ratings(tutors.map((t) => t.id));
+
+  const cards: IndependentCard[] = [];
+  for (const t of tutors) {
+    const subjects = subjectRates(t);
+    const rateCents = f.subjectId ? subjects.find((s) => s.id === f.subjectId)!.rateCents : Math.min(...subjects.map((s) => s.rateCents));
+    if (f.minCents !== undefined && rateCents < f.minCents) continue;
+    if (f.maxCents !== undefined && rateCents > f.maxCents) continue;
+    const mine = windows.filter((w) => w.userId === t.id);
+    // In the tutor's own time zone: weekday time after 5 pm, or any weekend time.
+    if (f.evenings && !mine.some((w) => w.weekday >= 1 && w.weekday <= 5 && w.endMinute > 17 * 60)) continue;
+    if (f.weekends && !mine.some((w) => w.weekday === 0 || w.weekday === 6)) continue;
+    const next = await nextOpenStart(t.id, now);
+    cards.push({
+      id: t.id,
+      name: displayName(t.name),
+      level: level(t.grade),
+      place: place(t),
+      rateCents,
+      rating: rated.get(t.id) ?? null,
+      next: next ? { label: startLabel(next, tz), at: next.getTime() } : null,
+      subjects,
+    });
+  }
+  const sorters = {
+    price: (a: IndependentCard, b: IndependentCard) => a.rateCents - b.rateCents,
+    soonest: (a: IndependentCard, b: IndependentCard) => (a.next?.at ?? Infinity) - (b.next?.at ?? Infinity),
+    rating: (a: IndependentCard, b: IndependentCard) => (b.rating?.avg ?? 0) - (a.rating?.avg ?? 0),
+  };
+  return cards.sort((a, b) => sorters[f.sort](a, b) || a.name.localeCompare(b.name));
+}
+
+/** Subjects some bookable independent tutor teaches (the Browse subject filter). */
+export async function independentSubjects(learnerId: string) {
+  const learner = await loadLearner(learnerId);
+  const rows = await db.independentTutorSubject.findMany({
+    where: { tutor: bookableWhere(learner) },
+    select: { subject: { select: { id: true, name: true } } },
+    distinct: ["subjectId"],
+  });
+  return rows.map((r) => r.subject).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ─── Profile (2k) ───────────────────────────────────────────────────────────
+
+export async function independentProfile(learnerId: string, tutorId: string) {
+  const learner = await loadLearner(learnerId);
+  const tutor = await db.user.findFirst({ where: { AND: [{ id: tutorId }, bookableWhere(learner)] }, include: tutorInclude });
+  if (!tutor) return null;
+  const [rated, sessionCount, reviews, next] = await Promise.all([
+    ratings([tutor.id]),
+    db.tutoringSession.count({ where: { tutorId, status: "completed" } }),
+    db.review.findMany({
+      where: { session: { tutorId }, happened: "yes", comment: { not: null } },
+      include: { session: { include: { subject: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    nextOpenStart(tutor.id),
+  ]);
+  const subjects = subjectRates(tutor);
+  return {
+    id: tutor.id,
+    name: displayName(tutor.name),
+    level: level(tutor.grade),
+    place: place(tutor),
+    bio: tutor.bio,
+    sessionCount,
+    rating: rated.get(tutor.id) ?? null,
+    subjects,
+    fromCents: Math.min(...subjects.map((s) => s.rateCents)),
+    reviews: reviews.map((r) => ({ id: r.id, text: r.comment!, by: r.session.subject.name })),
+    nextOpen: next ? startLabel(next, learner.timeZone ?? DEFAULT_TZ) : null,
+    canBook: bookingProblem(learner, tutor),
+  };
+}
+
+// ─── Times ──────────────────────────────────────────────────────────────────
+
+/** Open start times grouped by day in the learner's time zone. */
+export async function independentTimes(learnerId: string, tutorId: string, durationMin: SessionLength, now = new Date()) {
+  const learner = await loadLearner(learnerId);
+  const tz = learner.timeZone ?? DEFAULT_TZ;
+  const starts = await independentOpenStarts(learnerId, tutorId, durationMin, now);
+  const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
+  const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  const days = new Map<string, { label: string; times: { iso: string; label: string }[] }>();
+  for (const s of starts) {
+    const label = dayFmt.format(s);
+    if (!days.has(label)) days.set(label, { label, times: [] });
+    days.get(label)!.times.push({ iso: s.toISOString(), label: timeFmt.format(s) });
+  }
+  return { timeZone: tz, days: [...days.values()] };
+}
+
+// ─── Checkout (2h) ──────────────────────────────────────────────────────────
+
+export const checkoutSchema = z.object({
+  tutorId: z.string().min(1),
+  subjectId: z.string().min(1),
+  startsAt: z.string().datetime(),
+  durationMin: z.union([z.literal(30), z.literal(60)]),
+});
+
+/**
+ * Holds the slot and creates the charge. The session stays "requested" (payment pending) until
+ * the payment succeeds; unpaid holds are released by the expire-checkouts job.
+ */
+export async function startCheckout(learnerId: string, raw: z.input<typeof checkoutSchema>, now = new Date()) {
+  const input = checkoutSchema.parse(raw);
+  if (!SESSION_LENGTHS.includes(input.durationMin)) throw new UserError("Pick 30 or 60 minutes.");
+  const startsAt = new Date(input.startsAt);
+
+  const created = await db.$transaction(async (tx) => {
+    // Same per-person locks as school booking, so paid and free bookings can't take one slot twice.
+    for (const id of [learnerId, input.tutorId].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
+
+    const learner = await tx.user.findUniqueOrThrow({ where: { id: learnerId }, include: { paths: true, consent: true } });
+    const tutor = await tx.user.findFirst({ where: { id: input.tutorId, ...discoverableIndependentTutor(now) }, include: tutorInclude });
+    if (!tutor) throw new UserError("This tutor isn't available for booking right now.");
+    const problem = bookingProblem(learner, tutor);
+    if (problem) throw new UserError(problem);
+    const subject = tutor.independentSubjects.find((s) => s.subjectId === input.subjectId);
+    if (!subject) throw new UserError("This tutor doesn't teach that subject.");
+
+    const open = await independentOpenStarts(learnerId, tutor.id, input.durationMin, now, tx);
+    if (!open.some((d) => d.getTime() === startsAt.getTime())) throw new UserError("That time was just taken or isn't open any more. Pick another.");
+
+    const rateCents = rateFor(tutor.independentTutor!.baseRateCents, subject.rateCents)!;
+    const price = priceFor(rateCents, input.durationMin);
+    const parentPays = isMinor(learner.birthDate, now);
+    const holdMin = parentPays ? PARENT_HOLD_MIN : SELF_PAY_HOLD_MIN;
+    const holdExpiresAt = new Date(Math.min(now.getTime() + holdMin * 60000, startsAt.getTime() - 30 * 60000));
+    if (holdExpiresAt.getTime() < now.getTime() + 10 * 60000) {
+      throw new UserError(parentPays ? "Pick a time at least an hour away, so your parent has time to approve." : "Pick a later time.");
+    }
+
+    const thread =
+      (await tx.thread.findFirst({ where: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent", session: { is: null } } })) ??
+      (await tx.thread.create({ data: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent" } }));
+
+    const session = await tx.tutoringSession.create({
+      data: {
+        threadId: thread.id,
+        learnerId,
+        tutorId: tutor.id,
+        subjectId: input.subjectId,
+        startsAt,
+        durationMin: input.durationMin,
+        format: "online",
+        path: "independent",
+        status: "requested",
+        paymentStatus: "pending",
+        rateCentsAtBooking: rateCents,
+        priceCents: price.priceCents,
+        serviceFeeCents: price.serviceFeeCents,
+        platformFeeCents: price.platformFeeCents,
+        holdExpiresAt,
+        payToken: parentPays ? randomBytes(24).toString("base64url") : null,
+      },
+    });
+    return {
+      session,
+      total: price.totalCents,
+      tutorName: displayName(tutor.name),
+      subjectName: subject.subject.name,
+      learner,
+      receiptEmail: parentPays ? learner.consent!.parentEmail : learner.email,
+    };
+  });
+
+  const { session } = created;
+  try {
+    const charge = await (await getPayments()).createCharge({
+      sessionId: session.id,
+      amountCents: created.total,
+      description: `${created.subjectName} with ${created.tutorName} (${session.durationMin} min)`,
+      receiptEmail: created.receiptEmail,
+    });
+    await db.tutoringSession.update({ where: { id: session.id }, data: { paymentRef: charge.id } });
+  } catch (err) {
+    // Never leave a hold without a charge behind.
+    await db.tutoringSession.update({ where: { id: session.id }, data: { status: "cancelled", paymentStatus: "none", cancelReason: "Payment couldn't start" } });
+    console.error("Couldn't start the payment", session.id, err);
+    throw new UserError("Payments aren't working right now. Please try again in a few minutes.");
+  }
+
+  if (session.payToken) {
+    await sendEmailSafely(
+      parentPaymentEmail({
+        to: created.receiptEmail,
+        studentName: displayName(created.learner.name),
+        tutorName: created.tutorName,
+        subjectName: created.subjectName,
+        when: sessionWhenText(session.startsAt, session.durationMin, created.learner.timeZone ?? DEFAULT_TZ),
+        total: dollars(created.total),
+        url: `${appUrl()}/pay/${session.payToken}`,
+      }),
+    );
+  }
+  return { sessionId: session.id, parentPays: !!session.payToken };
+}
+
+export function sessionWhenText(startsAt: Date, durationMin: number, tz: string) {
+  const end = new Date(startsAt.getTime() + durationMin * 60000);
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(startsAt);
+  const t = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(d).replace(" ", "").toLowerCase();
+  return `${day.replace(",", "")} · ${t(startsAt)}–${t(end)}`;
+}
+
+/** What the checkout page (learner) or the parent's pay page shows. */
+export async function checkoutView(by: { learnerId: string; sessionId: string } | { payToken: string }) {
+  const session = await db.tutoringSession.findFirst({
+    where: "payToken" in by ? { payToken: by.payToken, path: "independent" } : { id: by.sessionId, learnerId: by.learnerId, path: "independent" },
+    include: { tutor: true, subject: true, learner: { include: { consent: true } } },
+  });
+  if (!session) return null;
+  return {
+    id: session.id,
+    status: session.status,
+    paymentStatus: session.paymentStatus,
+    tutorId: session.tutorId,
+    tutorName: displayName(session.tutor.name),
+    learnerName: displayName(session.learner.name),
+    subjectName: session.subject.name,
+    when: sessionWhenText(session.startsAt, session.durationMin, session.learner.timeZone ?? DEFAULT_TZ),
+    durationMin: session.durationMin,
+    rateCents: session.rateCentsAtBooking!,
+    priceCents: session.priceCents!,
+    serviceFeeCents: session.serviceFeeCents!,
+    totalCents: session.priceCents! + session.serviceFeeCents!,
+    holdExpiresAt: session.holdExpiresAt,
+    holdUntil: session.holdExpiresAt
+      ? new Intl.DateTimeFormat("en-US", { timeZone: session.learner.timeZone ?? DEFAULT_TZ, weekday: "short", hour: "numeric", minute: "2-digit" }).format(session.holdExpiresAt)
+      : null,
+    parentPays: !!session.payToken,
+    parentEmail: session.learner.consent?.parentEmail ?? null,
+    awaitingPayment: session.status === "requested" && session.paymentStatus === "pending" && !!session.paymentRef,
+  };
+}
+
+/** The Payment Element needs the charge's client secret; only the payer's page asks for it. */
+export async function clientSecretFor(by: { learnerId: string; sessionId: string } | { payToken: string }) {
+  const session = await db.tutoringSession.findFirst({
+    where: "payToken" in by ? { payToken: by.payToken } : { id: by.sessionId, learnerId: by.learnerId, payToken: null },
+  });
+  if (!session?.paymentRef || session.status !== "requested" || session.paymentStatus !== "pending") return null;
+  return (await getPayments()).chargeClientSecret(session.paymentRef);
+}
+
+/**
+ * Applies the charge's real status from Stripe (on return from checkout and from webhooks).
+ * A payment that lands after the hold was released is refunded at once.
+ */
+export async function syncPayment(sessionId: string) {
+  const session = await db.tutoringSession.findUnique({ where: { id: sessionId } });
+  if (!session?.paymentRef || session.path !== "independent") return null;
+  const payments = await getPayments();
+  const status = await payments.chargeStatus(session.paymentRef);
+
+  if (status === "succeeded") {
+    const { count } = await db.tutoringSession.updateMany({
+      where: { id: sessionId, status: "requested", paymentStatus: "pending" },
+      data: { status: "confirmed", paymentStatus: "held", holdExpiresAt: null },
+    });
+    if (count === 0 && session.status === "cancelled" && session.paymentStatus !== "refunded") {
+      await payments.refundCharge(session.paymentRef, { key: `late-${sessionId}` });
+      await db.tutoringSession.update({ where: { id: sessionId }, data: { paymentStatus: "refunded" } });
+    }
+  } else if (status === "canceled") {
+    await db.tutoringSession.updateMany({
+      where: { id: sessionId, status: "requested" },
+      data: { status: "cancelled", paymentStatus: "none", cancelReason: "Payment canceled" },
+    });
+  }
+  return status;
+}
+
+/** The learner backs out of checkout ("Change"): releases the hold. */
+export async function cancelCheckout(learnerId: string, sessionId: string) {
+  const session = await db.tutoringSession.findFirst({ where: { id: sessionId, learnerId, status: "requested", path: "independent" } });
+  if (!session) return { tutorId: null };
+  await releaseHold(session.id, session.paymentRef, "Changed at checkout");
+  return { tutorId: session.tutorId };
+}
+
+async function releaseHold(sessionId: string, chargeId: string | null, reason: string) {
+  const payments = await getPayments();
+  if (chargeId) {
+    const status = await payments.chargeStatus(chargeId);
+    // Paid at the last moment: keep it.
+    if (status === "succeeded") return syncPayment(sessionId);
+    // Still settling (a slower method): keep holding; the payment webhook decides.
+    if (status === "processing") return null;
+    await payments.cancelCharge(chargeId);
+  }
+  await db.tutoringSession.updateMany({
+    where: { id: sessionId, status: "requested" },
+    data: { status: "cancelled", paymentStatus: "none", cancelReason: reason, cancelledAt: new Date() },
+  });
+}
+
+/** Job: unpaid holds past their time are released. */
+export async function expireCheckouts(now = new Date()) {
+  const stale = await db.tutoringSession.findMany({
+    where: { path: "independent", status: "requested", paymentStatus: "pending", holdExpiresAt: { lt: now } },
+    select: { id: true, paymentRef: true },
+  });
+  for (const s of stale) await releaseHold(s.id, s.paymentRef, "Payment not completed in time");
+  return { released: stale.length };
+}

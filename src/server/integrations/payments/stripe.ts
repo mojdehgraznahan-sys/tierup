@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import type { IdCheckStatus, PaymentsEvent, PaymentsProvider, PayoutAccountStatus } from "./types";
+import type { ChargeStatus, IdCheckStatus, PaymentsEvent, PaymentsProvider, PayoutAccountStatus } from "./types";
 
 /**
  * Stripe sends your own account's events (ID checks, payments) and connected accounts' events
@@ -87,6 +87,50 @@ export class StripePaymentsProvider implements PaymentsProvider {
     return "pending";
   }
 
+  async createCharge(opts: { sessionId: string; amountCents: number; description: string; receiptEmail: string }) {
+    const pi = await this.stripe.paymentIntents.create(
+      {
+        amount: opts.amountCents,
+        currency: "usd",
+        // Which methods show is set in the Stripe Dashboard (Settings › Payment methods): keep it to
+        // cards, Google Pay and Apple Pay (and PayPal once available). No redirect-based methods here,
+        // so the payment finishes on TierUp's checkout page.
+        automatic_payment_methods: { enabled: true, allow_redirects: "never" },
+        description: opts.description,
+        receipt_email: opts.receiptEmail,
+        transfer_group: opts.sessionId,
+        metadata: { sessionId: opts.sessionId },
+      },
+      { idempotencyKey: `charge-${opts.sessionId}` },
+    );
+    return { id: pi.id, clientSecret: pi.client_secret! };
+  }
+
+  async chargeStatus(chargeId: string): Promise<ChargeStatus> {
+    const pi = await this.stripe.paymentIntents.retrieve(chargeId);
+    if (pi.status === "succeeded") return "succeeded";
+    if (pi.status === "processing") return "processing";
+    if (pi.status === "canceled") return "canceled";
+    // An attempt was declined; the learner can try another method until the hold runs out.
+    if (pi.status === "requires_payment_method" && pi.last_payment_error) return "failed";
+    return "pending";
+  }
+
+  async chargeClientSecret(chargeId: string) {
+    return (await this.stripe.paymentIntents.retrieve(chargeId)).client_secret!;
+  }
+
+  async cancelCharge(chargeId: string) {
+    const pi = await this.stripe.paymentIntents.retrieve(chargeId);
+    if (["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"].includes(pi.status)) {
+      await this.stripe.paymentIntents.cancel(chargeId);
+    }
+  }
+
+  async refundCharge(chargeId: string, opts: { key: string; amountCents?: number }) {
+    await this.stripe.refunds.create({ payment_intent: chargeId, ...(opts.amountCents ? { amount: opts.amountCents } : {}) }, { idempotencyKey: opts.key });
+  }
+
   parseWebhook(body: string, signature: string): PaymentsEvent {
     const event = this.verify(body, signature);
     // Snapshot (v1) events from connected accounts; the v2 account sends "v2.core.account..." thin events to a separate destination.
@@ -95,6 +139,9 @@ export class StripePaymentsProvider implements PaymentsProvider {
     }
     if (event.type.startsWith("identity.verification_session.")) {
       return { id: event.id, type: "identity.updated", sessionId: (event.data.object as Stripe.Identity.VerificationSession).id };
+    }
+    if (event.type.startsWith("payment_intent.")) {
+      return { id: event.id, type: "payment.updated", paymentId: (event.data.object as Stripe.PaymentIntent).id };
     }
     return { id: event.id, type: "ignored", stripeType: event.type };
   }

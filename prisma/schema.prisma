@@ -665,7 +665,12 @@ model TutoringSession {
   /// TierUp's cut of the price.
   platformFeeCents   Int?
   paymentStatus      PaymentStatus        @default(none)
+  /// Stripe PaymentIntent ID.
   paymentRef         String?
+  /// Unpaid independent bookings hold the slot until this time, then are released.
+  holdExpiresAt      DateTime?
+  /// Under-18 learners: the parent pays from /pay/<token>.
+  payToken           String?              @unique
   confirmation       SessionConfirmation?
   confirmedAt        DateTime?
   payoutId           String?
