@@ -8,6 +8,7 @@ import { PublicHeader } from "@/components/app/public-header";
 import { Button, Card, Field } from "@/components/ui/primitives";
 import { getCurrentUser, homePathFor, safeCallbackPath } from "@/server/policies/session";
 import { clientIp, consume, SIGNIN_LIMITS } from "@/server/rate-limit";
+import { staffDomainsRelaxed } from "@/server/demo";
 
 export const metadata: Metadata = { title: "Log in" };
 
@@ -95,9 +96,11 @@ export default async function LoginPage({ searchParams }: Props) {
           </form>
         </Card>
 
-        <p className="muted m-0 text-[13px]">
-          Teachers: sign in with your school email so we can verify you&apos;re staff.
-        </p>
+        {!staffDomainsRelaxed() && (
+          <p className="muted m-0 text-[13px]">
+            Teachers: sign in with your school email so we can verify you&apos;re staff.
+          </p>
+        )}
       </div>
     </main>
   );

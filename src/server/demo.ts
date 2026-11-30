@@ -4,10 +4,11 @@ export function demoSchoolsEnabled(): boolean {
 }
 
 /**
- * Testing switch: RELAX_STAFF_DOMAINS=true turns off staff email-domain checks, so any email can
- * be an endorsing teacher and any signed-in account can sign up as staff at any school.
- * Never enable in production: the startup check (src/server/env.ts) refuses to run with it on.
+ * School email domains are not required on the school path (product decision, Nov 2026): any
+ * email can be an endorsing or class teacher, and any signed-in account can sign up as staff at
+ * any listed school (no domain check, no staff waitlist). REQUIRE_SCHOOL_EMAIL=true brings all
+ * three checks back.
  */
 export function staffDomainsRelaxed(): boolean {
-  return process.env.RELAX_STAFF_DOMAINS === "true";
+  return process.env.REQUIRE_SCHOOL_EMAIL !== "true";
 }

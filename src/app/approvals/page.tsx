@@ -31,7 +31,7 @@ export default async function ApprovalsEntry({ searchParams }: Props) {
         <h2 className="text-2xl">This link is for teachers</h2>
         <p className="muted m-0 text-sm">
           You&apos;re signed in as <b>{user.email}</b>, a student account. Sign out, then open the link again and sign in with
-          your school staff email.
+          the email you use as staff.
         </p>
         <form action={signOutAction}>
           <Button type="submit">Sign out</Button>

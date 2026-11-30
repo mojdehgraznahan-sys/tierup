@@ -214,9 +214,9 @@ describe("parent consent", () => {
   });
 });
 
-describe("testing switch: RELAX_STAFF_DOMAINS", () => {
-  it("skips domain checks for endorsing teachers and staff sign-up when on", async () => {
-    process.env.RELAX_STAFF_DOMAINS = "true";
+describe("school email domains are optional by default (REQUIRE_SCHOOL_EMAIL unset)", () => {
+  it("accepts any teacher email, class teacher email, and staff account", async () => {
+    delete process.env.REQUIRE_SCHOOL_EMAIL;
     try {
       const school = await makeSchool("Flint Hill School", ["flinthill.org"]);
       const [algebra] = await makeSubjects("Algebra II");
@@ -237,8 +237,16 @@ describe("testing switch: RELAX_STAFF_DOMAINS", () => {
       const noDomains = await makeSchool("Unverified School", []);
       const other = await makeAccount("other@gmail.test");
       expect(await becomeStaff(other.id, { schoolId: noDomains.id, displayName: "Mr. Test" })).toEqual({ status: "ok" });
+      expect(await db.schoolWaitlist.count()).toBe(0);
+
+      const learner = await makeAccount("lea@gmail.test");
+      await completeOnboarding(
+        learner.id,
+        input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id], classes: { [algebra!.id]: { teacherEmail: "mr.k@yahoo.test" } } }),
+      );
+      expect((await db.learnerSubject.findFirstOrThrow({ where: { userId: learner.id } })).teacherEmail).toBe("mr.k@yahoo.test");
     } finally {
-      process.env.RELAX_STAFF_DOMAINS = "false";
+      process.env.REQUIRE_SCHOOL_EMAIL = "true";
     }
   });
 });

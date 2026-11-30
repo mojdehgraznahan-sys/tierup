@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicHeader } from "@/components/app/public-header";
 import { ButtonLink, Card } from "@/components/ui/primitives";
+import { staffDomainsRelaxed } from "@/server/demo";
 
 export const metadata: Metadata = { title: "For schools" };
 
@@ -19,13 +20,16 @@ export default function ForSchoolsPage() {
         <span className="kicker text-sm">For teachers &amp; staff</span>
         <h1 className="text-[44px] leading-none sm:text-[56px]">Peer tutoring your school can trust.</h1>
         <p className="muted m-0 text-lg text-pretty">
-          Sign up with your school email. The first teacher to join opens TierUp for your students.
+          {staffDomainsRelaxed() ? "Sign up as staff and pick your school." : "Sign up with your school email."} The first teacher to join opens TierUp for
+          your students.
         </p>
       </section>
       <Card blueprint kicker="Teachers" className="max-w-[560px] gap-2.5 p-6">
         <div className="card-title text-[28px]">Set up your school</div>
         <p className="m-0 text-sm opacity-80">
-          Sign in with your school Google account or school email. We check that it matches your school&apos;s domain.
+          {staffDomainsRelaxed()
+            ? "Sign in with Google or an email link, then choose your school."
+            : "Sign in with your school Google account or school email. We check that it matches your school's domain."}
         </p>
         <ButtonLink href="/login?callbackUrl=/onboarding/staff" variant="primary" size="lg" blueprint className="self-start">
           Sign up as staff →

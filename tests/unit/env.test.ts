@@ -46,9 +46,6 @@ describe("testing switches in production", () => {
     expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", STRIPE_CONNECT_WEBHOOK_SECRET: "whsec2" })).toEqual([]);
   });
 
-  it("refuses RELAX_STAFF_DOMAINS", () => {
-    expect(productionEnvProblems({ ...good, RELAX_STAFF_DOMAINS: "true" }).join()).toMatch(/RELAX_STAFF_DOMAINS must be off/);
-  });
 
   it("needs an API key for Claude summaries and refuses the fake one", () => {
     expect(productionEnvProblems({ ...good, AI_SUMMARIES: "claude" }).join("\n")).toMatch(/ANTHROPIC_API_KEY is missing/);
