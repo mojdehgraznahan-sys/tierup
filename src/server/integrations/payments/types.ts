@@ -47,6 +47,13 @@ export interface PaymentsProvider {
   receiptUrl(chargeId: string): Promise<string | null>;
   /** Refunds a succeeded charge (all of it, or `amountCents`). Idempotent per `key`. */
   refundCharge(chargeId: string, opts: { key: string; amountCents?: number }): Promise<void>;
+  /**
+   * Sends a tutor's share of one session's charge to their payout account. Tied to that charge
+   * (source transaction), so it can go before the funds settle. Idempotent per `key`.
+   */
+  transferShare(opts: { chargeId: string; destination: string; amountCents: number; group: string; key: string }): Promise<string>;
+  /** Debit-card tutors: ask Stripe to pay the account's balance out instantly (best effort). */
+  instantPayout(opts: { accountId: string; amountCents: number; key: string }): Promise<void>;
   /** Verifies a webhook signature and parses the event; throws if it isn't from Stripe. */
   parseWebhook(body: string, signature: string): PaymentsEvent;
 }

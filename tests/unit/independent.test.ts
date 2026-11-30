@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageOn, dollars, feeConfig, independentAgeProblem, independentSetup, isMinor, priceFor, rateFor, rateProblem } from "@/server/policies/independent";
+import { ageOn, dollars, feeConfig, independentAgeProblem, independentSetup, instantFeeCents, isMinor, isPayoutDay, nextPayoutDay, priceFor, rateFor, rateProblem } from "@/server/policies/independent";
 
 const fees = feeConfig({} as NodeJS.ProcessEnv);
 const NOW = new Date("2026-11-27T12:00:00Z");
@@ -70,5 +70,31 @@ describe("independent setup", () => {
   it("lists what's missing", () => {
     const steps = independentSetup({ profile: { baseRateCents: null, payoutsEnabled: false, idVerificationStatus: "failed" }, minor: false, consentApproved: true });
     expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["rate", "payout", "id"]);
+  });
+});
+
+describe("payout schedule", () => {
+  const day = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay() };
+  };
+  it("pays weekly on Fridays", () => {
+    expect(isPayoutDay("weekly", day("2026-12-04"))).toBe(true); // Friday
+    expect(isPayoutDay("weekly", day("2026-12-03"))).toBe(false);
+    expect(nextPayoutDay("weekly", day("2026-11-30"))).toEqual(day("2026-12-04"));
+  });
+  it("pays every other Friday (even ISO weeks)", () => {
+    // Dec 4 2026 is ISO week 49, Dec 11 is week 50.
+    expect(isPayoutDay("biweekly", day("2026-12-04"))).toBe(false);
+    expect(isPayoutDay("biweekly", day("2026-12-11"))).toBe(true);
+    expect(nextPayoutDay("biweekly", day("2026-12-05"))).toEqual(day("2026-12-11"));
+  });
+  it("pays monthly on the first Friday", () => {
+    expect(isPayoutDay("monthly", day("2026-12-04"))).toBe(true);
+    expect(isPayoutDay("monthly", day("2026-12-11"))).toBe(false);
+    expect(nextPayoutDay("monthly", day("2026-12-05"))).toEqual(day("2027-01-01"));
+  });
+  it("charges 1.5% for instant payouts", () => {
+    expect(instantFeeCents(9000, fees)).toBe(135);
   });
 });

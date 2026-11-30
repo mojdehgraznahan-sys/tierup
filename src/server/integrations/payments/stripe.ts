@@ -137,6 +137,21 @@ export class StripePaymentsProvider implements PaymentsProvider {
     await this.stripe.refunds.create({ payment_intent: chargeId, ...(opts.amountCents ? { amount: opts.amountCents } : {}) }, { idempotencyKey: opts.key });
   }
 
+  async transferShare(opts: { chargeId: string; destination: string; amountCents: number; group: string; key: string }) {
+    const pi = await this.stripe.paymentIntents.retrieve(opts.chargeId);
+    const charge = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id;
+    if (!charge) throw new Error(`No charge on ${opts.chargeId}`);
+    const transfer = await this.stripe.transfers.create(
+      { amount: opts.amountCents, currency: "usd", destination: opts.destination, source_transaction: charge, transfer_group: opts.group },
+      { idempotencyKey: opts.key },
+    );
+    return transfer.id;
+  }
+
+  async instantPayout(opts: { accountId: string; amountCents: number; key: string }) {
+    await this.stripe.payouts.create({ amount: opts.amountCents, currency: "usd", method: "instant" }, { stripeAccount: opts.accountId, idempotencyKey: opts.key });
+  }
+
   parseWebhook(body: string, signature: string): PaymentsEvent {
     const event = this.verify(body, signature);
     // Snapshot (v1) events from connected accounts; the v2 account sends "v2.core.account..." thin events to a separate destination.

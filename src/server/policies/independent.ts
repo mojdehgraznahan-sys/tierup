@@ -161,3 +161,45 @@ export function isIndependentDiscoverable(
 export function adultCutoff(now = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
 }
+
+// ─── Payout schedule ─────────────────────────────────────────────────────────
+
+export type PayoutScheduleName = "weekly" | "biweekly" | "monthly";
+/** A calendar day (in the tutor's time zone); weekday 0 = Sunday. */
+export type CalendarDay = { year: number; month: number; day: number; weekday: number };
+
+const FRIDAY = 5;
+
+/** ISO-8601 week number of a calendar day. */
+function isoWeek(d: CalendarDay): number {
+  const date = new Date(Date.UTC(d.year, d.month - 1, d.day));
+  const thursday = new Date(date.getTime() + (3 - ((d.weekday + 6) % 7)) * 86400000);
+  const jan1 = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  return 1 + Math.floor((thursday.getTime() - jan1.getTime()) / (7 * 86400000));
+}
+
+/** Payouts go out on Fridays: every week, every other (even ISO) week, or the first Friday of the month. */
+export function isPayoutDay(schedule: PayoutScheduleName, d: CalendarDay): boolean {
+  if (d.weekday !== FRIDAY) return false;
+  if (schedule === "biweekly") return isoWeek(d) % 2 === 0;
+  if (schedule === "monthly") return d.day <= 7;
+  return true;
+}
+
+/** Today (or the next) payout day on this schedule, from a calendar day. */
+export function nextPayoutDay(schedule: PayoutScheduleName, from: CalendarDay): CalendarDay {
+  for (let i = 0; i < 40; i++) {
+    const date = new Date(Date.UTC(from.year, from.month - 1, from.day + i));
+    const d = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), weekday: date.getUTCDay() };
+    if (isPayoutDay(schedule, d)) return d;
+  }
+  throw new Error("No payout day found");
+}
+
+/** The payout's period key: the payout day at UTC midnight. */
+export const payoutKey = (d: CalendarDay) => new Date(Date.UTC(d.year, d.month - 1, d.day));
+
+/** Instant (debit card) payouts cost the tutor a fee (rounded to the cent). */
+export function instantFeeCents(amountCents: number, fees: FeeConfig = feeConfig()): number {
+  return Math.round((amountCents * fees.instantPayoutFeePct) / 100);
+}

@@ -58,6 +58,21 @@ export class FakePaymentsProvider implements PaymentsProvider {
     const c = this.charges.get(chargeId)!;
     c.refundedCents = opts.amountCents ?? c.amountCents;
   }
+  transfers: { id: string; chargeId: string; destination: string; amountCents: number; group: string; key: string }[] = [];
+  instantPayouts: { accountId: string; amountCents: number }[] = [];
+  /** Test helper: make the next transfers fail. */
+  failTransfers = false;
+  async transferShare(opts: { chargeId: string; destination: string; amountCents: number; group: string; key: string }) {
+    if (this.failTransfers) throw new Error("Insufficient funds in the platform balance");
+    const existing = this.transfers.find((t) => t.key === opts.key);
+    if (existing) return existing.id;
+    const id = `tr_fake_${++this.n}`;
+    this.transfers.push({ id, ...opts });
+    return id;
+  }
+  async instantPayout(opts: { accountId: string; amountCents: number }) {
+    this.instantPayouts.push(opts);
+  }
   /** Test helper: the payer completed checkout. */
   pay(chargeId: string) {
     this.charges.get(chargeId)!.status = "succeeded";

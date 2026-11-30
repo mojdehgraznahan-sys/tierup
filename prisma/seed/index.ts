@@ -426,6 +426,35 @@ async function main() {
     UPDATE "Thread" t SET "lastMessageAt" =
       COALESCE((SELECT MAX(m."createdAt") FROM "Message" m WHERE m."threadId" = t.id), t."createdAt")`;
 
+  // ── Independent sessions for Arun (screen 2j): paid out, released, waiting, and one later today ──
+  {
+    const arun = users.arun!.id;
+    const taylor = users.taylorw!.id;
+    const algebraId = subj("Algebra II");
+    const HOUR = 3600000;
+    const lastFriday = new Date(weekOffset(-1).getTime() + 4 * 86400000);
+    const payout = await db.payout.create({
+      data: { tutorId: arun, periodStart: weekOffset(-2), periodEnd: lastFriday, amountCents: 3240, status: "paid", paidAt: lastFriday, providerRef: "demo" },
+    });
+    const paid = async (startsAt: Date, paymentStatus: "captured" | "held", extra: Record<string, unknown> = {}) => {
+      const thread = await db.thread.create({ data: { learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent" } });
+      await db.tutoringSession.create({
+        data: {
+          threadId: thread.id, learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent", format: "online",
+          startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus,
+          rateCentsAtBooking: 1800, priceCents: 1800, serviceFeeCents: 150, platformFeeCents: 180, paymentRef: `pi_demo_${thread.id}`,
+          meetUrl: fakeMeet(), confirmation: paymentStatus === "captured" ? "happened" : null, confirmedAt: paymentStatus === "captured" ? startsAt : null,
+          ...extra,
+        },
+      });
+    };
+    await paid(new Date(weekOffset(-1).getTime() + 1 * 86400000 + 23 * HOUR), "captured", { payoutId: payout.id, transferRef: "tr_demo_1" });
+    await paid(new Date(weekOffset(-1).getTime() + 3 * 86400000 + 23 * HOUR), "captured", { payoutId: payout.id, transferRef: "tr_demo_2" });
+    await paid(new Date(now.getTime() - 3 * 86400000), "captured");
+    await paid(new Date(now.getTime() - 26 * HOUR), "held");
+    await paid(new Date(now.getTime() + 2 * HOUR), "held");
+  }
+
   // Background jobs shouldn't send emails about demo history on their first run.
   await db.report.updateMany({ data: { staffNotifiedAt: now } });
   await db.thread.updateMany({ data: { learnerEmailedAt: now, tutorEmailedAt: now } });

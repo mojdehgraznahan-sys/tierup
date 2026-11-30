@@ -387,15 +387,22 @@ model Payout {
   tutorId     String
   periodStart DateTime
   periodEnd   DateTime
+  /// What the tutor receives (after any instant-payout fee).
   amountCents Int
+  /// Instant (debit card) payout fee kept by TierUp.
+  feeCents    Int          @default(0)
   status      PayoutStatus @default(scheduled)
   providerRef String?
+  /// Why the last attempt failed (shown to the tutor; retried on the next run).
+  failure     String?
   paidAt      DateTime?
   createdAt   DateTime     @default(now())
 
   tutor    User              @relation(fields: [tutorId], references: [id], onDelete: Cascade)
   sessions TutoringSession[]
 
+  /// One payout per tutor per payout day (periodEnd is that day), so the job can run often.
+  @@unique([tutorId, periodEnd])
   @@index([tutorId, periodEnd])
 }
 
@@ -673,6 +680,8 @@ model TutoringSession {
   payToken           String?              @unique
   /// Independent: failed Meet creations after payment; after 3 the learner is refunded.
   meetAttempts       Int                  @default(0)
+  /// Stripe transfer of the tutor's share to their payout account (set by the payout job).
+  transferRef        String?
   confirmation       SessionConfirmation?
   confirmedAt        DateTime?
   payoutId           String?
