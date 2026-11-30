@@ -132,7 +132,7 @@ export function Chat({ threadId, title, initialMessages, readOnly, showSenders, 
       </div>
 
       {readOnly ? (
-        <p className="muted m-0 border-t border-divider px-4 py-3 text-xs">You&apos;re viewing this chat as school staff.</p>
+        <p className="muted m-0 border-t border-divider px-4 py-3 text-xs">You&apos;re viewing this chat as {independent ? "TierUp's safety team" : "school staff"}.</p>
       ) : (
         <form
           className="flex flex-col gap-1.5 border-t border-divider p-3"

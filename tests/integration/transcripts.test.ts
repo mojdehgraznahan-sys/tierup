@@ -78,7 +78,8 @@ describe("privacy consent", () => {
     expect(await needsConsentPrompt(learner)).toBe(true);
     await recordConsents(learner.id, { transcripts: false, analytics: false });
     expect(await needsConsentPrompt(learner)).toBe(false);
-    expect(await needsConsentPrompt({ id: "staff", roles: ["staff"] })).toBe(false);
+    expect(await needsConsentPrompt({ id: "staff", roles: ["staff"], schoolId: learner.schoolId })).toBe(false);
+    expect(await needsConsentPrompt({ id: "indy", roles: ["learner"], schoolId: null })).toBe(false);
   });
 });
 

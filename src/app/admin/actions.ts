@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { toActionResult } from "@/server/errors";
 import { requireAdmin } from "@/server/policies/session";
 import * as a from "@/server/services/admin";
+import { addSafetyMember, removeSafetyMember } from "@/server/services/trust-safety";
 
 async function run<T extends { toast: string }>(fn: (admin: { email: string }) => Promise<T>) {
   const admin = await requireAdmin();
@@ -30,4 +31,10 @@ export async function dismissWaitlistAction(entryId: string) {
 }
 export async function markSchoolAddedAction(entryId: string) {
   return run((admin) => a.resolveWaitlistEntry(admin, entryId, "school_added"));
+}
+export async function addSafetyMemberAction(email: string) {
+  return run((admin) => addSafetyMember(admin, email));
+}
+export async function removeSafetyMemberAction(userId: string) {
+  return run((admin) => removeSafetyMember(admin, userId));
 }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
-import { parentPayoutEmail } from "@/server/email/templates";
+import { parentPayoutEmail, setupProblemEmail } from "@/server/email/templates";
 import { getPayments } from "@/server/integrations/payments";
 import { discoverableIndependentTutor } from "@/server/policies/discoverability";
 import { feeConfig, independentSetup, isMinor, rateFor, rateProblem } from "@/server/policies/independent";
@@ -154,6 +154,8 @@ export async function syncPayoutAccount(tutorId: string) {
   const profile = await db.independentTutorProfile.findUnique({ where: { tutorId } });
   if (!profile?.payoutAccountRef) return null;
   const status = await (await getPayments()).payoutAccountStatus(profile.payoutAccountRef);
+  // Payouts stopped working: the tutor is hidden until it's fixed, so tell them.
+  if (profile.payoutsEnabled && !status.payoutsEnabled) await notifySetupProblem(tutorId, "payout");
   await db.independentTutorProfile.update({
     where: { tutorId },
     data: {
@@ -210,7 +212,18 @@ export async function syncIdCheck(tutorId: string) {
   if (!profile?.idVerificationRef || profile.idVerificationStatus === "verified") return profile?.idVerificationStatus ?? null;
   const status = await (await getPayments()).idCheckStatus(profile.idVerificationRef);
   await db.independentTutorProfile.update({ where: { tutorId }, data: { idVerificationStatus: status } });
+  if (status === "failed" && profile.idVerificationStatus !== "failed") await notifySetupProblem(tutorId, "id");
   return status;
+}
+
+async function notifySetupProblem(tutorId: string, problem: "id" | "payout") {
+  const tutor = await db.user.findUniqueOrThrow({ where: { id: tutorId }, include: { independentTutor: true, consent: true } });
+  const url = `${appUrl()}/dashboard/setup${problem === "payout" ? "/payout" : ""}`;
+  await sendEmailSafely(setupProblemEmail({ to: tutor.email, problem, url }));
+  // A parent-held payout account is the parent's to fix.
+  if (problem === "payout" && tutor.independentTutor?.payoutHolder === "parent" && tutor.consent) {
+    await sendEmailSafely(setupProblemEmail({ to: tutor.consent.parentEmail, problem, url: `${appUrl()}/consent/${tutor.consent.token}` }));
+  }
 }
 
 // ─── Google Meet (2f) ───────────────────────────────────────────────────────

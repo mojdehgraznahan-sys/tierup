@@ -12,7 +12,8 @@ import { displayName } from "@/lib/names";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireOnboarded();
   const mode = resolveMode(user.roles, (await cookies()).get(MODE_COOKIE)?.value);
-  const isStaff = user.roles.includes("staff");
+  // Staff and Trust & Safety read chats; they don't have their own.
+  const isStaff = user.roles.includes("staff") || user.roles.includes("trust_safety");
   const unread = isStaff ? 0 : await unreadCount(user.id);
   const askPrivacy = await needsConsentPrompt(user);
   const consents = askPrivacy ? await currentConsents(user.id) : null;

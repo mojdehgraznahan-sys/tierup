@@ -1,17 +1,21 @@
 import "server-only";
 import { db } from "@/server/db";
 import { getPayments } from "@/server/integrations/payments";
-import { instantFeeCents, isPayoutDay, nextPayoutDay, payoutKey, type CalendarDay } from "@/server/policies/independent";
+import { instantFeeCents, isPayoutDay, nextPayoutDay, payoutKey, tutorShareCents, type CalendarDay } from "@/server/policies/independent";
 import { zonedDate } from "@/lib/time";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
+import { sendEmailSafely } from "@/server/email/send";
+import { payoutFailedEmail, payoutSentEmail } from "@/server/email/templates";
+
+const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
 // Independent tutors' money (screen 2j). A session's tutor share is "released" (paymentStatus
 // captured) when the learner confirms, auto-confirms after 48 h, or cancels late. On each tutor's
 // payout day the payout job groups released sessions into one Payout and transfers each share to
 // the tutor's (or parent's) Stripe account; Stripe then deposits it in their bank or on their card.
 
-const share = (s: { priceCents: number | null; platformFeeCents: number | null }) => (s.priceCents ?? 0) - (s.platformFeeCents ?? 0);
+const share = tutorShareCents;
 const releasedUnpaid = { path: "independent" as const, paymentStatus: "captured" as const, transferRef: null };
 
 function today(now: Date, tz: string): CalendarDay {
@@ -59,6 +63,7 @@ async function claimSessions(tutorId: string, key: Date) {
 /** Transfers each session's share (minus the instant fee for debit cards). Safe to retry. */
 async function sendPayout(payoutId: string, accountId: string, instant: boolean, now: Date) {
   const payments = await getPayments();
+  const before = await db.payout.findUniqueOrThrow({ where: { id: payoutId } });
   const sessions = await db.tutoringSession.findMany({ where: { payoutId } });
   let amount = 0;
   let fees = 0;
@@ -81,9 +86,15 @@ async function sendPayout(payoutId: string, accountId: string, instant: boolean,
   }
   if (failure) {
     await db.payout.update({ where: { id: payoutId }, data: { status: "failed", failure, amountCents: amount, feeCents: fees } });
+    // Tell them once, not on every retry.
+    if (before.status !== "failed") {
+      const owed = sessions.reduce((a, s) => a + share(s) - (instant ? instantFeeCents(share(s)) : 0), 0);
+      await notifyPayout(before.tutorId, "failed", owed, sessions.length);
+    }
     return false;
   }
   await db.payout.update({ where: { id: payoutId }, data: { status: "paid", failure: null, amountCents: amount, feeCents: fees, paidAt: now, providerRef: payoutId } });
+  await notifyPayout(before.tutorId, "paid", amount, sessions.length);
   if (instant && amount > 0) {
     try {
       await payments.instantPayout({ accountId, amountCents: amount, key: `instant-${payoutId}` });
@@ -93,6 +104,23 @@ async function sendPayout(payoutId: string, accountId: string, instant: boolean,
     }
   }
   return true;
+}
+
+/** Payout emails go to the tutor, and to the parent when the parent holds the account (under 18). */
+async function notifyPayout(tutorId: string, outcome: "paid" | "failed", amountCents: number, sessions: number) {
+  const tutor = await db.user.findUniqueOrThrow({ where: { id: tutorId }, include: { independentTutor: true, consent: true } });
+  const p = tutor.independentTutor;
+  const destination = `your ${p?.payoutProvider === "debit_instant" ? "debit card" : "bank account"}${p?.payoutLast4 ? ` ••${p.payoutLast4}` : ""}`;
+  const amount = `$${(amountCents / 100).toFixed(2)}`;
+  const to = [tutor.email, ...(p?.payoutHolder === "parent" && tutor.consent ? [tutor.consent.parentEmail] : [])];
+  for (const email of to) {
+    const forStudent = email === tutor.email ? undefined : displayName(tutor.name);
+    await sendEmailSafely(
+      outcome === "paid"
+        ? payoutSentEmail({ to: email, amount, sessions, destination, forStudent })
+        : payoutFailedEmail({ to: email, amount, url: `${appUrl()}/dashboard/setup/payout` }),
+    );
+  }
 }
 
 // ─── Dashboard (2j) ─────────────────────────────────────────────────────────
@@ -113,7 +141,7 @@ export async function earningsView(tutorId: string, now = new Date()) {
   ]);
   const owed = await db.tutoringSession.findMany({
     where: { tutorId, path: "independent", paymentStatus: "captured", transferRef: null },
-    select: { priceCents: true, platformFeeCents: true },
+    select: { priceCents: true, platformFeeCents: true, refundedCents: true },
   });
   const owedCents = owed.reduce((a, s) => a + share(s), 0);
   const next = p ? nextPayoutDay(p.payoutSchedule, d) : null;

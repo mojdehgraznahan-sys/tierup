@@ -453,6 +453,17 @@ async function main() {
     await paid(new Date(now.getTime() - 3 * 86400000), "captured");
     await paid(new Date(now.getTime() - 26 * HOUR), "held");
     await paid(new Date(now.getTime() + 2 * HOUR), "held");
+
+    // Trust & Safety: one team member, and a paid session on hold after the learner reported a problem.
+    await db.user.create({ data: { email: "safety@tierup.test", name: "Sam Safety", roles: ["trust_safety"], emailVerified: new Date(), onboardedAt: new Date() } });
+    const disputedAt = new Date(now.getTime() - 2 * 86400000);
+    await paid(disputedAt, "held");
+    const disputed = await db.tutoringSession.findFirstOrThrow({ where: { tutorId: arun, startsAt: disputedAt } });
+    await db.tutoringSession.update({ where: { id: disputed.id }, data: { paymentStatus: "disputed", confirmation: "problem", confirmedAt: disputedAt } });
+    await db.review.create({ data: { sessionId: disputed.id, learnerId: taylor, happened: "cut_short", stars: 2, comment: "We only covered 15 minutes, then the tutor left." } });
+    await db.report.create({
+      data: { automatic: true, reporterId: taylor, againstUserId: arun, sessionId: disputed.id, threadId: disputed.threadId, path: "independent", reason: "Learner reported a problem with a paid session (refund review): We only covered 15 minutes, then the tutor left." },
+    });
   }
 
   // Background jobs shouldn't send emails about demo history on their first run.

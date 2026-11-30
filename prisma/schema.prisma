@@ -682,6 +682,11 @@ model TutoringSession {
   meetAttempts       Int                  @default(0)
   /// Stripe transfer of the tutor's share to their payout account (set by the payout job).
   transferRef        String?
+  /// Independent: part of the session price refunded after a Trust & Safety review (the tutor's
+  /// share is reduced in proportion). A full refund sets paymentStatus "refunded" instead.
+  refundedCents      Int                  @default(0)
+  /// "Did it happen?" nudges sent to the learner (at the end, then 24 h later).
+  confirmNudges      Int                  @default(0)
   confirmation       SessionConfirmation?
   confirmedAt        DateTime?
   payoutId           String?

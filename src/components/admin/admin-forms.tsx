@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addDomainAction, addSchoolAction, removeDomainAction } from "@/app/admin/actions";
+import { addDomainAction, addSafetyMemberAction, addSchoolAction, removeDomainAction } from "@/app/admin/actions";
 import { Button, Card, Field } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 
@@ -108,6 +108,42 @@ export function AddSchoolForm({ defaultName = "" }: { defaultName?: string }) {
         }
       >
         Add school
+      </Button>
+    </Card>
+  );
+}
+
+/** Adds a Trust & Safety team member by email (a work account, never a student's). */
+export function AddSafetyMemberForm() {
+  const flash = useToast();
+  const [pending, startTransition] = useTransition();
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card kicker="Add a team member" className="gap-3">
+      <Field label="Work email" htmlFor="ts-email">
+        <input id="ts-email" type="email" className="input" placeholder="safety@tieruplearning.org" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      {error && (
+        <p role="alert" className="m-0 text-sm text-accent-2-800">
+          {error}
+        </p>
+      )}
+      <Button
+        variant="primary"
+        className="self-start"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const r = await addSafetyMemberAction(email);
+            if (!r.ok) return setError(r.error);
+            flash(r.toast);
+            setEmail("");
+          })
+        }
+      >
+        Add
       </Button>
     </Card>
   );

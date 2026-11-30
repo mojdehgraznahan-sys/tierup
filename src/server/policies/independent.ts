@@ -203,3 +203,15 @@ export const payoutKey = (d: CalendarDay) => new Date(Date.UTC(d.year, d.month -
 export function instantFeeCents(amountCents: number, fees: FeeConfig = feeConfig()): number {
   return Math.round((amountCents * fees.instantPayoutFeePct) / 100);
 }
+
+/**
+ * The tutor's share of a paid session: the price minus TierUp's fee, both reduced in proportion
+ * when part of the price was refunded after a Trust & Safety review.
+ */
+export function tutorShareCents(s: { priceCents: number | null; platformFeeCents: number | null; refundedCents?: number | null }): number {
+  const price = s.priceCents ?? 0;
+  if (price <= 0) return 0;
+  const kept = Math.max(0, price - (s.refundedCents ?? 0));
+  const fee = Math.round(((s.platformFeeCents ?? 0) * kept) / price);
+  return kept - fee;
+}

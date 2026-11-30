@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageOn, dollars, feeConfig, independentAgeProblem, independentSetup, instantFeeCents, isMinor, isPayoutDay, nextPayoutDay, priceFor, rateFor, rateProblem } from "@/server/policies/independent";
+import { ageOn, dollars, feeConfig, independentAgeProblem, independentSetup, instantFeeCents, isMinor, isPayoutDay, nextPayoutDay, priceFor, rateFor, rateProblem, tutorShareCents } from "@/server/policies/independent";
 
 const fees = feeConfig({} as NodeJS.ProcessEnv);
 const NOW = new Date("2026-11-27T12:00:00Z");
@@ -96,5 +96,13 @@ describe("payout schedule", () => {
   });
   it("charges 1.5% for instant payouts", () => {
     expect(instantFeeCents(9000, fees)).toBe(135);
+  });
+});
+
+describe("tutor share after a partial refund", () => {
+  it("shrinks the price and TierUp's fee in proportion", () => {
+    expect(tutorShareCents({ priceCents: 2500, platformFeeCents: 250 })).toBe(2250);
+    expect(tutorShareCents({ priceCents: 2500, platformFeeCents: 250, refundedCents: 1000 })).toBe(1350);
+    expect(tutorShareCents({ priceCents: 2500, platformFeeCents: 250, refundedCents: 2500 })).toBe(0);
   });
 });

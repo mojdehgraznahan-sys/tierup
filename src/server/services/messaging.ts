@@ -4,6 +4,7 @@ import type { Path, Role } from "@prisma/client";
 import { db } from "@/server/db";
 import { micWindow } from "@/server/services/transcripts";
 import { DEFAULT_TZ } from "@/lib/windows";
+import { tutorShareCents } from "@/server/policies/independent";
 import { FREE_CANCEL_HOURS, NOT_A_FIT_MINUTES, isFirstWithTutor } from "@/server/services/independent-sessions";
 import { UserError } from "@/server/errors";
 import { hasParentConsent, MESSAGING_BEFORE_CONSENT } from "@/server/policies/rules";
@@ -45,6 +46,8 @@ export function threadRole(
 ): ThreadRole | null {
   if (thread.learnerId === viewer.id) return "learner";
   if (thread.tutorId === viewer.id) return "tutor";
+  // TierUp's Trust & Safety team reads independent chats (read-only, like school staff).
+  if (thread.path === "independent" && viewer.roles.includes("trust_safety")) return "staff";
   if (
     thread.path === "school" &&
     viewer.roles.includes("staff") &&
@@ -283,7 +286,7 @@ async function independentDetails(
   const inFirstMinutes = sinceStart >= 0 && sinceStart <= NOT_A_FIT_MINUTES * 60000;
   return {
     totalCents: (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0),
-    tutorCents: (s.priceCents ?? 0) - (s.platformFeeCents ?? 0),
+    tutorCents: tutorShareCents(s),
     paymentStatus: s.paymentStatus,
     confirmation: s.confirmation,
     freeCancel: s.startsAt.getTime() - now.getTime() >= FREE_CANCEL_HOURS * 3600000,

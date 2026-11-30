@@ -5,6 +5,7 @@ import type { ConsentStatus, Role } from "@prisma/client";
 /** Where a signed-in user belongs by default. */
 export function homePathFor(user: { roles: Role[]; onboardedAt: Date | null }): string {
   if (!user.onboardedAt) return "/onboarding";
+  if (user.roles.includes("trust_safety")) return "/safety";
   if (user.roles.includes("staff")) return "/staff";
   if (user.roles.includes("learner")) return "/home";
   if (user.roles.includes("tutor")) return "/dashboard";

@@ -271,6 +271,98 @@ export function paymentRefundedEmail(opts: { to: string; subject: string; when: 
   });
 }
 
+// ─── Independent path: Trust & Safety and money notices ─────────────────────
+
+export function safetyWarningEmail(opts: { to: string; name: string; reason: string }): Email {
+  return build(opts.to, "A warning from TierUp's safety team", {
+    kicker: "Warning",
+    title: `${opts.name}, please review TierUp's rules`,
+    paragraphs: [
+      `TierUp's safety team reviewed a report about your activity: ${opts.reason}.`,
+      "Keep all contact and payment on TierUp, meet only on the one-time Meet, and be respectful. Further reports can pause your account.",
+    ],
+  });
+}
+
+export function safetyPausedEmail(opts: { to: string; name: string; cancelled: number }): Email {
+  return build(opts.to, "Your TierUp tutoring is paused", {
+    kicker: "Paused",
+    title: `${opts.name}, your tutoring is paused`,
+    paragraphs: [
+      "TierUp's safety team paused your independent tutoring after a report. Learners can't find or book you while it's paused.",
+      opts.cancelled ? `${opts.cancelled} upcoming session${opts.cancelled === 1 ? " was" : "s were"} cancelled and the learners refunded.` : "",
+      "Reply to this email if you think this is a mistake.",
+    ].filter(Boolean),
+  });
+}
+
+export function safetyReportAlertEmail(opts: { to: string; number: number; reason: string; against: string | null; url: string }): Email {
+  return build(opts.to, `New independent-path report #${opts.number}`, {
+    kicker: "Trust & Safety",
+    title: `Report #${opts.number}${opts.against ? ` about ${opts.against}` : ""}`,
+    paragraphs: [opts.reason],
+    cta: { label: "Open Trust & Safety", url: opts.url },
+  });
+}
+
+/** The tutor hears how a refund review ended. */
+export function disputeDecisionEmail(opts: { to: string; subject: string; when: string; outcome: string }): Email {
+  return build(opts.to, `Review decided: ${opts.subject}, ${opts.when}`, {
+    kicker: "Payment review",
+    title: "TierUp's safety team decided a review",
+    paragraphs: [`${opts.subject} · ${opts.when}`, opts.outcome],
+  });
+}
+
+/** "Did it happen?" after a paid session (at the end, then a day later). */
+export function confirmSessionEmail(opts: { to: string; tutorName: string; subject: string; reminder: boolean; url: string }): Email {
+  return build(opts.to, opts.reminder ? `Reminder: how did ${opts.subject} go?` : `How did ${opts.subject} with ${opts.tutorName} go?`, {
+    kicker: "Confirm your session",
+    title: "How did it go?",
+    paragraphs: [
+      `Let us know if your session with ${opts.tutorName} happened. Confirming pays ${opts.tutorName}; "No-show" or "Problem" puts the payment on hold for a review.`,
+      "With no answer, it confirms on its own 48 hours after the session.",
+    ],
+    cta: { label: "Confirm & rate", url: opts.url },
+  });
+}
+
+export function payoutSentEmail(opts: { to: string; amount: string; sessions: number; destination: string; forStudent?: string }): Email {
+  return build(opts.to, `Payout sent: ${opts.amount}`, {
+    kicker: "Payout",
+    title: `${opts.amount} is on its way`,
+    paragraphs: [
+      `${opts.forStudent ? `${opts.forStudent}'s` : "Your"} earnings for ${opts.sessions} session${opts.sessions === 1 ? "" : "s"} went to ${opts.destination}.`,
+      "Bank deposits usually arrive in 2 to 3 business days; instant payouts to a debit card in minutes.",
+    ],
+  });
+}
+
+export function payoutFailedEmail(opts: { to: string; amount: string; url: string }): Email {
+  return build(opts.to, "A TierUp payout didn't go through", {
+    kicker: "Payout",
+    title: "We couldn't send your payout",
+    paragraphs: [`Your payout of ${opts.amount} didn't go through. We'll try again automatically.`, "Check that your payout details in Stripe are up to date."],
+    cta: { label: "Payout settings", url: opts.url },
+  });
+}
+
+/** ID check failed, or payouts stopped working: the tutor is hidden until it's fixed. */
+export function setupProblemEmail(opts: { to: string; problem: "id" | "payout"; url: string }): Email {
+  const id = opts.problem === "id";
+  return build(opts.to, id ? "Your ID check didn't go through" : "Your TierUp payouts need attention", {
+    kicker: "Action needed",
+    title: id ? "Your ID check didn't go through" : "Stripe needs more information",
+    paragraphs: [
+      id
+        ? "Stripe couldn't verify your ID. You can try again with a clear photo of a valid ID and a selfie."
+        : "Stripe paused payouts to your account until it gets a few more details.",
+      "Learners can't find you until this is fixed.",
+    ],
+    cta: { label: "Fix it", url: opts.url },
+  });
+}
+
 export function sessionConfirmedEmail(opts: { to: string; learnerName: string; subject: string; when: string; hours: string; url: string }): Email {
   return build(opts.to, `${opts.learnerName} confirmed your ${opts.subject} session`, {
     kicker: "Session done",

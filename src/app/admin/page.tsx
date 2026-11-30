@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { dismissWaitlistAction, markSchoolAddedAction, verifyStaffRequestAction } from "./actions";
-import { AddSchoolForm, DomainEditor } from "@/components/admin/admin-forms";
+import { dismissWaitlistAction, markSchoolAddedAction, removeSafetyMemberAction, verifyStaffRequestAction } from "./actions";
+import { AddSafetyMemberForm, AddSchoolForm, DomainEditor } from "@/components/admin/admin-forms";
+import { safetyTeam } from "@/server/services/trust-safety";
 import { ActionButton } from "@/components/staff/action-button";
 import { Card, Tag } from "@/components/ui/primitives";
 import { requireAdmin } from "@/server/policies/session";
@@ -12,7 +13,7 @@ type Props = { searchParams: Promise<{ tab?: string; q?: string }> };
 export default async function AdminPage({ searchParams }: Props) {
   const admin = await requireAdmin();
   const { tab: raw, q } = await searchParams;
-  const tab = raw === "schools" ? "schools" : "waitlist";
+  const tab = raw === "schools" ? "schools" : raw === "safety" ? "safety" : "waitlist";
   const list = await waitlist(admin);
   const waitingCount = list.staff.length + list.students.length;
 
@@ -27,9 +28,14 @@ export default async function AdminPage({ searchParams }: Props) {
           <Link href="/admin?tab=schools" className="seg-opt" aria-current={tab === "schools" ? "page" : undefined}>
             Schools
           </Link>
+          <Link href="/admin?tab=safety" className="seg-opt" aria-current={tab === "safety" ? "page" : undefined}>
+            Trust &amp; Safety
+          </Link>
         </nav>
       </div>
-      {tab === "waitlist" ? <Waitlist list={list} /> : <Schools admin={admin} q={q} />}
+      {tab === "waitlist" && <Waitlist list={list} />}
+      {tab === "schools" && <Schools admin={admin} q={q} />}
+      {tab === "safety" && <SafetyTeam admin={admin} />}
     </div>
   );
 }
@@ -138,6 +144,30 @@ async function Schools({ admin, q }: { admin: { email: string }; q?: string }) {
       </div>
       {schools.length === 0 && <p className="muted m-0">No schools match &ldquo;{q}&rdquo;.</p>}
       <AddSchoolForm defaultName={schools.length === 0 ? q : ""} />
+    </>
+  );
+}
+
+/** TierUp's Trust & Safety team: moderates the independent (paid) path. Admins add and remove members. */
+async function SafetyTeam({ admin }: { admin: { email: string } }) {
+  const team = await safetyTeam(admin);
+  return (
+    <>
+      <Card kicker="Trust & Safety team" className="gap-0">
+        {team.length === 0 && <p className="muted m-0 py-2 text-sm">Nobody yet.</p>}
+        {team.map((m) => (
+          <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-divider py-2.5 first-of-type:border-t-0">
+            <span className="text-sm">{m.email}</span>
+            <ActionButton action={removeSafetyMemberAction.bind(null, m.id)} variant="ghost" className="text-xs" confirm={`Remove ${m.email} from Trust & Safety?`}>
+              Remove
+            </ActionButton>
+          </div>
+        ))}
+        <p className="muted m-0 pt-3 text-[13px]">
+          They see independent-path chats, sessions, refund reviews and reports at /safety, and nothing from the school path.
+        </p>
+      </Card>
+      <AddSafetyMemberForm />
     </>
   );
 }

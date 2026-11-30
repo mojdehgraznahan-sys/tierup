@@ -33,6 +33,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/sessions": MessageCircle,
   "/dashboard": LayoutDashboard,
   "/staff": ShieldCheck,
+  "/safety": ShieldCheck,
 };
 
 function UnreadBadge({ count }: { count: number }) {

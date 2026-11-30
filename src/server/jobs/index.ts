@@ -1,7 +1,9 @@
 import "server-only";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
-import { autoConfirm, retryMeets } from "@/server/services/independent-sessions";
+import { autoConfirm, confirmNudges, retryMeets, whenText } from "@/server/services/independent-sessions";
+import { DEFAULT_TZ } from "@/lib/windows";
+import { alertSafetyTeam } from "@/server/services/trust-safety";
 import { runPayouts } from "@/server/services/earnings";
 import { sendEmailSafely } from "@/server/email/send";
 import {
@@ -55,14 +57,16 @@ export async function sendReminders(now = new Date()) {
     const { count } = await db.tutoringSession.updateMany({ where: { id: s.id, reminderSentAt: null }, data: { reminderSentAt: now } });
     if (count === 0) continue;
     reminded++;
-    const when = sessionWhen(s.startsAt, new Map((s.learner.school?.slots ?? []).map((sl) => [sl.startMinute, sl.label])));
+    const schoolWhen = sessionWhen(s.startsAt, new Map((s.learner.school?.slots ?? []).map((sl) => [sl.startMinute, sl.label])));
+    // Independent sessions cross time zones: each person gets their own local time.
+    const when = (tz: string | null) => (s.path === "independent" ? whenText(s.startsAt, s.durationMin, tz ?? DEFAULT_TZ) : schoolWhen);
     const where = s.format === "online" ? "Google Meet" : (s.location ?? "School");
     const url = `${appUrl()}/sessions/${s.threadId}`;
-    for (const [to, other] of [
-      [s.learner.email, s.tutor.name],
-      [s.tutor.email, s.learner.name],
+    for (const [to, other, tz] of [
+      [s.learner.email, s.tutor.name, s.learner.timeZone],
+      [s.tutor.email, s.learner.name, s.tutor.timeZone],
     ] as const) {
-      await sendEmailSafely(reminderEmail({ to, otherName: displayName(other), subject: s.subject.name, when, where, meetUrl: s.meetUrl, url }));
+      await sendEmailSafely(reminderEmail({ to, otherName: displayName(other), subject: s.subject.name, when: when(tz), where, meetUrl: s.meetUrl, url }));
     }
   }
   return { reminded };
@@ -211,9 +215,13 @@ export const JOBS = {
   "auto-confirm": () => autoConfirm(),
   /** Independent tutors' payouts on their payout day (Fridays); failed ones are retried. */
   payouts: () => runPayouts(),
+  /** "How did it go?" emails after paid sessions (at the end, then 24 h later). */
+  "confirm-nudges": () => confirmNudges(),
+  /** New independent-path reports go to the Trust & Safety team. */
+  "safety-alerts": () => alertSafetyTeam(),
   /** Weekly (Monday morning), not part of the frequent run. */
   "teacher-digest": () => sendTeacherDigests(),
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];

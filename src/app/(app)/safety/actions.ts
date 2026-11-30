@@ -1,0 +1,35 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { toActionResult } from "@/server/errors";
+import { requireOnboarded } from "@/server/policies/session";
+import * as ts from "@/server/services/trust-safety";
+
+async function run<T extends { toast: string }>(fn: (actor: { id: string; roles: Awaited<ReturnType<typeof requireOnboarded>>["roles"] }) => Promise<T>) {
+  const actor = await requireOnboarded(["trust_safety"]);
+  const result = await toActionResult(() => fn(actor));
+  revalidatePath("/safety");
+  return result;
+}
+
+export async function refundFullAction(sessionId: string) {
+  return run((a) => ts.decideReview(a, sessionId, { decision: "refund_full" }));
+}
+export async function refundPartialAction(sessionId: string, amountCents: number) {
+  return run((a) => ts.decideReview(a, sessionId, { decision: "refund_partial", amountCents }));
+}
+export async function releaseAction(sessionId: string) {
+  return run((a) => ts.decideReview(a, sessionId, { decision: "release" }));
+}
+export async function dismissReportAction(id: string) {
+  return run((a) => ts.dismissSafetyReport(a, id));
+}
+export async function warnAction(id: string) {
+  return run((a) => ts.warnFromSafety(a, id));
+}
+export async function pauseAction(id: string) {
+  return run((a) => ts.pauseFromSafety(a, id));
+}
+export async function unpauseAction(id: string) {
+  return run((a) => ts.unpauseFromSafety(a, id));
+}

@@ -3,10 +3,10 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
-import { paidBookingEmail, paymentRefundedEmail, sessionCancelledEmail } from "@/server/email/templates";
+import { confirmSessionEmail, paidBookingEmail, paymentRefundedEmail, sessionCancelledEmail } from "@/server/email/templates";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
-import { dollars, isMinor } from "@/server/policies/independent";
+import { dollars, isMinor, tutorShareCents } from "@/server/policies/independent";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
 
@@ -31,7 +31,7 @@ const include = { subject: true, tutor: { include: { independentTutor: true } },
 type Session = Prisma.TutoringSessionGetPayload<{ include: typeof include }>;
 
 const total = (s: { priceCents: number | null; serviceFeeCents: number | null }) => (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0);
-const tutorShare = (s: { priceCents: number | null; platformFeeCents: number | null }) => (s.priceCents ?? 0) - (s.platformFeeCents ?? 0);
+const tutorShare = tutorShareCents;
 
 export function whenText(startsAt: Date, durationMin: number, tz: string) {
   const end = new Date(startsAt.getTime() + durationMin * 60000);
@@ -164,6 +164,33 @@ export async function settleIndependentReview(tx: Prisma.TransactionClient, sess
       paymentStatus: released ? "captured" : "disputed",
     },
   });
+}
+
+/** Job: "How did it go?" emails to the learner when a paid session ends, and again 24 h later. */
+export async function confirmNudges(now = new Date()) {
+  const due = await db.tutoringSession.findMany({
+    where: { path: "independent", status: "confirmed", paymentStatus: "held", review: { is: null }, confirmNudges: { lt: 2 } },
+    include: { subject: true, tutor: { select: { name: true } }, learner: { select: { email: true } } },
+  });
+  let sent = 0;
+  for (const s of due) {
+    const end = s.startsAt.getTime() + s.durationMin * 60000;
+    const at = s.confirmNudges === 0 ? end : end + 24 * HOUR;
+    if (now.getTime() < at) continue;
+    const { count } = await db.tutoringSession.updateMany({ where: { id: s.id, confirmNudges: s.confirmNudges }, data: { confirmNudges: { increment: 1 } } });
+    if (!count) continue;
+    await sendEmailSafely(
+      confirmSessionEmail({
+        to: s.learner.email,
+        tutorName: displayName(s.tutor.name),
+        subject: s.subject.name,
+        reminder: s.confirmNudges > 0,
+        url: `${appUrl()}/sessions/${s.threadId}?wrapup=1`,
+      }),
+    );
+    sent++;
+  }
+  return { sent };
 }
 
 /** Job: no answer 48 h after the end confirms the session ("auto") and releases the tutor's share. */

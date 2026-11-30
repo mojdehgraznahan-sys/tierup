@@ -20,8 +20,10 @@ export async function currentConsents(userId: string): Promise<Consents & { aske
 }
 
 /** Students see the privacy pop-up until they've answered the current wording. */
-export async function needsConsentPrompt(user: { id: string; roles: string[] }): Promise<boolean> {
+export async function needsConsentPrompt(user: { id: string; roles: string[]; schoolId: string | null }): Promise<boolean> {
   if (!user.roles.includes("learner") && !user.roles.includes("tutor")) return false;
+  // Both questions are about the school (same-school transcripts, the school's combined data).
+  if (!user.schoolId) return false;
   const { askedVersion } = await currentConsents(user.id);
   return askedVersion === null || askedVersion < CONSENT_VERSION;
 }

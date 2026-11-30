@@ -76,7 +76,7 @@ export default async function SettingsPage() {
       {isLearner && <LearnerSubjectsSection subjects={v.learnerSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
       {schoolTutor && <TutorSubjectsSection subjects={v.tutorSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
       {isTutor && onPath("independent") && <IndependentSubjectsSection subjects={v.independentSubjects} />}
-      {(isLearner || isTutor) && <PrivacySection askTranscripts={transcriptsEnabled()} transcripts={consents.transcripts} analytics={consents.analytics} />}
+      {(isLearner || isTutor) && v.school && <PrivacySection askTranscripts={transcriptsEnabled()} transcripts={consents.transcripts} analytics={consents.analytics} />}
       {!parentConsentEnabled() && isLearner && <ParentFyiSection parentEmail={v.parentFyi.email} on={v.parentFyi.on} />}
       {parentConsentEnabled() && v.consent && <ParentSection parentEmail={v.consent.parentEmail} status={v.consent.status} sendSummaries={v.consent.sendSummaries} />}
     </div>
