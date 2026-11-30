@@ -51,6 +51,9 @@ export class FakePaymentsProvider implements PaymentsProvider {
     const c = this.charges.get(chargeId);
     if (c && c.status !== "succeeded") c.status = "canceled";
   }
+  async receiptUrl(chargeId: string) {
+    return this.charges.get(chargeId)?.status === "succeeded" ? `https://pay.stripe.test/receipts/${chargeId}` : null;
+  }
   async refundCharge(chargeId: string, opts: { amountCents?: number }) {
     const c = this.charges.get(chargeId)!;
     c.refundedCents = opts.amountCents ?? c.amountCents;

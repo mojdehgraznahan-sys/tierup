@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
+import { autoConfirm, retryMeets } from "@/server/services/independent-sessions";
 import { sendEmailSafely } from "@/server/email/send";
 import {
   hoursDigestEmail,
@@ -203,9 +204,13 @@ export const JOBS = {
   "archive-transcripts": () => archiveOldTranscripts(),
   /** Releases unpaid independent bookings whose hold ran out. */
   "expire-checkouts": () => expireCheckouts(),
+  /** Paid sessions whose Meet failed get another try (refunded after 3). */
+  "independent-meets": () => retryMeets(),
+  /** Paid sessions with no answer 48 h after the end are confirmed and the tutor's share released. */
+  "auto-confirm": () => autoConfirm(),
   /** Weekly (Monday morning), not part of the frequent run. */
   "teacher-digest": () => sendTeacherDigests(),
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm"];

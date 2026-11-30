@@ -10,6 +10,7 @@ import { sessionWhen } from "@/server/services/sessions";
 import { parentEmailFor } from "@/server/policies/rules";
 import { displayName } from "@/lib/names";
 import { LOW_RATING, REVIEW_TAGS } from "@/lib/review";
+import { cancelIndependent, settleIndependentReview } from "@/server/services/independent-sessions";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
@@ -51,6 +52,9 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
   if (s.startsAt > now) throw new UserError("You can mark it complete once the session has started.");
 
   const happened = input.happened !== "no_show";
+  const independent = s.path === "independent";
+  // Independent: "Problem" (stored as cut_short) pauses the payout and opens a refund review.
+  const problem = independent && input.happened === "cut_short";
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
 
@@ -71,8 +75,9 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
         comment: input.comment || null,
       },
     });
+    if (independent) await settleIndependentReview(tx, s.id, input.happened, now);
     const lowRating = happened && input.stars! <= LOW_RATING;
-    if (!happened || lowRating) {
+    if (!happened || lowRating || problem) {
       await tx.report.create({
         data: {
           automatic: true,
@@ -81,15 +86,24 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           sessionId: s.id,
           threadId: s.threadId,
           path: s.path,
-          reason: happened
-            ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
-            : `Learner says the tutor didn't show up${input.comment ? `: ${input.comment}` : ""}`,
+          reason: problem
+            ? `Learner reported a problem with a paid session (refund review)${input.comment ? `: ${input.comment}` : ""}`
+            : happened
+              ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
+              : `Learner says the tutor didn't show up${input.comment ? `: ${input.comment}` : ""}`,
         },
       });
     }
   });
 
   const hours = (s.durationMin / 60).toString();
+  if (independent) {
+    return {
+      toast: happened && !problem
+        ? `Thanks! ${tutorName} gets paid for this session`
+        : "Thanks for letting us know. The payout is on hold while TierUp's safety team reviews it.",
+    };
+  }
   if (happened) {
     await sendEmailSafely(
       sessionConfirmedEmail({ to: s.tutor.email, learnerName, subject: s.subject.name, when: when(s), hours, url: `${appUrl()}/dashboard` }),
@@ -188,6 +202,7 @@ export async function cancelSession(userId: string, sessionId: string, raw: z.in
   const { reason } = cancelSchema.parse(raw);
   const s = await loadSession(sessionId);
   if (!s || (s.learnerId !== userId && s.tutorId !== userId)) throw new UserError("You can only cancel your own sessions.");
+  if (s.path === "independent") return cancelIndependent(userId, sessionId, reason || null, now);
   if (s.status !== "confirmed") throw new UserError("This session can't be cancelled anymore.");
   if (s.startsAt <= now) throw new UserError("This session has already started.");
 

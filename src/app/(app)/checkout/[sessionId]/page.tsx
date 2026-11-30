@@ -7,6 +7,8 @@ import { Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { checkoutView, clientSecretFor, syncPayment } from "@/server/services/independent-booking";
 import { cancelCheckoutAction } from "../actions";
+import { BookedMeet } from "@/components/checkout/booked-meet";
+import { receiptUrl } from "@/server/services/independent-sessions";
 
 export const metadata: Metadata = { title: "Pay for your session" };
 
@@ -36,14 +38,25 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
     <div className="flex max-w-[560px] flex-col gap-5 pt-8 pb-12">
       <div className="flex flex-col gap-1">
         <span className="kicker">Independent session</span>
-        <h1 className="m-0">{paid ? "You're booked" : v.parentPays ? "Waiting for your parent" : "Pay for your session"}</h1>
+        {paid && <Tag tone="accent" className="self-start">✓ Paid · {totalLabel(v.totalCents)}</Tag>}
+        <h1 className="m-0">{paid ? `You're booked with ${v.tutorName}` : v.parentPays ? "Waiting for your parent" : "Pay for your session"}</h1>
+        {paid && (
+          <span className="muted">
+            {v.when} · {v.subjectName}
+          </span>
+        )}
       </div>
 
-      {paid && (
-        <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
-          <Tag tone="accent">✓ Paid · {totalLabel(v.totalCents)}</Tag>
-          The Google Meet link will be sent to you and {v.tutorName} before the session.
-        </p>
+      {paid && v.status === "confirmed" && (
+        <BookedMeet
+          meetUrl={v.meetUrl}
+          startsAt={v.startsAt}
+          durationMin={v.durationMin}
+          title={`${v.subjectName} with ${v.tutorName} (TierUp)`}
+          receiptUrl={await receiptUrl(v.id)}
+          threadId={v.threadId}
+          tutorId={v.tutorId}
+        />
       )}
       {v.status === "cancelled" && (
         <p className="m-0 border border-divider bg-accent-100 px-3 py-2 text-sm">

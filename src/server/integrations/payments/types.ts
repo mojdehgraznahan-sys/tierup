@@ -43,6 +43,8 @@ export interface PaymentsProvider {
   chargeClientSecret(chargeId: string): Promise<string>;
   /** Cancels an unpaid charge (a released hold). No-op if it already failed or was canceled. */
   cancelCharge(chargeId: string): Promise<void>;
+  /** Stripe's hosted receipt for a succeeded charge, when there is one. */
+  receiptUrl(chargeId: string): Promise<string | null>;
   /** Refunds a succeeded charge (all of it, or `amountCents`). Idempotent per `key`. */
   refundCharge(chargeId: string, opts: { key: string; amountCents?: number }): Promise<void>;
   /** Verifies a webhook signature and parses the event; throws if it isn't from Stripe. */

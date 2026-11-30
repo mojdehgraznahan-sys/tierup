@@ -6,6 +6,7 @@ import { toActionResult } from "@/server/errors";
 import { requireOnboarded } from "@/server/policies/session";
 import { cancelSession, completeAndReview, saveTutorNotes, tutorWrapUp, type reviewSchema, type tutorWrapUpSchema } from "@/server/services/lifecycle";
 import { sendMessage } from "@/server/services/messaging";
+import { notAFit } from "@/server/services/independent-sessions";
 import { addMicClip, stopTranscribing } from "@/server/services/transcripts";
 import { UserError } from "@/server/errors";
 
@@ -31,6 +32,14 @@ export async function tutorWrapUpAction(sessionId: string, input: z.input<typeof
 export async function cancelSessionAction(sessionId: string, reason?: string) {
   const user = await requireOnboarded(["learner", "tutor"]);
   const result = await toActionResult(() => cancelSession(user.id, sessionId, { reason }));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** Independent first session: "Not a fit" in the first 15 minutes refunds it. */
+export async function notAFitAction(sessionId: string) {
+  const user = await requireOnboarded(["learner"]);
+  const result = await toActionResult(() => notAFit(user.id, sessionId));
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }

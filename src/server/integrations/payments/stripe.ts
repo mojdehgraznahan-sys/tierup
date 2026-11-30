@@ -127,6 +127,12 @@ export class StripePaymentsProvider implements PaymentsProvider {
     }
   }
 
+  async receiptUrl(chargeId: string) {
+    const pi = await this.stripe.paymentIntents.retrieve(chargeId, { expand: ["latest_charge"] });
+    const charge = pi.latest_charge;
+    return charge && typeof charge !== "string" ? charge.receipt_url : null;
+  }
+
   async refundCharge(chargeId: string, opts: { key: string; amountCents?: number }) {
     await this.stripe.refunds.create({ payment_intent: chargeId, ...(opts.amountCents ? { amount: opts.amountCents } : {}) }, { idempotencyKey: opts.key });
   }

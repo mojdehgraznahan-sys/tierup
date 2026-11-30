@@ -671,6 +671,8 @@ model TutoringSession {
   holdExpiresAt      DateTime?
   /// Under-18 learners: the parent pays from /pay/<token>.
   payToken           String?              @unique
+  /// Independent: failed Meet creations after payment; after 3 the learner is refunded.
+  meetAttempts       Int                  @default(0)
   confirmation       SessionConfirmation?
   confirmedAt        DateTime?
   payoutId           String?

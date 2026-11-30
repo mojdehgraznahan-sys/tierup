@@ -226,6 +226,51 @@ export function parentBookingEmail(opts: { to: string; studentName: string; tuto
   });
 }
 
+/** Independent: a paid booking is confirmed and its Meet is ready (learner, tutor, or parent). */
+export function paidBookingEmail(opts: {
+  to: string;
+  audience: "learner" | "tutor" | "parent";
+  otherName: string;
+  studentName?: string;
+  subject: string;
+  when: string;
+  durationMin: number;
+  amount: string;
+  meetUrl: string;
+  url: string;
+}): Email {
+  const head = {
+    learner: { subject: `Booked: ${opts.subject} with ${opts.otherName}`, title: `You're booked with ${opts.otherName}`, money: `Paid ${opts.amount}. Payment is held until the session happens.` },
+    tutor: { subject: `New paid booking: ${opts.subject} with ${opts.otherName}`, title: `${opts.otherName} booked you`, money: `You'll receive ${opts.amount} once the session is confirmed.` },
+    parent: { subject: `${opts.studentName} is booked: ${opts.subject}`, title: `${opts.studentName} is booked with ${opts.otherName}`, money: `You paid ${opts.amount}. It's held until the session happens.` },
+  }[opts.audience];
+  return build(opts.to, head.subject, {
+    kicker: "Booked",
+    title: head.title,
+    paragraphs: [
+      `${opts.subject} · ${opts.when} · ${opts.durationMin} min · Google Meet`,
+      `Private Google Meet: ${opts.meetUrl}`,
+      "It opens 10 minutes before the start, only works for this session, and expires when it ends.",
+      head.money,
+      "Free cancellation up to 24 hours before the start.",
+    ],
+    cta: opts.audience === "parent" ? undefined : { label: "Go to session", url: opts.url },
+  });
+}
+
+/** Independent: a payment was refunded (cancellation, not a fit, no Meet, or a review). */
+export function paymentRefundedEmail(opts: { to: string; subject: string; when: string; amount: string; why: string }): Email {
+  return build(opts.to, `Refund: ${opts.amount} for ${opts.subject}`, {
+    kicker: "Refund",
+    title: `We refunded ${opts.amount}`,
+    paragraphs: [
+      `${opts.subject} · ${opts.when}`,
+      opts.why,
+      "Refunds reach the card in 5 to 10 business days, depending on the bank.",
+    ],
+  });
+}
+
 export function sessionConfirmedEmail(opts: { to: string; learnerName: string; subject: string; when: string; hours: string; url: string }): Email {
   return build(opts.to, `${opts.learnerName} confirmed your ${opts.subject} session`, {
     kicker: "Session done",
@@ -309,13 +354,14 @@ export function teacherDigestEmail(opts: {
   });
 }
 
-export function sessionCancelledEmail(opts: { to: string; byName: string; subject: string; when: string; reason: string | null; url: string }): Email {
+export function sessionCancelledEmail(opts: { to: string; byName: string; subject: string; when: string; reason: string | null; url: string; moneyNote?: string }): Email {
   return build(opts.to, `Cancelled: ${opts.subject}, ${opts.when}`, {
     kicker: "Cancelled",
     title: `${opts.byName} cancelled ${opts.subject}`,
     paragraphs: [
       `The session on ${opts.when} is cancelled.${opts.reason ? ` Reason: "${opts.reason}"` : ""}`,
       "Any Google Meet link for it no longer works. You can book a new time on TierUp.",
+      ...(opts.moneyNote ? [opts.moneyNote] : []),
     ],
     cta: { label: "Open TierUp", url: opts.url },
   });

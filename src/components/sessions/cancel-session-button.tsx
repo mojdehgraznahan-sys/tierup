@@ -13,10 +13,12 @@ type Props = {
   /** Who hears about it, e.g. "Maya R." or "Alex P. and their parent". */
   notify: string;
   online: boolean;
+  /** Paid sessions: what happens to the money. */
+  moneyNote?: string;
 };
 
 /** Either participant cancels a booked session before it starts. */
-export function CancelSessionButton({ sessionId, summary, notify, online }: Props) {
+export function CancelSessionButton({ sessionId, summary, notify, online, moneyNote }: Props) {
   const flash = useToast();
   const { open, setOpen, trigger, dialog } = useDialog();
   const [reason, setReason] = useState("");
@@ -44,6 +46,7 @@ export function CancelSessionButton({ sessionId, summary, notify, online }: Prop
             <p className="muted m-0 text-[13px]">
               {notify} will get an email.{online && " The Google Meet link will stop working."} The time frees up for new bookings.
             </p>
+            {moneyNote && <p className="m-0 text-sm font-semibold">{moneyNote}</p>}
             <div className="field">
               <label htmlFor="cancel-reason">Reason (optional, shared with them)</label>
               <textarea id="cancel-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />

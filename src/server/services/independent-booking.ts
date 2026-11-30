@@ -10,6 +10,7 @@ import { discoverableIndependentTutor } from "@/server/policies/discoverability"
 import { SESSION_LENGTHS, dollars, isMinor, priceFor, rateFor, type SessionLength } from "@/server/policies/independent";
 import { independentOpenStarts, nextOpenStart } from "@/server/services/availability";
 import { ratings } from "@/server/services/discovery";
+import { ensureMeet } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ, startLabel } from "@/lib/windows";
 import { displayName, gradeLabel } from "@/lib/names";
 
@@ -339,6 +340,9 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     parentPays: !!session.payToken,
     parentEmail: session.learner.consent?.parentEmail ?? null,
     awaitingPayment: session.status === "requested" && session.paymentStatus === "pending" && !!session.paymentRef,
+    meetUrl: session.status === "confirmed" ? session.meetUrl : null,
+    startsAt: session.startsAt,
+    threadId: session.threadId,
   };
 }
 
@@ -366,6 +370,8 @@ export async function syncPayment(sessionId: string) {
       where: { id: sessionId, status: "requested", paymentStatus: "pending" },
       data: { status: "confirmed", paymentStatus: "held", holdExpiresAt: null },
     });
+    // The Meet is created only now, after payment (the retry job picks up failures).
+    if (count) await ensureMeet(sessionId);
     if (count === 0 && session.status === "cancelled" && session.paymentStatus !== "refunded") {
       await payments.refundCharge(session.paymentRef, { key: `late-${sessionId}` });
       await db.tutoringSession.update({ where: { id: sessionId }, data: { paymentStatus: "refunded" } });

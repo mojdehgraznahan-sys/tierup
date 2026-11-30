@@ -5,7 +5,7 @@ import { TutorNotes } from "@/components/sessions/tutor-notes";
 import { TutorWrapUpButton } from "@/components/sessions/tutor-wrap-up-button";
 import { MicRecorder } from "@/components/sessions/mic-recorder";
 import { ActionButton } from "@/components/staff/action-button";
-import { stopTranscribingAction } from "@/app/(app)/sessions/actions";
+import { notAFitAction, stopTranscribingAction } from "@/app/(app)/sessions/actions";
 import { parentConsentEnabled } from "@/server/policies/rules";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
@@ -36,7 +36,15 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
           {view.role === "learner" ? (
             <>
               <p className="muted m-0 text-[13px]">Chat first and agree on a topic and time, then book when you&apos;re ready.</p>
-              <ButtonLink href={`/tutors/${view.tutor.id}/book?subject=${view.subject.id}&thread=${view.id}`} variant="primary" className="w-full py-[9px]">
+              <ButtonLink
+                href={
+                  view.path === "independent"
+                    ? `/tutors/${view.tutor.id}/book?path=independent&subject=${view.subject.id}`
+                    : `/tutors/${view.tutor.id}/book?subject=${view.subject.id}&thread=${view.id}`
+                }
+                variant="primary"
+                className="w-full py-[9px]"
+              >
                 Book with {view.tutor.name}
               </ButtonLink>
             </>
@@ -55,11 +63,22 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
             <Tag tone="neutral">{sessionFormatLabel(s.format)}</Tag>
             {s.status !== "confirmed" && <Tag tone="outline">{s.statusLabel}</Tag>}
           </div>
+          {s.independent && <PaidLine paid={s.independent} role={view.role} tutorName={view.tutor.name} />}
+          {s.independent?.notAFit && (
+            <ActionButton
+              action={notAFitAction.bind(null, s.id)}
+              variant="ghost"
+              className="w-full text-[13px]"
+              confirm={`End this first session for a full refund? ${view.tutor.name} won't be paid for it.`}
+            >
+              Not a fit? End for a full refund
+            </ActionButton>
+          )}
           {s.format === "online" && s.meetUrl && s.status === "confirmed" && <MeetBox url={s.meetUrl} startsAt={s.startsAt} durationMin={s.durationMin} />}
           {s.format === "in_person" && <span className="text-sm">📍 {s.location ?? "School"}</span>}
           {s.status === "confirmed" && s.started && !s.review && (
             view.role === "learner" ? (
-              <ReviewButton sessionId={s.id} subjectName={view.subject.name} tutorName={view.tutor.name} defaultOpen={openWrapUp} />
+              <ReviewButton sessionId={s.id} subjectName={view.subject.name} tutorName={view.tutor.name} defaultOpen={openWrapUp} independent={!!s.independent} />
             ) : (
               <p className="muted m-0 text-[13px]">Waiting for {view.learner.name} to mark it complete and review.</p>
             )
@@ -79,6 +98,7 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
               summary={`${s.when} · ${view.subject.name} with ${other.name}`}
               notify={cancelNotify(view)}
               online={s.format === "online"}
+              moneyNote={s.independent ? cancelMoneyNote(view.role, s.independent.freeCancel) : undefined}
             />
           )}
           {view.role !== "staff" && <TranscriptBox view={view} session={s} />}
@@ -97,6 +117,35 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
       )}
     </aside>
   );
+}
+
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+const PAYMENT_TEXT: Record<string, { learner: string; tutor: string }> = {
+  held: { learner: "Paid · held until the session happens", tutor: "Paid · released to you once confirmed" },
+  captured: { learner: "Paid", tutor: "Released · in your next payout" },
+  disputed: { learner: "Under review by TierUp's safety team", tutor: "On hold · under review by TierUp's safety team" },
+  refunded: { learner: "Refunded", tutor: "Refunded to the learner" },
+};
+
+/** Paid sessions: the amount and where the money is. */
+function PaidLine({ paid, role, tutorName }: { paid: NonNullable<NonNullable<View["session"]>["independent"]>; role: View["role"]; tutorName: string }) {
+  const text = PAYMENT_TEXT[paid.paymentStatus];
+  if (!text) return null;
+  const tutor = role === "tutor";
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-2 text-[13px]">
+      <Tag tone="accent-2">{money(tutor ? paid.tutorCents : paid.totalCents)}</Tag>
+      {tutor ? text.tutor : text.learner}
+      {!tutor && paid.paymentStatus === "captured" && paid.confirmation === "auto" && <span className="muted">· confirmed automatically for {tutorName}</span>}
+    </p>
+  );
+}
+
+/** What cancelling a paid session does to the money (rule 9). */
+function cancelMoneyNote(role: View["role"], freeCancel: boolean) {
+  if (role === "tutor") return "The learner gets a full refund.";
+  return freeCancel ? "You'll get a full refund." : "It's less than 24 hours away, so it won't be refunded.";
 }
 
 /** Who cancelSession emails: the other participant, plus the learner's parent when consent is on. */
@@ -200,6 +249,7 @@ function SummaryCard({ summary, staff }: { summary: { topics: string[]; nextStep
 }
 
 const HAPPENED_LABEL ={ yes: "It happened", cut_short: "Cut short", no_show: "Tutor didn't show" } as const;
+const PAID_HAPPENED_LABEL = { yes: "It happened", cut_short: "Problem reported", no_show: "No-show reported" } as const;
 
 /** Read-only wrap-up: cancellation, the learner's review, the tutor's wrap-up and notes. */
 function Outcome({ view, session: s }: { view: View; session: NonNullable<View["session"]> }) {
@@ -217,7 +267,7 @@ function Outcome({ view, session: s }: { view: View; session: NonNullable<View["
           <span className="card-meta">{role === "learner" ? "Your review" : "Learner's review"}</span>
           <span className="text-sm">
             {s.review.stars ? `${"★".repeat(s.review.stars)}${"☆".repeat(5 - s.review.stars)} · ` : ""}
-            {HAPPENED_LABEL[s.review.happened]}
+            {(s.independent ? PAID_HAPPENED_LABEL : HAPPENED_LABEL)[s.review.happened]}
           </span>
           {s.review.tags.length > 0 && <span className="muted text-xs">{s.review.tags.join(" · ")}</span>}
           {s.review.comment && <span className="text-[13px]">&ldquo;{s.review.comment}&rdquo;</span>}

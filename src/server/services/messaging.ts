@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Path, Role } from "@prisma/client";
 import { db } from "@/server/db";
 import { micWindow } from "@/server/services/transcripts";
+import { DEFAULT_TZ } from "@/lib/windows";
+import { FREE_CANCEL_HOURS, NOT_A_FIT_MINUTES, isFirstWithTutor } from "@/server/services/independent-sessions";
 import { UserError } from "@/server/errors";
 import { hasParentConsent, MESSAGING_BEFORE_CONSENT } from "@/server/policies/rules";
 import { sessionWhen } from "@/server/services/sessions";
@@ -26,8 +28,8 @@ export type MessageDTO = {
 };
 
 const threadInclude = {
-  learner: { select: { id: true, name: true, schoolId: true, school: { include: { slots: true } } } },
-  tutor: { select: { id: true, name: true, schoolId: true, tutorStatus: true } },
+  learner: { select: { id: true, name: true, schoolId: true, timeZone: true, school: { include: { slots: true } } } },
+  tutor: { select: { id: true, name: true, schoolId: true, timeZone: true, tutorStatus: true } },
   subject: true,
   session: { include: { review: true, summary: true, cancelledBy: { select: { id: true, name: true } } } },
 } as const;
@@ -112,7 +114,11 @@ export async function listThreads(viewer: Viewer) {
       id: t.id,
       subjectName: t.subject.name,
       otherName: displayName(other.name),
-      when: t.session ? sessionWhen(t.session.startsAt, labels) : null,
+      when: t.session
+        ? t.session.path === "independent"
+          ? independentWhen(t.session.startsAt, (asLearner ? t.learner.timeZone : t.tutor.timeZone) ?? DEFAULT_TZ)
+          : sessionWhen(t.session.startsAt, labels)
+        : null,
       status: t.session ? STATUS_LABEL[t.session.status] : "Not booked",
       unread: !!last && last.senderId !== viewer.id && (!lastRead || last.createdAt > lastRead),
     };
@@ -135,6 +141,7 @@ export async function threadView(viewer: Viewer, threadId: string) {
 
   const labels = new Map((thread.learner.school?.slots ?? []).map((s) => [s.startMinute, s.label]));
   const s = thread.session;
+  const paid = s && s.path === "independent" ? await independentDetails(s, role) : null;
   return {
     id: thread.id,
     path: thread.path,
@@ -147,7 +154,11 @@ export async function threadView(viewer: Viewer, threadId: string) {
           id: s.id,
           status: s.status,
           statusLabel: STATUS_LABEL[s.status],
-          when: sessionWhen(s.startsAt, labels),
+          // Independent sessions cross time zones: each person sees their own.
+          when:
+            s.path === "independent"
+              ? independentWhen(s.startsAt, (role === "tutor" ? thread.tutor.timeZone : thread.learner.timeZone) ?? DEFAULT_TZ)
+              : sessionWhen(s.startsAt, labels),
           startsAt: s.startsAt,
           durationMin: s.durationMin,
           format: s.format,
@@ -169,6 +180,7 @@ export async function threadView(viewer: Viewer, threadId: string) {
           review: s.review
             ? { happened: s.review.happened, stars: s.review.stars, tags: s.review.tags, comment: s.review.comment }
             : null,
+          independent: paid,
         }
       : null,
     messages: messages.reverse().map((m) => toDTO(viewer, m)),
@@ -253,4 +265,28 @@ export async function unreadCount(viewerId: string): Promise<number> {
           AND m."createdAt" > COALESCE(CASE WHEN t."learnerId" = ${viewerId} THEN t."learnerLastReadAt" ELSE t."tutorLastReadAt" END, 'epoch'::timestamp)
       )`;
   return Number(row?.n ?? 0);
+}
+
+function independentWhen(startsAt: Date, tz: string) {
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(startsAt).replace(",", "");
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(startsAt).toLowerCase();
+  return `${day} · ${time}`;
+}
+
+/** Paid-session details for the session panel (independent path only). */
+async function independentDetails(
+  s: { id: string; learnerId: string; tutorId: string; startsAt: Date; durationMin: number; status: string; paymentStatus: string; confirmation: string | null; priceCents: number | null; serviceFeeCents: number | null; platformFeeCents: number | null },
+  role: ThreadRole,
+  now = new Date(),
+) {
+  const sinceStart = now.getTime() - s.startsAt.getTime();
+  const inFirstMinutes = sinceStart >= 0 && sinceStart <= NOT_A_FIT_MINUTES * 60000;
+  return {
+    totalCents: (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0),
+    tutorCents: (s.priceCents ?? 0) - (s.platformFeeCents ?? 0),
+    paymentStatus: s.paymentStatus,
+    confirmation: s.confirmation,
+    freeCancel: s.startsAt.getTime() - now.getTime() >= FREE_CANCEL_HOURS * 3600000,
+    notAFit: role === "learner" && s.status === "confirmed" && s.paymentStatus === "held" && inFirstMinutes && (await isFirstWithTutor(s)),
+  };
 }

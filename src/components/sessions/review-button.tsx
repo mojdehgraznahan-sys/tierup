@@ -15,12 +15,18 @@ const HAPPENED: [Happened, string][] = [
   ["cut_short", "Cut short"],
   ["no_show", "Tutor didn't show"],
 ];
+/** Screen 2l: paid sessions. "Problem" is stored as cut_short and opens a refund review. */
+const PAID_HAPPENED: [Happened, string][] = [
+  ["yes", "It happened"],
+  ["no_show", "No-show"],
+  ["cut_short", "Problem"],
+];
 const STAR_WORDS = ["", "Poor", "Fair", "Good", "Great", "Excellent"];
 
-type Props = { sessionId: string; subjectName: string; tutorName: string; defaultOpen?: boolean };
+type Props = { sessionId: string; subjectName: string; tutorName: string; defaultOpen?: boolean; independent?: boolean };
 
 /** "Mark complete & review" (SCREENS.md › 9): submitting confirms the session for the tutor's hours. */
-export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = false }: Props) {
+export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = false, independent = false }: Props) {
   const flash = useToast();
   const { open, setOpen, trigger, dialog } = useDialog(defaultOpen);
   const [happened, setHappened] = useState<Happened>("yes");
@@ -50,13 +56,13 @@ export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = 
   return (
     <>
       <Button ref={trigger} variant="primary" aria-haspopup="dialog" className="w-full py-[9px]" onClick={() => setOpen(true)}>
-        Mark complete &amp; review
+        {independent ? "Confirm & rate" : <>Mark complete &amp; review</>}
       </Button>
       {open && (
         <div className="dialog-backdrop" onClick={() => !pending && setOpen(false)}>
           <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="review-title" className="dialog" onClick={(e) => e.stopPropagation()}>
             <h3 id="review-title" className="text-xl">
-              How was {subjectName} with {tutorName}?
+              {independent ? "How did it go?" : `How was ${subjectName} with ${tutorName}?`}
             </h3>
 
             <div className="field">
@@ -64,7 +70,7 @@ export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = 
                 Did the session happen?
               </span>
               <div className="seg" role="radiogroup" aria-labelledby="review-happened">
-                {HAPPENED.map(([value, label]) => (
+                {(independent ? PAID_HAPPENED : HAPPENED).map(([value, label]) => (
                   <label key={value} className="seg-opt px-3 text-[13px]">
                     <input type="radio" name="review-happened" checked={happened === value} onChange={() => setHappened(value)} />
                     {label}
@@ -124,7 +130,11 @@ export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = 
             </div>
 
             <p className="muted m-0 text-xs">
-              {noShow
+              {independent
+                ? happened === "yes"
+                  ? `Confirming releases ${tutorName}'s payment.`
+                  : "This pauses the payout and opens a refund review with TierUp's safety team."
+                : noShow
                 ? "School staff will be told privately so they can follow up."
                 : stars > 0 && stars <= LOW_RATING
                   ? `Submitting confirms ${tutorName}'s service hours. Low ratings are also shared privately with school staff.`
