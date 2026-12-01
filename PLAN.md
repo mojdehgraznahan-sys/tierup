@@ -504,7 +504,7 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
 
 ## 10. Progress
 
-**Next session: start from `NEXT-STEPS.md`.** M1–M7 are done and pushed. **Next: M8, sign-in by path (§5b).**
+**Next session: start from `NEXT-STEPS.md`.** M1–M8 are done. What's left is in NEXT-STEPS.md › Smaller leftovers and Waiting on the user.
 
 
 - **M1 done (2026-11-30, not committed):** migrations `two_paths_v2` and `school_spaces`, Fairfax libraries in the catalog,
@@ -552,6 +552,37 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
   - **Tests:** 323 pass (new: `tests/integration/discovery-v2.test.ts`). Clicked through as a learner on both paths,
     a tutor viewing their own profile, an independent tutor's dashboard, and a teacher's approval queue.
   - **Not done:** the optional profile-strength meter (wireframe 1ag).
+- **M8 done (2026-12-01, not committed):** sign-in by path (§5b), built to the three defaults in §8.
+  - **The rule:** `independentSignInOk()` in `src/lib/sign-in.ts`. A linked Google login with a `@gmail.com` or
+    `@googlemail.com` address.
+  - **Where it's checked:**
+    - Onboarding's Path step, with a "Continue with Google" box that links Google and returns to the same step.
+    - Settings › Add the independent path, the same box, with "Add path" disabled until Gmail is linked.
+    - `completeOnboarding()` and `addPath()` on the server (`assertIndependentSignIn`).
+  - **Sign-in:** `signInDecision()` in the `signIn` callback refuses three things. An email link for an account holding
+    the independent path ("use Google"); a non-Gmail Google login for such an account ("use your Gmail"); and a Google
+    address that Google hasn't verified. The login form now forwards any refusal to the login page instead of "check
+    your email".
+  - **The login page:** with `?path=independent`, or a callback into independent onboarding (the site's "Find a
+    tutor" and "Tutor for pay" links), it shows only Continue with Google.
+  - **Authentication only:** the adapter stores no Google tokens (`withoutTokens`), and Google's account picker always
+    shows (`prompt: "select_account"`).
+  - **Copy:** the onboarding path cards, Pricing, the parent consent page and email, and the Settings paths text (which
+    also lost its "Google Meet only").
+  - **Different from the plan, on purpose:**
+    - **A small migration (`account_email`):** `Account.email`, filled in at each Google link and sign-in. Auth.js
+      doesn't keep which address a Google login uses, and the rule needs it.
+    - **No seeded Google logins for the demo users:** a made-up Gmail address could belong to a real person, who could
+      then sign in as a demo user on a preview. The demo doesn't need them, because the rule is checked at sign-in and
+      when a path is chosen.
+  - **Tests:** 362 vitest tests pass (new: `tests/unit/sign-in.test.ts`, `tests/integration/sign-in.test.ts`; the test
+    helper `linkGmail()`). 45 Playwright checks pass (new: `tests/e2e/sign-in.spec.ts`; `signIn(…, { gmail })`).
+  - **Not tested by machine:** the real round trip through Google's own sign-in page. Try it once locally (the Google keys
+    are in `.env`): sign in by email link with a non-Gmail account, pick "On my own", Continue with Google, choose a Gmail
+    account, and you're back on the Path step showing "✓ Signed in with Google as …".
+  - **Still to do outside the code:** publish the Google OAuth consent screen (§8, launch checklist item 6), and update
+    the Privacy draft (a Claude Doc under your review) to say the paid path signs in with Google and that TierUp receives
+    only the name and email.
 - **M7 done (2026-12-01, not committed):** notifications, mobile, accessibility, end-to-end tests, QA.
   - **Notifications:** most were already built (hours decisions, receipts, payment approvals, payouts, refunds, ID
     problems, profile hidden, parent emails). Added:

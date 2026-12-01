@@ -129,7 +129,8 @@ const CASES: (Answers & { steps: string[] })[] = [
 for (const c of CASES) {
   test(`onboarding: ${c.role} on the ${c.path} path`, async ({ page, baseURL }) => {
     const email = `${c.role}.${c.path}.${Date.now()}@${c.path === "school" ? "lincoln-hs.test" : "gmail.test"}`;
-    await signIn(page, baseURL, email);
+    // The independent path signs in with a Gmail Google login (PLAN.md §5b).
+    await signIn(page, baseURL, email, c.path === "independent" ? { gmail: email.replace(/@.*/, "@gmail.com") } : {});
     expect(await onboard(page, c)).toEqual(c.steps);
 
     const user = await db.user.findUniqueOrThrow({ where: { email }, include: { paths: true, tutorProfiles: true, independentTutor: true, places: true } });
@@ -150,7 +151,7 @@ test.describe("on a phone (375px)", () => {
 
   test("onboarding: an independent tutor, with the profile as three short screens (1af)", async ({ page, baseURL }) => {
     const email = `tutor.phone.${Date.now()}@gmail.test`;
-    await signIn(page, baseURL, email);
+    await signIn(page, baseURL, email, { gmail: email.replace(/@.*/, "@gmail.com") });
     sawProfileScreens = false;
     const steps = await onboard(page, { role: "tutor", path: "independent" });
     expect(sawProfileScreens).toBe(true);

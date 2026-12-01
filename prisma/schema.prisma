@@ -187,6 +187,8 @@ model Account {
   scope             String?
   id_token          String? @db.Text
   session_state     String?
+  /// Google: the address this login uses, recorded at each sign-in. The independent path needs a Gmail one (PLAN.md §5b).
+  email             String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

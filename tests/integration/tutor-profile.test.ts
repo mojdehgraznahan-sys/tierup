@@ -5,7 +5,7 @@ vi.mock("@/server/email/send", () => ({ sendEmail: async () => {}, sendEmailSafe
 import { completeOnboarding } from "@/server/services/onboarding";
 import { profileForEditing, saveTutorProfile } from "@/server/services/tutor-profile";
 import type { OnboardingInput } from "@/lib/validation/onboarding";
-import { TEST_PROFILE, db, makeAccount, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { TEST_PROFILE, db, makeAccount, makeSchool, makeSubjects, resetDb, linkGmail } from "./helpers";
 
 // The "Your profile", "Availability", "Where & when" and "Rate & payout" steps (SPEC §2, §3).
 
@@ -62,6 +62,7 @@ describe("independent tutor sign-up", () => {
   it("saves the profile, how they meet, their libraries, rate and payout choices", async () => {
     const w = await world();
     const a = await makeAccount("arun@gmail.test");
+    await linkGmail(a.id);
     const r = await completeOnboarding(a.id, indepTutor(w), NOW);
     expect(r.redirectTo).toBe("/dashboard/setup");
     const user = await db.user.findUniqueOrThrow({ where: { id: a.id }, include: { independentTutor: true, places: true, tutorProfiles: true } });
@@ -75,6 +76,7 @@ describe("independent tutor sign-up", () => {
   it("needs a library to meet in person, and only active ones", async () => {
     const w = await world();
     const a = await makeAccount("arun@gmail.test");
+    await linkGmail(a.id);
     await expect(completeOnboarding(a.id, indepTutor(w, { meet: "in_person", libraryIds: [] }), NOW)).rejects.toThrow(/library/);
     await expect(completeOnboarding(a.id, indepTutor(w, { libraryIds: [w.closed.id] }), NOW)).rejects.toThrow(/isn't available/);
     // Online only: libraries are ignored.
@@ -85,6 +87,7 @@ describe("independent tutor sign-up", () => {
   it("checks the rate range and needs a city or area on the profile", async () => {
     const w = await world();
     const a = await makeAccount("arun@gmail.test");
+    await linkGmail(a.id);
     await expect(completeOnboarding(a.id, indepTutor(w, { rateCents: 900 }), NOW)).rejects.toThrow(/\$10–\$150/);
     await expect(completeOnboarding(a.id, indepTutor(w, { rateCents: 1850 }), NOW)).rejects.toThrow(/whole-dollar/);
     await expect(completeOnboarding(a.id, indepTutor(w, { profile: { ...TEST_PROFILE, locationText: "" } }), NOW)).rejects.toThrow(/city or area/);
@@ -95,6 +98,7 @@ describe("independent learner sign-up", () => {
   it("saves how they want to meet and the libraries near them", async () => {
     const w = await world();
     const a = await makeAccount("taylor@gmail.test");
+    await linkGmail(a.id);
     await completeOnboarding(a.id, {
       role: "learner", path: "independent", firstName: "Taylor", lastName: "Wu", grade: 11, birthDate: "2005-01-01", city: "Vienna", region: "VA",
       timeZone: "America/New_York", subjectKeys: [w.algebra.id], blocks: ["evening"], format: "online", meet: "in_person", libraryIds: [w.oakton.id],

@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { z } from "zod";
 import { finishOnboarding } from "@/app/onboarding/actions";
 import { PROFILE_PAGE_CHECKS, ProfileBuilder, type ProfileDraft } from "@/components/onboarding/profile-builder";
+import { GoogleRequired } from "@/components/app/google-required";
+import { INDEPENDENT_NEEDS_GMAIL } from "@/lib/sign-in";
 import { usePhone } from "@/lib/use-phone";
 import { profileChecklist } from "@/lib/tutor-profile";
 import { Button, Field } from "@/components/ui/primitives";
@@ -80,6 +82,8 @@ type Props = {
   libraries: LibraryOption[];
   /** Fee settings, for the live breakdown on "Rate & payout". */
   fees: FeeConfig;
+  /** The account's linked Gmail Google login: the independent path needs one (PLAN.md §5b). */
+  googleGmail: string | null;
 };
 
 /** What a reload keeps: everything typed so far (drafts persist until sign-up finishes). */
@@ -224,6 +228,8 @@ export function OnboardingWizard(props: Props) {
 
   /** Client-side check for the current step; the server re-validates everything. */
   function stepError(): string | null {
+    // Sign-in by path (PLAN.md §5b): the independent path needs a Gmail Google login linked first.
+    if (current === "path" && independent && !props.googleGmail) return INDEPENDENT_NEEDS_GMAIL;
     if (current === "about") {
       if (!d.firstName.trim() || !d.lastName.trim()) return "Enter your first and last name.";
       if (!birth) return "Enter your date of birth.";
@@ -431,7 +437,10 @@ export function OnboardingWizard(props: Props) {
         )}
 
         {current === "path" && (
-          <PathStep role={role} path={path} onChange={choosePath} minRateLabel={props.minRateLabel} consentEnabled={props.consentEnabled} />
+          <>
+            <PathStep role={role} path={path} onChange={choosePath} minRateLabel={props.minRateLabel} consentEnabled={props.consentEnabled} />
+            {independent && <GoogleRequired next={`/onboarding?role=${role}&path=independent`} gmail={props.googleGmail} />}
+          </>
         )}
 
         {current === "about" && (
@@ -975,11 +984,11 @@ const PATH_COPY: Record<Role, Record<PathChoice, string>> = {
     school:
       "Tutor students at your school, in person in the library or a classroom. Each subject is approved by one of your teachers, and they sign off your service hours. Unpaid.",
     independent:
-      "No school or teacher approval needed. Set your own hourly rate and get paid. Meet online on Google Meet or in person at a public library. Requires an ID check.",
+      "No school or teacher approval needed. Set your own hourly rate and get paid. Meet online on Google Meet or in person at a public library. Requires an ID check, and signing in with your Gmail account.",
   },
   learner: {
     school: "Free help from teacher-approved students at your school. Sessions happen in person at school: the library, the learning commons or a classroom.",
-    independent: "Book ID-verified tutors from anywhere in the DMV. Pay per session, and meet online on Google Meet or in person at a public library.",
+    independent: "Book ID-verified tutors from anywhere in the DMV. Pay per session, and meet online on Google Meet or in person at a public library. You sign in with your Gmail account.",
   },
 };
 

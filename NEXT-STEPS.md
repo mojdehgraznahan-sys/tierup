@@ -8,7 +8,7 @@ the next session needs to finish M4–M7 without re-deriving context or re-askin
 ```
 Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN.md §5a–§10 and
 design_handoff_tierup/2026-11-30/SPEC.md. Don't re-ask anything listed under "Decisions already made".
-Start with milestone M8 (sign-in by path), PLAN.md §5b. Keep PLAN.md §10 (Progress) up to date
+All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN.md §10 (Progress) up to date
 as you go, run the full checks before saying a milestone is done, and don't commit until I ask.
 ```
 
@@ -36,11 +36,11 @@ Older handoffs (`design_handoff_tierup/*.md`, `2026-11-27/`) are background only
 | M5 | Done | Sessions page, confirm-it-happened, dashboards |
 | M6 | Done | Staff and Trust & Safety deltas |
 | M7 | Done | Notifications, mobile, accessibility, end-to-end tests, QA against the prototype |
-| **M8** | **Next** | Sign-in by path: the independent path uses Google with a Gmail address only (PLAN.md §5b) |
+| M8 | Done | Sign-in by path: the independent path uses Google with a Gmail address only (PLAN.md §5b) |
 
-Checks at the end of M7: 354 vitest tests and 39 Playwright checks pass; `tsc` and `eslint .` are clean. M4–M6 are committed (6ec524d); M7 isn't yet.
+Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` and `eslint .` are clean.
 
-**M1–M7 are done.** Next is **M8** (below). Also left: "Smaller leftovers" and "Waiting on the user", plus QA.md › Not compared.
+**M1–M8 are done.** What's left is under "Smaller leftovers" and "Waiting on the user" below, plus QA.md › Not compared.
 
 ## Decisions already made (don't re-ask)
 
@@ -230,7 +230,10 @@ The original M7 brief, for reference:
 - **QA.md:** open the prototype next to the app, compare them screen by screen, and fix each difference or explain why it's
   intentional. Carry over the deliberate ones from PLAN.md §10.
 
-## M8: sign-in by path (PLAN.md §5b)
+## M8: sign-in by path (done 2026-12-01; see PLAN.md §10)
+
+The original M8 brief, for reference:
+
 
 The independent path signs in with **Google using a Gmail address only**; the school path keeps the email link and
 Google. Google is for authentication only. The full plan, the reasons, and the three open choices (with my defaults) are in
@@ -264,6 +267,8 @@ school account still signs in by email link and adds the independent path by lin
 
 ## Waiting on the user
 
+- **Google sign-in:** publish the OAuth consent screen (PLAN.md §8, launch checklist item 6), and try the real Google round trip once
+  (PLAN.md §10 › M8 › Not tested by machine).
 - The **`SCHOOLS_CONTACT_EMAIL`** address. Until it's set, "Talk to us" falls back to the teacher sign-up.
 - Approval of the Privacy and Terms draft (above).
 - **Turning on `INDEPENDENT_PATH` in production:** the user wants it on. It's their hosting change, gated on the PLAN.md §8 launch

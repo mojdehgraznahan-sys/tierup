@@ -4,7 +4,7 @@ vi.mock("@/server/email/send", () => ({ sendEmail: async () => {}, sendEmailSafe
 
 import { independentOpenStarts, nextOpenStart, saveWindows } from "@/server/services/availability";
 import { addPath } from "@/server/services/paths";
-import { db, makeAccount, makeLearner, makeSchool, makeSubjects, resetDb, signUp } from "./helpers";
+import { db, makeAccount, makeLearner, makeSchool, makeSubjects, resetDb, signUp, linkGmail } from "./helpers";
 
 beforeEach(async () => {
   process.env.INDEPENDENT_PATH = "on";
@@ -89,6 +89,7 @@ describe("independent availability", () => {
     const learner = await makeLearner({ email: "lea@test-academy.test", schoolId: school.id });
     await db.user.update({ where: { id: learner.id }, data: { availabilityBlocks: ["weekend"] } });
     await db.pathProfile.create({ data: { userId: learner.id, role: "learner", path: "school" } });
+    await linkGmail(learner.id);
     await addPath(learner.id, { path: "independent", birthDate: "2000-01-01", city: "Fairfax", region: "VA", timeZone: "America/New_York" }, NOW);
     const windows = await db.availabilityWindow.findMany({ where: { userId: learner.id } });
     expect(windows.map((w) => w.weekday).sort()).toEqual([0, 6]);

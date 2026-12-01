@@ -24,6 +24,7 @@ const INDEPENDENT_SAFETY = [
   "Independent tutors pass an ID check before anyone can book them.",
   "Paid sessions happen online, on a private, one-time Google Meet, or in person at a public library, never at someone's home. Both people check in when they arrive.",
   "TierUp's safety team can see every chat, and anyone can report a problem.",
+  "Your child signs in to the paid path with their Gmail account, through Google. TierUp only gets their name and email address.",
   "Payment is held until the session happens, and refunds are reviewed by TierUp.",
 ];
 

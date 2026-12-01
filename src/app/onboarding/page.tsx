@@ -8,6 +8,7 @@ import { db } from "@/server/db";
 import { firstName } from "@/lib/names";
 import { independentPathEnabled, parentConsentEnabled, schoolOnlineEnabled } from "@/server/policies/rules";
 import { dollars, feeConfig } from "@/server/policies/independent";
+import { gmailFor } from "@/server/services/sign-in";
 
 export const metadata: Metadata = { title: "Sign up" };
 
@@ -19,10 +20,11 @@ export default async function OnboardingPage({ searchParams }: Props) {
   const user = await requireUser(`/onboarding${qs ? `?${qs}` : ""}`);
   if (user.onboardedAt) redirect(homePathFor(user));
 
-  const [schools, subjects, libraries] = await Promise.all([
+  const [schools, subjects, libraries, gmail] = await Promise.all([
     schoolGroups(),
     subjectGroups(),
     db.publicPlace.findMany({ where: { active: true }, select: { id: true, name: true, city: true }, orderBy: { name: "asc" } }),
+    gmailFor(user.id),
   ]);
   const nameParts = user.name?.trim().split(/\s+/) ?? [];
 
@@ -44,6 +46,7 @@ export default async function OnboardingPage({ searchParams }: Props) {
         subjectGroups={subjects}
         libraries={libraries}
         fees={feeConfig()}
+        googleGmail={gmail}
       />
     </main>
   );

@@ -76,6 +76,9 @@ export default function PricingPage() {
               <li>
                 <span>Under 18? A parent approves each payment</span>
               </li>
+              <li>
+                <span>Sign in with your Gmail account, through Google</span>
+              </li>
             </ul>
           </PathCard>
         </div>

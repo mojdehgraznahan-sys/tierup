@@ -1,4 +1,5 @@
 import "server-only";
+import { assertIndependentSignIn } from "@/server/services/sign-in";
 import { randomBytes } from "node:crypto";
 import type { Format, Prisma, Subject } from "@prisma/client";
 import { db } from "@/server/db";
@@ -53,6 +54,8 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
 
   const independent = input.path === "independent";
   if (independent && !independentPathEnabled()) throw new UserError("Independent tutoring isn't open yet.");
+  // Sign-in by path (PLAN.md §5b): the independent path needs a linked Gmail Google login.
+  if (independent) await assertIndependentSignIn(userId);
 
   const birthDate = independent ? new Date(`${input.birthDate}T00:00:00Z`) : null;
   if (birthDate) {

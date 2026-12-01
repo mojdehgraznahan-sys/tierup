@@ -18,6 +18,7 @@ import {
   updateStaffNameAction,
 } from "@/app/(app)/settings/actions";
 import { Button, Card, Field, Tag } from "@/components/ui/primitives";
+import { GoogleRequired } from "@/components/app/google-required";
 import { useToast } from "@/components/ui/toast";
 import type { ActionResult } from "@/server/errors";
 import { COURSE_GRADES, STUDENT_GRADES } from "@/lib/validation/onboarding";
@@ -547,6 +548,8 @@ export function PathsSection(props: {
   hasLocation: boolean;
   consentApproved: boolean;
   schoolGroups: SchoolGroup[];
+  /** The linked Gmail Google login: the independent path needs one (PLAN.md §5b). */
+  googleGmail: string | null;
 }) {
   const { pending, error, save } = useSave();
   const role = props.isTutor ? "tutor" : "learner";
@@ -591,7 +594,7 @@ export function PathsSection(props: {
       <p className="muted m-0 text-[13px]">
         {props.isTutor
           ? "School: teachers approve each subject, sessions are free and you earn service hours. Independent: no teacher approval, you set a rate and get paid."
-          : "School: free tutors approved by your teachers. Independent: paid, ID-verified tutors on Google Meet."}
+          : "School: free tutors approved by your teachers. Independent: paid, ID-verified tutors, online on Google Meet or at a public library."}
       </p>
 
       {!adding && (
@@ -603,6 +606,7 @@ export function PathsSection(props: {
 
       {adding === "independent" && (
         <div className="flex flex-col gap-3 border-t border-divider pt-3">
+          <GoogleRequired next="/settings#paths" gmail={props.googleGmail} />
           {!props.hasBirthDate && (
             <Field label="Date of birth" htmlFor="p-dob">
               <input id="p-dob" type="date" className="input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
@@ -679,7 +683,7 @@ export function PathsSection(props: {
       <ErrorLine error={error} />
       {adding && (
         <div className="flex gap-2">
-          <Button variant="primary" disabled={pending} onClick={submit}>
+          <Button variant="primary" disabled={pending || (adding === "independent" && !props.googleGmail)} onClick={submit}>
             {pending ? "Adding…" : "Add path"}
           </Button>
           <Button variant="ghost" disabled={pending} onClick={() => setAdding(null)}>

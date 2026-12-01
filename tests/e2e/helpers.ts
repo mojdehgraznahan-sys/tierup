@@ -19,10 +19,19 @@ export const USERS = {
 
 /**
  * Signs `page` in as the user with this email, the way Auth.js would after a magic link: a database session
- * plus its cookie. Creates the account (not onboarded) when it doesn't exist yet.
+ * plus its cookie. Creates the account (not onboarded) when it doesn't exist yet. `gmail` also links a Gmail Google login.
  */
-export async function signIn(page: Page, baseURL: string | undefined, email: string) {
+export async function signIn(page: Page, baseURL: string | undefined, email: string, opts: { gmail?: string } = {}) {
   const user = (await db.user.findUnique({ where: { email } })) ?? (await db.user.create({ data: { email, emailVerified: new Date() } }));
+  // A linked Gmail Google login, as "Continue with Google" leaves it (tests can't drive Google's real sign-in page).
+  // The independent path needs one (PLAN.md §5b).
+  if (opts.gmail) {
+    await db.account.upsert({
+      where: { provider_providerAccountId: { provider: "google", providerAccountId: `g-${user.id}` } },
+      create: { userId: user.id, type: "oidc", provider: "google", providerAccountId: `g-${user.id}`, email: opts.gmail },
+      update: { email: opts.gmail },
+    });
+  }
   const sessionToken = randomBytes(24).toString("hex");
   await db.session.create({ data: { sessionToken, userId: user.id, expires: new Date(Date.now() + 86400000) } });
   await page.context().addCookies([{ name: "authjs.session-token", value: sessionToken, url: baseURL ?? "http://localhost:3210" }]);

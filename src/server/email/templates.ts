@@ -69,7 +69,7 @@ export function parentConsentEmail(opts: {
       title: `Approve ${opts.studentName} for TierUp`,
       paragraphs: [
         what,
-        "Independent sessions are paid and happen online, on a private one-time Google Meet, or in person at a public library (never at someone's home). Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem.",
+        "Independent sessions are paid and happen online, on a private one-time Google Meet, or in person at a public library (never at someone's home). Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem. Your child signs in with their Gmail account, through Google.",
         opts.role === "tutor"
           ? "Payouts for tutors under 18 go to an account a parent or guardian holds, which you'll confirm."
           : "You'll approve and pay for each session before it's booked.",

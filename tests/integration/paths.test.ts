@@ -12,7 +12,7 @@ import { threadRole } from "@/server/services/messaging";
 import { tutorHours } from "@/server/services/hours";
 import * as m from "@/server/services/moderation";
 import type { OnboardingInput } from "@/lib/validation/onboarding";
-import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb, signUp } from "./helpers";
+import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb, signUp, linkGmail } from "./helpers";
 
 const NOW = new Date("2026-11-27T12:00:00Z");
 
@@ -131,6 +131,11 @@ describe("Settings › Your paths", () => {
     const tutor = await makeTutor({ email: "maya@test-academy.test", schoolId: school.id, subjects: { [algebra!.id]: "approved", [bio!.id]: "revoked" } });
     await db.pathProfile.create({ data: { userId: tutor.id, role: "tutor", path: "school" } });
 
+    // A school-email account adds the independent path by linking a Gmail Google login first (PLAN.md §5b).
+    await expect(addPath(tutor.id, { path: "independent", birthDate: "2009-06-01", city: "Fairfax", region: "VA" }, NOW)).rejects.toThrow(
+      "Google sign-in with a Gmail address",
+    );
+    await linkGmail(tutor.id, "maya.r@gmail.com");
     await expect(addPath(tutor.id, { path: "independent" }, NOW)).rejects.toThrow("date of birth");
     // 17, but the parent already approved consent on the school path.
     await addPath(tutor.id, { path: "independent", birthDate: "2009-06-01", city: "Fairfax", region: "VA" }, NOW);

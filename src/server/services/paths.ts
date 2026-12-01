@@ -9,6 +9,7 @@ import { parentConsentEmail } from "@/server/email/templates";
 import { independentPathEnabled } from "@/server/policies/rules";
 import { US_STATES, independentAgeProblem, isMinor } from "@/server/policies/independent";
 import { newToken } from "@/server/services/onboarding";
+import { assertIndependentSignIn } from "@/server/services/sign-in";
 import { displayName } from "@/lib/names";
 import { windowsFromBlocks } from "@/lib/windows";
 
@@ -51,6 +52,8 @@ export async function addPath(userId: string, raw: AddPathInput, now = new Date(
 
   if (input.path === "independent") {
     if (!independentPathEnabled()) throw new UserError("Independent tutoring isn't open yet.");
+    // Sign-in by path (PLAN.md §5b): the independent path needs a linked Gmail Google login.
+    await assertIndependentSignIn(userId);
     const birthDate = user.birthDate ?? (input.birthDate ? new Date(`${input.birthDate}T00:00:00Z`) : null);
     if (!birthDate || Number.isNaN(birthDate.getTime())) throw new UserError("Enter your date of birth.");
     for (const role of missing) {

@@ -32,6 +32,18 @@ export async function makeSubjects(...names: string[]) {
   return Promise.all(names.map((name, i) => db.subject.create({ data: { name, group: "Math", sortOrder: i } })));
 }
 
+/**
+ * Links a Gmail Google login to the account, as "Continue with Google" would. The independent path needs one
+ * (PLAN.md §5b). Safe to call twice.
+ */
+export async function linkGmail(userId: string, gmail = `${userId}@gmail.com`) {
+  await db.account.upsert({
+    where: { provider_providerAccountId: { provider: "google", providerAccountId: `g-${userId}` } },
+    create: { userId, type: "oidc", provider: "google", providerAccountId: `g-${userId}`, email: gmail },
+    update: { email: gmail },
+  });
+}
+
 /** A freshly signed-in account that hasn't onboarded yet. */
 export async function makeAccount(email: string) {
   return db.user.create({ data: { email } });
@@ -124,12 +136,14 @@ export const TEST_PROFILE = {
 
 /**
  * completeOnboarding with what v2 requires of tutors filled in, unless the test sets it: a valid profile,
- * a school space (school path), and on the independent path how they meet (online) and a $20 rate. Tests about those rules call
+ * a school space (school path), and on the independent path a linked Gmail login, how they meet (online) and a $20 rate. Tests about those rules call
  * completeOnboarding directly.
  */
-export function signUp(userId: string, input: OnboardingInput, now?: Date) {
+export async function signUp(userId: string, input: OnboardingInput, now?: Date) {
   const independent = input.path === "independent";
   const tutor = input.role === "tutor";
+  // The independent path signs in with a Gmail Google login (PLAN.md §5b).
+  if (independent) await linkGmail(userId);
   return completeOnboarding(
     userId,
     {

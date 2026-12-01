@@ -18,17 +18,19 @@ import { schoolGroups, subjectGroups } from "@/server/services/catalog";
 import { settingsView } from "@/server/services/profile";
 import { independentPathEnabled, parentConsentEnabled, transcriptsEnabled, schoolOnlineEnabled } from "@/server/policies/rules";
 import { currentConsents } from "@/server/services/privacy-consent";
+import { gmailFor } from "@/server/services/sign-in";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireOnboarded();
   const showPaths = independentPathEnabled();
-  const [v, groups, consents, schools] = await Promise.all([
+  const [v, groups, consents, schools, gmail] = await Promise.all([
     settingsView(user.id),
     subjectGroups(),
     currentConsents(user.id),
     showPaths ? schoolGroups() : Promise.resolve([]),
+    gmailFor(user.id),
   ]);
   const isStaff = v.roles.includes("staff");
   const isLearner = v.roles.includes("learner");
@@ -69,6 +71,7 @@ export default async function SettingsPage() {
           hasLocation={v.hasLocation}
           consentApproved={v.consent?.status === "approved"}
           schoolGroups={schools}
+          googleGmail={gmail}
         />
       )}
       {isTutor && <BioSection bio={v.bio} />}
