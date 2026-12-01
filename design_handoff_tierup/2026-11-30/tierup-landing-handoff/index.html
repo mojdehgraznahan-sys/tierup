@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TierUp: learn it from someone who just aced it</title>
+<meta name="description" content="Peer tutoring for high schoolers in the DMV. Free through your school, or independent tutors online or at a public library.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700&display=swap">
+<style>
+/* Industry design-system base: blueprint card + corner marks, resets */
+/* Industry — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
+
+:root {
+  --color-bg: #f2f2f3;
+  --color-surface: #e9e9ea;
+  --color-text: #1d1f20;
+  --color-accent: #5980a6;
+  --color-accent-2: #728fab;
+  --color-divider: color-mix(in srgb, #1d1f20 16%, transparent);
+
+  /* Tonal ramps — generated in OKLCH on one shared lightness scale, so the
+     same step of any role matches the others in visual value. */
+  --color-neutral-100: #f5f5f8;
+  --color-neutral-200: #e7e7ea;
+  --color-neutral-300: #d4d4d7;
+  --color-neutral-400: #b7b7ba;
+  --color-neutral-500: #98989b;
+  --color-neutral-600: #7a7a7d;
+  --color-neutral-700: #5d5d60;
+  --color-neutral-800: #424244;
+  --color-neutral-900: #2b2b2d;
+
+  --color-accent-100: #eef6ff;
+  --color-accent-200: #d6ebff;
+  --color-accent-300: #b5d9fd;
+  --color-accent-400: #94bce3;
+  --color-accent-500: #749dc4;
+  --color-accent-600: #597ea3;
+  --color-accent-700: #416180;
+  --color-accent-800: #2c455d;
+  --color-accent-900: #1d2d3d;
+
+  --color-accent-2-100: #eef6ff;
+  --color-accent-2-200: #d6ebff;
+  --color-accent-2-300: #bdd8f2;
+  --color-accent-2-400: #9ebbd8;
+  --color-accent-2-500: #7e9cb8;
+  --color-accent-2-600: #627d98;
+  --color-accent-2-700: #486077;
+  --color-accent-2-800: #314457;
+  --color-accent-2-900: #1f2d3a;
+
+  --font-heading: "Barlow Condensed", system-ui, sans-serif;
+  --font-heading-weight: 600;
+  --font-body: "Barlow", system-ui, sans-serif;
+
+  --space-1: 3.4px;
+  --space-2: 6.8px;
+  --space-3: 10.2px;
+  --space-4: 13.6px;
+  --space-6: 20.4px;
+  --space-8: 27.2px;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 7px;
+
+  /* Elevation — derived from the ground: soft ink-tinted shadows on a
+     light theme, a hairline edge + ambient darkness on a dark one. */
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #2b2b2d 14%, transparent);
+  --shadow-md: 0 3px 10px color-mix(in srgb, #2b2b2d 16%, transparent);
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #2b2b2d 22%, transparent);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+h1, h2, h3, h4 { font-family: var(--font-heading); font-weight: var(--font-heading-weight); }
+
+.blueprint {
+  position: relative;
+  border: 1px solid var(--color-divider);
+  border-radius: 0;
+}
+/* The overlay image treatments (halftone, duotone) clip their overlay
+   (overflow:hidden); a blueprint wrapper draws its registration marks
+   outside the box, so when both classes share a wrapper the frame must
+   win. */
+.blueprint.halftone, .blueprint.plate, .blueprint.duotone { overflow: visible; }
+.blueprint > .corner {
+  position: absolute; width: 11px; height: 11px;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.blueprint > .corner::before, .blueprint > .corner::after {
+  content: ""; position: absolute; background: currentColor;
+}
+.blueprint > .corner::before { left: 5px; top: 0; width: 1px; height: 100%; }
+.blueprint > .corner::after  { top: 5px; left: 0; width: 100%; height: 1px; }
+.blueprint > .corner.tl { top: -6px; left: -6px; }
+.blueprint > .corner.tr { top: -6px; right: -6px; }
+.blueprint > .corner.bl { bottom: -6px; left: -6px; }
+.blueprint > .corner.br { bottom: -6px; right: -6px; }
+
+.duotone{position:relative;overflow:hidden}
+.duotone::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:var(--color-accent);mix-blend-mode:color}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Components — built with the tokens above. Plain CSS
+   on plain HTML: no JavaScript, no build step. Each class is documented in
+   readme.md and demonstrated in foundations/ and components/.
+   ══════════════════════════════════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-size: 15px; line-height: 1.55; font-weight: 400; }
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  line-height: 1.12; letter-spacing: -0.015em; margin: 0 0 var(--space-2);
+}
+h1 { font-size: 42px; }
+h2 { font-size: 32px; }
+h3 { font-size: 25px; }
+h4 { font-size: 20px; }
+h5 { font-size: 16px; }
+h6 { font-size: 13px; }
+h6 { letter-spacing: 0.08em; text-transform: uppercase; }
+p { margin: 0 0 var(--space-3); }
+a { color: var(--color-accent); text-underline-offset: 3px; }
+img { display: block; max-width: 100%; }
+figure { margin: 0; }
+figcaption {
+  font-size: 11px; margin-top: var(--space-1);
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.text-muted { color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
+
+/* — rules — */
+.hr {
+  height: 1px; border: 0; margin: var(--space-4) 0;
+  background: var(--color-divider);
+}
+
+/* — buttons — */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; text-decoration: none;
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 14px; line-height: 1.2; color: var(--color-text); /* matches the .input's 14px —
+     the pair sits side by side in sign-up rows */
+  background: transparent; border: 1px solid transparent;
+  padding: var(--space-2) calc(var(--space-3) * 1.2);
+  border-radius: var(--radius-md);
+}
+.btn svg { display: block; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--color-accent); color: var(--color-bg); }
+.btn-primary:hover { background: var(--color-accent-600); }
+.btn-primary:active { background: var(--color-accent-700); }
+.btn-secondary { border-color: var(--color-divider); }
+.btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.btn-secondary:active { background: color-mix(in srgb, var(--color-text) 14%, transparent); }
+.btn-ghost { color: var(--color-accent); padding-inline: var(--space-1); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.btn-ghost:active { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.btn-icon { width: 36px; height: 36px; padding: 0; }
+.btn-block { width: 100%; margin-top: var(--space-2); }
+
+/* — forms — */
+.field > label {
+  display: block; font-size: 12px; margin-bottom: 5px;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+.input {
+  width: 100%; min-height: 36px; padding: 6px 10px; font: inherit;
+  font-size: 14px; color: var(--color-text); caret-color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
+.input:hover { border-color: color-mix(in srgb, var(--color-text) 45%, transparent); }
+.input:focus-visible { border-color: var(--color-accent); outline-offset: 0; }
+textarea.input { min-height: 90px; resize: vertical; }
+.radio { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.radio input, .seg-opt input {
+  position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
+}
+.radio .dot {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--color-divider);
+}
+.radio:hover .dot { border-color: var(--color-accent); }
+.radio input:checked + .dot {
+  border-color: var(--color-accent); background: var(--color-accent);
+  box-shadow: inset 0 0 0 4px var(--color-bg);
+}
+.radio input:focus-visible + .dot { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.seg {
+  display: inline-flex; overflow: hidden;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
+.seg-opt {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; font-size: 13px; cursor: pointer;
+}
+.seg-opt + .seg-opt { border-left: 1px solid var(--color-divider); }
+.seg-opt:has(input:checked) { background: var(--color-accent); color: var(--color-bg); }
+.seg-opt:not(:has(input:checked)):hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.seg-opt:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+/* — cards — */
+.card {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface);
+}
+.card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
+.card-title {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 17px; line-height: 1.2;
+}
+.card-body { margin: 0; font-size: 13px; opacity: 0.8; flex: 1; }
+.card-meta {
+  display: flex; align-items: center; gap: 6px; font-size: 11px;
+  color: color-mix(in srgb, var(--color-text) 50%, transparent);
+}
+.elev-sm { box-shadow: var(--shadow-sm); }
+.elev-md { box-shadow: var(--shadow-md); }
+.elev-lg { box-shadow: var(--shadow-lg); }
+
+/* — tags — */
+.tag {
+  display: inline-flex; align-items: center; font-size: 11px;
+  letter-spacing: 0.02em; padding: 3px 10px;
+  border-radius: calc(var(--radius-md) * 0.75);
+}
+.tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
+.tag-accent-2 { background: var(--color-accent-2-100); color: var(--color-accent-2-800); }
+.tag-neutral { background: var(--color-neutral-100); color: var(--color-neutral-800); }
+.tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent); }
+
+/* — navigation — */
+.nav {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: none;
+}
+.nav-brand {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 18px; margin-right: auto;
+}
+.nav a { color: inherit; text-decoration: none; font-size: 14px; }
+.nav a:hover, .nav a[aria-current='page'] { color: var(--color-accent); }
+
+/* — tables — */
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th {
+  text-align: left; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 60%, transparent);
+  padding: var(--space-2); border-bottom: 1px solid var(--color-divider);
+}
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.table tbody tr:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); }
+
+/* — dialog — */
+.dialog-backdrop {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--color-neutral-900) 50%, transparent);
+}
+.dialog {
+  width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-lg);
+  background: var(--color-surface); box-shadow: var(--shadow-lg);
+}
+.dialog-title {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 20px;
+}
+.dialog-body { font-size: 14px; opacity: 0.85; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* — blueprint frame: components are wireframe objects (see .blueprint
+     and .corner above) — square, transparent, hairline-bordered — */
+.card, .btn, .input, .tag, .seg, .dialog { border-radius: 0; }
+.card, .dialog { background: transparent; border: 1px solid var(--color-divider); }
+.btn { border: 1px solid var(--color-divider); }
+.btn-primary { border-color: var(--color-accent); }
+.btn-ghost { border-color: transparent; }
+
+
+</style>
+<style>
+/* TierUp public site. Layout switches with a container query on .lp: phone below 760px, desktop at 760px and up. */
+
+
+/* ===== TierUp public site (container-query driven: one markup, phone + desktop) ===== */
+.lp{--bg:#FDFBF7;--surface:#EDE0D9;--ink:#3B2314;--muted:#64534A;--div:color-mix(in srgb,#3B2314 18%,transparent);
+--g100:#FBF2E7;--g200:#F5E0C6;--g300:#ECCB9F;--g500:#DDA15E;--g700:#96663A;--g800:#6B482A;
+--p100:#FBEEF6;--p200:#F6D5EA;--p300:#EEB2D8;--p500:#D954AA;--p700:#9B2D75;--p800:#722156;
+--color-text:#3B2314;
+container:lp / inline-size;position:relative;background:var(--bg);color:var(--ink);font:400 16px/1.5 'Barlow',system-ui,sans-serif;box-shadow:0 12px 40px color-mix(in srgb,#3B2314 22%,transparent);overflow:hidden}
+.lp *{box-sizing:border-box}
+.lp h1,.lp h2,.lp h3{font-family:'Archivo',system-ui,sans-serif;font-weight:800;font-stretch:112%;letter-spacing:-.015em;margin:0;color:var(--ink)}
+.lp p{margin:0}
+.lp a{color:var(--ink)}
+.lp a:focus-visible,.lp button:focus-visible,.lp [tabindex]:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:4px}
+.lp .blueprint{border-radius:4px}
+.lp .blueprint>.corner{color:color-mix(in srgb,#3B2314 60%,transparent)}
+
+/* buttons */
+.lpb{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:4px;font:700 15px/1.1 'Barlow',system-ui,sans-serif;text-decoration:none;border:1.5px solid transparent;cursor:pointer;white-space:nowrap;background:transparent}
+.lp .b-gold{background:var(--g500);border-color:var(--g500);color:var(--ink)}
+.lp .b-gold:hover{border-color:var(--ink)}
+.lp .b-pink{background:var(--p700);border-color:var(--p700);color:var(--bg)}
+.lp .b-pink:hover{background:var(--p800);border-color:var(--p800)}
+.lp .b-line{border-color:color-mix(in srgb,#3B2314 45%,transparent);color:var(--ink)}
+.lp .b-line:hover{background:color-mix(in srgb,#3B2314 6%,transparent)}
+.lp .b-line-g{border-color:var(--g700);color:var(--g800)}
+.lp .b-line-g:hover{background:var(--g200)}
+.lp .b-line-p{border-color:var(--p700);color:var(--p800)}
+.lp .b-line-p:hover{background:var(--p200)}
+
+/* header */
+.lp-hd{display:flex;align-items:center;gap:10px;height:60px;padding:0 16px 0 20px;border-bottom:1px solid var(--div)}
+.lp .wm{display:flex;align-items:center;gap:8px;text-decoration:none;line-height:1;flex:none}
+.wm-mark{width:34px;height:34px;flex:none;display:block}
+.wm-txt{display:flex;flex-direction:column}
+.lp .wm b{font:700 27px/0.95 'Barlow Condensed','Barlow',system-ui,sans-serif;letter-spacing:.01em;color:var(--ink)}
+.lp .wm .up{color:var(--p500)}
+.lp .wm small{font:400 8.5px/1 'Barlow',system-ui,sans-serif;color:var(--ink);letter-spacing:.14em;text-transform:uppercase;margin-top:4px;white-space:nowrap}
+.lp-nav{display:none}
+.lp-hd .login{margin-left:auto;min-height:44px;padding:0 12px}
+.menu-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:0 12px;border:1.5px solid var(--div);border-radius:4px;background:transparent;font:700 15px 'Barlow',system-ui,sans-serif;color:var(--ink);cursor:pointer}
+.menu-btn .bars{display:inline-flex;flex-direction:column;gap:3px}.menu-btn .bars i{display:block;width:14px;height:2px;background:var(--ink)}
+.mnav{display:flex;flex-direction:column;padding:6px 20px 14px;border-bottom:1px solid var(--div);background:var(--g100)}
+.mnav a{display:flex;align-items:center;min-height:48px;font:600 17px 'Barlow',system-ui,sans-serif;text-decoration:none;border-bottom:1px solid var(--div)}
+.mnav a:last-child{border-bottom:0}
+
+/* hero */
+.hero{padding:22px 20px 0}
+.hero h1{font-size:30px;line-height:1.06}
+.hero .sub{margin-top:12px;font-size:16.5px;line-height:1.45;color:var(--muted);max-width:560px}
+.decor{display:none}
+.kick{display:inline-block;font:700 12px/1 'Barlow',system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--g800);margin-bottom:12px}
+
+/* section heads */
+.sec{padding:26px 20px 0}
+.sec-h{font-size:21px;line-height:1.15}
+.sec-sub{margin-top:6px;color:var(--muted);font-size:15px}
+
+/* path cards */
+.paths{padding-top:22px}
+.pgrid{display:grid;gap:14px;margin-top:12px}
+.pcard{position:relative;border:1.5px solid;padding:18px 18px 16px;display:flex;flex-direction:column;gap:14px}
+.pc-g{border-color:var(--g300);background:var(--g100)}
+.pc-p{border-color:var(--p300);background:var(--p100)}
+.pc-main{display:flex;flex-direction:column;gap:8px}
+.ptag{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font:700 12.5px/1 'Barlow',system-ui,sans-serif;letter-spacing:.03em;padding:6px 10px;border-radius:4px}
+.pc-g .ptag,.ptag.g{background:var(--g500);color:var(--ink)}
+.pc-p .ptag,.ptag.p{background:var(--p700);color:var(--bg)}
+.pcard h3{font-size:25px;line-height:1.1}
+.pcard .body{font-size:15.5px;line-height:1.5}
+.pc-cta{display:flex;flex-direction:column;gap:10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .lpb{flex:1 1 auto}
+.small{font-size:13.5px;color:var(--muted)}
+.pc-g .small a{color:var(--g800)}
+.pc-p .small{color:var(--p800)}
+
+/* subjects */
+.subj{padding:26px 0 0}
+.mini{font:700 13px/1 'Barlow',system-ui,sans-serif !important;letter-spacing:.06em;text-transform:uppercase;color:var(--muted) !important;padding:0 20px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 20px 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1.5px solid var(--div);border-radius:4px;font:600 14.5px 'Barlow',system-ui,sans-serif;background:var(--bg)}
+
+/* example tutor cards (app-reusable) */
+.ex-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cap{flex:none;font:700 11px/1 'Barlow',system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);border:1px dashed color-mix(in srgb,#3B2314 40%,transparent);padding:6px 8px;border-radius:4px}
+.tgrid{display:grid;gap:12px;margin-top:14px}
+.tcard{position:relative;border:1px solid var(--div);border-top-width:4px;border-radius:4px;background:var(--bg);padding:16px;display:flex;flex-direction:column;gap:10px}
+.tcard.g{border-top-color:var(--g500)}
+.tcard.p{border-top-color:var(--p500)}
+.tc-top{display:flex;gap:12px;align-items:center}
+.av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:800 15px 'Archivo',system-ui,sans-serif;font-stretch:112%;flex:none}
+.av-g{background:var(--g200);color:var(--g800)}
+.av-p{background:var(--p200);color:var(--p800)}
+.tc-id{display:flex;flex-direction:column;min-width:0}
+.lp .tc-name{font-size:18px;line-height:1.15}
+.tc-meta{font-size:13.5px;color:var(--muted)}
+.tc-price{margin-left:auto;font:800 18px 'Archivo',system-ui,sans-serif;font-stretch:112%;white-space:nowrap}
+.tc-head{font-weight:600;font-size:15.5px;line-height:1.35}
+.tc-subj{font-size:13.5px;color:var(--muted)}
+.tc-tags{display:flex;gap:6px;flex-wrap:wrap}
+.tg{display:inline-flex;align-items:center;font:600 12.5px/1 'Barlow',system-ui,sans-serif;padding:5px 8px;border-radius:4px;border:1px solid}
+.tg-g{background:var(--g100);color:var(--g800);border-color:var(--g300)}
+.tg-p{background:var(--p100);color:var(--p800);border-color:var(--p300)}
+.tg-n{background:#FAF3EF;color:var(--muted);border-color:var(--div)}
+
+/* how it works */
+.cols{display:grid;gap:14px;margin-top:14px}
+.col{position:relative;border:1.5px solid;border-radius:4px;padding:18px}
+.col-g{border-color:var(--g300)}
+.col-p{border-color:var(--p300)}
+.steps{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center;font-size:16px;font-weight:500;line-height:1.35}
+.n{width:34px;height:34px;border-radius:4px;display:grid;place-items:center;font:800 16px 'Archivo',system-ui,sans-serif;font-stretch:112%}
+.col-g .n{background:var(--g500);color:var(--ink)}
+.col-p .n{background:var(--p700);color:var(--bg)}
+.tline{margin-top:16px !important;padding-top:12px;border-top:1px dashed var(--div);font-size:14px;color:var(--muted)}
+.tline b{color:var(--ink)}
+
+/* parents */
+.par{margin:32px 20px 0;padding:24px 20px;background:var(--surface);border-radius:4px}
+.par .sec-sub{color:#4A3A31}
+.plist{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:14px}
+.plist li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:15px;line-height:1.5;color:#4A3A31}
+.plist li::before{content:"+";font:800 18px/1.2 'Archivo',system-ui,sans-serif;color:var(--ink)}
+.plist b{color:var(--ink)}
+
+/* footer */
+.ft{margin-top:36px;padding:24px 20px 28px;border-top:1px solid var(--div);display:flex;flex-direction:column;gap:14px}
+.ft-nav{display:flex;flex-wrap:wrap;gap:0 18px}
+.ft-nav a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:500}
+.ft-small{font-size:13px;color:var(--muted)}
+
+/* for schools */
+.feat{display:grid;gap:14px;margin-top:14px}
+.fcard{position:relative;border:1.5px solid var(--g300);background:var(--g100);padding:18px;display:flex;flex-direction:column;gap:8px}
+.fcard h3{font-size:19px;line-height:1.2}
+.fcard p{font-size:15px;line-height:1.5;color:#4A3A31}
+.seelist{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.seelist li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:15.5px}
+.seelist li::before{content:"+";font:800 18px/1.2 'Archivo',system-ui,sans-serif}
+.cta{margin:32px 20px 0;padding:24px 20px;border:1.5px solid var(--g300);background:var(--g100);border-radius:4px;display:flex;flex-direction:column;gap:12px}
+.slog{display:none}
+.slog-row{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--div);font-size:14px}
+
+/* pricing */
+.prow{display:flex;justify-content:space-between;font-size:15px;padding:6px 0}
+.prow.tot{border-top:1px solid var(--div);margin-top:4px;padding-top:10px;font-weight:700}
+.bk{border:1px solid var(--p300);background:var(--bg);border-radius:4px;padding:12px 14px}
+.bk-h{font:700 12.5px/1 'Barlow',system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--p800);margin-bottom:6px}
+.rules{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rules li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;font-size:14.5px;line-height:1.45}
+.rules li::before{content:"✓";font-weight:700}
+.pc-g .rules li::before{color:var(--g800)}
+.pc-p .rules li::before{color:var(--p800)}
+.price-big{font:800 40px/1 'Archivo',system-ui,sans-serif;font-stretch:112%}
+
+
+/* ===== desktop (frame ≥ 760px) ===== */
+@container lp (min-width: 760px){
+  .lp-hd{height:76px;padding:0 48px;gap:8px}
+  .lp .wm{gap:10px}
+  .wm-mark{width:44px;height:44px}
+  .lp .wm b{font-size:34px}
+  .lp .wm small{font-size:10.5px;margin-top:5px}
+  .lp-nav{display:flex;align-items:center;gap:30px;margin-left:auto;margin-right:20px}
+  .lp-nav a{font-size:15.5px;font-weight:500;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+  .lp-nav a:hover{text-decoration:underline;text-underline-offset:4px}
+  .lp-hd .login{margin-left:0}
+  .menu-btn,.mnav{display:none}
+  .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:56px;align-items:center;padding:64px 48px 8px}
+  .hero h1{font-size:68px;line-height:1.0}
+  .hero .sub{font-size:20px;margin-top:20px}
+  .decor{display:block;position:relative;height:300px}
+  .nt{position:absolute;width:300px;padding:16px 18px;background:var(--bg);border:1.5px solid var(--div);border-left-width:6px;border-radius:4px;box-shadow:0 8px 24px color-mix(in srgb,#3B2314 12%,transparent);display:flex;flex-direction:column;gap:6px}
+  .nt b{font:800 19px/1.2 'Archivo',system-ui,sans-serif;font-stretch:112%}
+  .nt span{font:600 12px/1 'Barlow',system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .nt1{left:10px;top:6px;transform:rotate(-3deg);border-left-color:var(--g500)}
+  .nt2{right:0;top:104px;transform:rotate(2.5deg);border-left-color:var(--ink)}
+  .nt3{left:44px;top:204px;transform:rotate(-1.5deg);border-left-color:var(--p500)}
+  .sec{padding:56px 48px 0}
+  .paths{padding-top:48px}
+  .sec-h{font-size:34px}
+  .sec-sub{font-size:16px}
+  .pgrid{grid-template-columns:1fr 1fr;gap:24px;margin-top:20px}
+  .pgrid.one{grid-template-columns:1fr}
+  .pcard{padding:28px 28px 24px;gap:20px}
+  .pcard h3{font-size:32px}
+  .pcard .body{font-size:17px}
+  .acts .lpb{flex:0 0 auto}
+  .one .pcard{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:56px;align-items:center}
+  .subj{padding-top:44px}
+  .mini{padding:0 48px}
+  .chips{padding:14px 48px 6px}
+  .tgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px}
+  .tgrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cols{grid-template-columns:1fr 1fr;gap:24px;margin-top:20px}
+  .cols.one{grid-template-columns:1fr}
+  .col{padding:24px 26px}
+  .cols.one .steps{flex-direction:row;gap:24px}
+  .cols.one .steps li{flex:1}
+  .par{margin:64px 48px 0;padding:36px 40px}
+  .plist{grid-template-columns:1fr 1fr;gap:18px 40px;margin-top:20px}
+  .ft{margin-top:64px;padding:28px 48px 36px;flex-direction:row;align-items:center;gap:32px}
+  .ft-nav{gap:0 28px}
+  .ft-small{margin-left:auto}
+  .feat{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px}
+  .fcard{padding:24px}
+  .cta{margin:64px 48px 0;padding:32px 40px;flex-direction:row;align-items:center;justify-content:space-between}
+  .slog{display:block;position:relative;border:1.5px solid var(--div);background:var(--bg);padding:18px 20px}
+  .price-big{font-size:52px}
+}
+
+html,body{margin:0;background:#FDFBF7}
+.lp{box-shadow:none;width:100%;min-height:100vh;overflow:visible}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="lp"><header class="lp-hd"><a class="wm" href="index.html" aria-label="TierUp, home"><svg class="wm-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3B2314" stroke-width="7"></path><circle cx="53" cy="6" r="5" fill="#D954AA"></circle><circle cx="39" cy="20" r="5" fill="#DDA15E"></circle></svg><span class="wm-txt"><b>Tier<span class="up">Up</span></b><small>Team Up, TierUp</small></span></a><nav class="lp-nav" aria-label="Main"><a href="index.html#how">How it works</a><a href="index.html#parents">For parents</a><a href="for-schools.html">For schools</a><a href="pricing.html">Pricing</a></nav><a class="lpb b-line login" href="#login">Log in</a><button type="button" class="menu-btn" aria-expanded="false" aria-controls="mnav"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button></header><nav class="mnav" id="mnav" aria-label="Menu" hidden><a href="index.html#how">How it works</a><a href="index.html#parents">For parents</a><a href="for-schools.html">For schools</a><a href="pricing.html">Pricing</a></nav><main><section class="hero"><div><h1>Learn it from someone who just aced it.</h1><p class="sub">Stuck on Algebra II the night before a test? Get help from a student who took it last year, not another lecture.</p></div><div class="decor" aria-hidden="true"><div class="nt nt1"><span>Thursday · 10:48 pm</span><b>Test tomorrow. Still lost on factoring.</b></div><div class="nt nt2"><span>Bio · due Friday</span><b>Lab report. Where does the ATP even come from?</b></div><div class="nt nt3"><span>Spanish III</span><b>Essay in the past tense. Which past tense?</b></div></div></section><section class="sec paths" aria-labelledby="ph"><h2 class="sec-h" id="ph">How do you want to TierUp?</h2><div class="pgrid"><article class="pcard pc-g blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="pc-main"><span class="ptag">School path · Free</span><h3>Through your school</h3><p class="body">Meet a tutor from your school in the library, at lunch or after school. Free, and every tutor is approved by a teacher.</p></div><div class="pc-cta"><div class="acts"><a class="lpb b-gold" href="#get-help">Get help</a><a class="lpb b-line-g" href="#tutor-hours">Tutor for service hours</a></div><p class="small">Your school not listed? <a href="#waitlist">Join the waitlist</a>, or <a href="#independent">go independent</a>.</p></div></article><article class="pcard pc-p blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="pc-main"><span class="ptag">Independent path · Paid</span><h3>On your own</h3><p class="body">No school sign-up needed. Meet online on Google Meet or at a public library near you. Tutors are ID-checked and set their own rate.</p></div><div class="pc-cta"><div class="acts"><a class="lpb b-pink" href="#find-tutor">Find a tutor</a><a class="lpb b-line-p" href="#tutor-pay">Tutor for pay</a></div><p class="small">Tutors from $10/hr.</p></div></article></div></section><section class="subj" aria-labelledby="sj"><h2 class="mini" id="sj">Help for classes like</h2><div class="chips" tabindex="0" aria-label="Example subjects. Scrolls sideways on small screens."><span class="chip">Algebra II</span><span class="chip">Geometry</span><span class="chip">Precalculus</span><span class="chip">Calculus</span><span class="chip">Biology</span><span class="chip">AP Bio</span><span class="chip">Chemistry</span><span class="chip">Physics</span><span class="chip">Spanish</span><span class="chip">English</span><span class="chip">U.S. History</span></div></section><section class="sec" aria-labelledby="ex"><div class="ex-head"><h2 class="sec-h" id="ex">See who you'd meet</h2><span class="cap">Example tutors</span></div><div class="tgrid"><article class="tcard g" aria-label="Example tutor card"><div class="tc-top"><span class="av av-g" aria-hidden="true">MR</span><div class="tc-id"><h3 class="tc-name">Maya R.</h3><span class="tc-meta">12th grade · Lincoln HS</span></div><span class="tc-price">Free</span></div><p class="tc-head">I'll make Algebra make sense.</p><p class="tc-subj">Algebra II · Precalculus · Physics</p><div class="tc-tags"><span class="tg tg-g">Teacher-approved</span><span class="tg tg-n">At school</span></div></article><article class="tcard p" aria-label="Example tutor card"><div class="tc-top"><span class="av av-p" aria-hidden="true">AK</span><div class="tc-id"><h3 class="tc-name">Arun K.</h3><span class="tc-meta">College freshman · Oakton, VA</span></div><span class="tc-price">$18/hr</span></div><p class="tc-head">Physics and calc, explained like a friend would.</p><p class="tc-subj">Physics · Calculus · Algebra II</p><div class="tc-tags"><span class="tg tg-p">ID-verified</span><span class="tg tg-n">Online + library</span></div></article><article class="tcard g" aria-label="Example tutor card"><div class="tc-top"><span class="av av-g" aria-hidden="true">PS</span><div class="tc-id"><h3 class="tc-name">Priya S.</h3><span class="tc-meta">12th grade · Lincoln HS</span></div><span class="tc-price">Free</span></div><p class="tc-head">AP Bio, one diagram at a time.</p><p class="tc-subj">Biology · AP Bio · Spanish</p><div class="tc-tags"><span class="tg tg-g">Teacher-approved</span><span class="tg tg-n">At school</span></div></article></div></section><section class="sec" id="how" aria-labelledby="hw"><h2 class="sec-h" id="hw">How it works</h2><div class="cols"><div class="col col-g blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><span class="ptag g">School path</span><ol class="steps"><li><span class="n" aria-hidden="true">1</span><span>Pick your school and your classes</span></li><li><span class="n" aria-hidden="true">2</span><span>Choose a tutor from your school</span></li><li><span class="n" aria-hidden="true">3</span><span>Meet in the library at lunch or after school</span></li></ol><p class="tline"><b>Tutoring?</b> Get a teacher's OK for each subject and earn service hours.</p></div><div class="col col-p blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><span class="ptag p">Independent path</span><ol class="steps"><li><span class="n" aria-hidden="true">1</span><span>Tell us what you need help with</span></li><li><span class="n" aria-hidden="true">2</span><span>Pick a tutor and pay when you book</span></li><li><span class="n" aria-hidden="true">3</span><span>Meet on Google Meet or at your local library</span></li></ol><p class="tline"><b>Tutoring?</b> Verify your ID, set your rate, and get paid after each session.</p></div></div></section><section class="par" id="parents" aria-labelledby="pa"><h2 class="sec-h" id="pa">For parents</h2><p class="sec-sub">The short version of how TierUp keeps students safe.</p><ul class="plist"><li><span><b>Parent consent.</b> Every student under 18 needs a parent's consent.</span></li><li><span><b>Public places only.</b> School spaces, or public libraries and Google Meet. Never someone's home.</span></li><li><span><b>Someone's watching.</b> School staff on the school path, TierUp's Trust &amp; Safety team on the independent path. Chats filter out phone numbers and social handles, and there's a Report button everywhere.</span></li><li><span><b>You approve payments.</b> On the independent path, a parent approves each payment for learners under 18. Free cancellation up to 24 hours before.</span></li></ul></section></main><footer class="ft"><a class="wm" href="index.html" aria-label="TierUp, home"><svg class="wm-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3B2314" stroke-width="7"></path><circle cx="53" cy="6" r="5" fill="#D954AA"></circle><circle cx="39" cy="20" r="5" fill="#DDA15E"></circle></svg><span class="wm-txt"><b>Tier<span class="up">Up</span></b><small>Team Up, TierUp</small></span></a><nav class="ft-nav" aria-label="Footer"><a href="for-schools.html">For schools</a><a href="pricing.html">Pricing</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#login">Log in</a></nav><p class="ft-small">Peer tutoring for high schoolers in DC, Maryland and Virginia.</p></footer></div>
+<script>
+(function(){var b=document.querySelector('.menu-btn'),m=document.getElementById('mnav');if(!b||!m)return;
+b.addEventListener('click',function(){var open=m.hidden;m.hidden=!open;b.setAttribute('aria-expanded',String(open));b.lastChild.textContent=open?'Close':'Menu';});})();
+</script>
+</body>
+</html>
