@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { z } from "zod";
 import { finishOnboarding } from "@/app/onboarding/actions";
-import { ProfileBuilder, type ProfileDraft } from "@/components/onboarding/profile-builder";
+import { PROFILE_PAGE_CHECKS, ProfileBuilder, type ProfileDraft } from "@/components/onboarding/profile-builder";
+import { usePhone } from "@/lib/use-phone";
+import { profileChecklist } from "@/lib/tutor-profile";
 import { Button, Field } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import type { SchoolGroup, SubjectGroup } from "@/server/services/catalog";
@@ -117,6 +119,9 @@ export function OnboardingWizard(props: Props) {
   const flash = useToast();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Phones: which of the profile step's three short screens is showing (wireframe 1af).
+  const [profilePage, setProfilePage] = useState(0);
+  const phone = usePhone();
   const draftKey = `tierup-onboarding:${props.accountEmail.toLowerCase()}`;
 
   const [d, setD] = useState<Draft>(() => ({
@@ -283,6 +288,8 @@ export function OnboardingWizard(props: Props) {
   function goTo(i: number) {
     // Entering the profile step: start from what's known (name and last initial, city).
     if (STEPS[i] === "profile") {
+      // Phones (1af): forward starts at the first short screen, back returns to the last.
+      setProfilePage(i > step ? 0 : 2);
       const p = d.profile;
       const lastInitial = d.lastName.trim() ? ` ${d.lastName.trim()[0]!.toUpperCase()}.` : "";
       set({
@@ -300,6 +307,17 @@ export function OnboardingWizard(props: Props) {
   }
 
   function next() {
+    // Phones: the profile step is three short screens; check this one and move to the next.
+    if (current === "profile" && phone && profilePage < 2) {
+      const open = profileChecklist(d.profile, independent ? "independent" : "school").find(
+        (c) => PROFILE_PAGE_CHECKS[profilePage]!.includes(c.key) && !c.done,
+      );
+      setError(open ? `Still needed: ${open.label}` : null);
+      if (open) return;
+      setProfilePage(profilePage + 1);
+      window.scrollTo(0, 0);
+      return;
+    }
     const problem = stepError();
     setError(problem);
     if (problem) return;
@@ -360,6 +378,7 @@ export function OnboardingWizard(props: Props) {
 
   function back() {
     setError(null);
+    if (current === "profile" && phone && profilePage > 0) return setProfilePage(profilePage - 1);
     if (step === 0) router.push("/");
     else goTo(step - 1);
   }
@@ -557,6 +576,7 @@ export function OnboardingWizard(props: Props) {
               priceLabel={breakdown ? `${dollars(rateCents)}/hr` : undefined}
               formatLabel={meetLabel}
               pendingTag={independent ? "ID check pending" : "Teacher approval pending"}
+              phonePage={profilePage}
               previewNote={
                 independent ? "Your profile goes live after your ID check and payout setup." : "Your profile goes live once a teacher approves your first subject."
               }
@@ -794,7 +814,7 @@ export function OnboardingWizard(props: Props) {
             ← Back
           </Button>
           <Button variant="primary" className="px-[18px] py-[9px]" onClick={next} disabled={pending}>
-            {pending ? "Finishing…" : nextLabel(STEPS, step)}
+            {pending ? "Finishing…" : current === "profile" && phone && profilePage < 2 ? "Next" : nextLabel(STEPS, step)}
           </Button>
         </div>
         {current === "role" && (

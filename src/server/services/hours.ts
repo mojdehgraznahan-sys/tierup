@@ -71,7 +71,7 @@ export async function tutorHours(tutorId: string, now = new Date()) {
     sessionId: s.id,
     subjectName: s.subject.name,
     learnerName: displayName(s.learner.name),
-    dateText: `${shortDay(s.startsAt)} · ${s.durationMin} min`,
+    dateText: [shortDay(s.startsAt), `${s.durationMin} min`, s.location].filter(Boolean).join(" · "),
     durationMin: s.durationMin,
     hours: hoursFor(s.durationMin),
     status: s.hourLog ? s.hourLog.status : "unlogged",

@@ -16,7 +16,7 @@ function statusTag(row: CompletedRow) {
   return <Tag tone="neutral">{row.hours}h</Tag>;
 }
 
-/** "Completed sessions · Check to log hours": checking sends hours for sign-off; unchecking pulls them back. */
+/** "Completed sessions · Check to send hours to your teacher": checking sends hours for sign-off; unchecking pulls them back. */
 export function CompletedSessions({ rows }: { rows: CompletedRow[] }) {
   const flash = useToast();
   const [, startTransition] = useTransition();
@@ -41,7 +41,7 @@ export function CompletedSessions({ rows }: { rows: CompletedRow[] }) {
     <div className="mt-1 flex flex-col border-t border-divider">
       <div className="flex justify-between pt-2.5 pb-1">
         <span className="kicker">Completed sessions</span>
-        <span className="muted text-xs">Check to log hours</span>
+        <span className="muted text-xs">Check to send hours to your teacher</span>
       </div>
       {optimistic.length === 0 && <span className="muted border-t border-divider py-2 text-[13px]">No completed sessions yet this school year.</span>}
       {/* Sessions that still need something stay visible; signed-off history folds away. */}

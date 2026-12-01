@@ -70,9 +70,11 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
 
   return (
     <div className="flex flex-col">
-      <div className="pt-8 pb-5">
-        <span className="kicker">Tutor dashboard</span>
-        <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-8 pb-5">
+        <div>
+          <span className="kicker">Tutor dashboard · School path</span>
+          <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+        </div>
         <ProfileLinks tutorId={user.id} />
       </div>
 
@@ -135,7 +137,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
           <CompletedSessions rows={hours.rows} />
         </Card>
 
-        <Card kicker="Your upcoming sessions" className="gap-2.5 p-5">
+        <Card kicker="Your upcoming sessions at school" className="gap-2.5 p-5">
           {upcoming.length === 0 && <span className="muted border-t border-divider pt-2.5 text-[13px]">Nothing booked yet.</span>}
           {upcoming.map((s) => (
             <div key={s.id} className="flex flex-col">

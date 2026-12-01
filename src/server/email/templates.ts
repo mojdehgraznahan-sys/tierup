@@ -214,14 +214,16 @@ export function bookingEmail(opts: { to: string; otherName: string; subject: str
   });
 }
 
-export function parentBookingEmail(opts: { to: string; studentName: string; tutorName: string; subject: string; when: string; where: string }): Email {
+export function parentBookingEmail(opts: { to: string; studentName: string; tutorName: string; subject: string; when: string; where: string; online?: boolean }): Email {
   return build(opts.to, `${opts.studentName} booked a ${opts.subject} session`, {
     kicker: "Booking",
     title: `${opts.studentName} booked a tutoring session`,
     paragraphs: [
       `${opts.subject} with ${opts.tutorName}, a teacher-approved student tutor.`,
       `${opts.when} · 45 min · ${opts.where}`,
-      "Online sessions use a private, one-time Google Meet. In-person sessions happen only in approved school spaces.",
+      opts.online
+        ? "Online sessions use a private, one-time Google Meet. In-person sessions happen only in approved school spaces."
+        : "Sessions happen in person at school, in a space the school approves, and both students check in on the app when they arrive.",
     ],
   });
 }
@@ -326,14 +328,19 @@ export function disputeDecisionEmail(opts: { to: string; subject: string; when: 
 }
 
 /** "Did it happen?" after a paid session (at the end, then a day later). */
-export function confirmSessionEmail(opts: { to: string; tutorName: string; subject: string; reminder: boolean; url: string }): Email {
+export function confirmSessionEmail(opts: { to: string; tutorName: string; subject: string; reminder: boolean; url: string; school?: boolean }): Email {
   return build(opts.to, opts.reminder ? `Reminder: how did ${opts.subject} go?` : `How did ${opts.subject} with ${opts.tutorName} go?`, {
     kicker: "Confirm your session",
     title: "How did it go?",
-    paragraphs: [
-      `Let us know if your session with ${opts.tutorName} happened. Confirming pays ${opts.tutorName}; "No-show" or "Problem" puts the payment on hold for a review.`,
-      "With no answer, it confirms on its own 48 hours after the session.",
-    ],
+    paragraphs: opts.school
+      ? [
+          `Let us know if your session with ${opts.tutorName} happened. Confirming sends ${opts.tutorName}'s service hours to their teacher for sign-off.`,
+          '"No-show" or "Problem" goes privately to school staff instead.',
+        ]
+      : [
+          `Let us know if your session with ${opts.tutorName} happened. Confirming pays ${opts.tutorName}; "No-show" or "Problem" puts the payment on hold for a review.`,
+          "With no answer, it confirms on its own 48 hours after the session.",
+        ],
     cta: { label: "Confirm it happened", url: opts.url },
   });
 }
@@ -546,15 +553,41 @@ export function reportParentEmail(opts: { to: string; studentName: string; schoo
   });
 }
 
-export function reminderEmail(opts: { to: string; otherName: string; subject: string; when: string; where: string; meetUrl: string | null; url: string }): Email {
+export function reminderEmail(opts: {
+  to: string;
+  otherName: string;
+  subject: string;
+  when: string;
+  where: string;
+  meetUrl: string | null;
+  url: string;
+  /** Library sessions: a Google Maps link. */
+  directionsUrl?: string | null;
+}): Email {
   return build(opts.to, `Starting soon: ${opts.subject} with ${opts.otherName}`, {
     kicker: "Reminder",
     title: `${opts.subject} with ${opts.otherName} in about an hour`,
     paragraphs: [
       `${opts.when} · ${opts.where}`,
-      opts.meetUrl ? `Join from TierUp; the one-time Meet opens 10 minutes before the start.` : "Meet at the spot above. Check in on the app when you arrive.",
+      ...(opts.directionsUrl ? [`Directions: ${opts.directionsUrl}`] : []),
+      opts.meetUrl
+        ? `Join from TierUp; the one-time Meet opens 10 minutes before the start.`
+        : "Meet at the spot above. Check-in opens on the app 15 minutes before the start.",
     ],
     cta: { label: "Go to session", url: opts.url },
+  });
+}
+
+/** In person: check-in just opened (15 minutes before the start). */
+export function checkInNowEmail(opts: { to: string; otherName: string; subject: string; where: string; url: string }): Email {
+  return build(opts.to, `Check in now: ${opts.subject} at ${opts.where}`, {
+    kicker: "Check in",
+    title: "You can check in now",
+    paragraphs: [
+      `Your ${opts.subject} session with ${opts.otherName} at ${opts.where} starts in 15 minutes.`,
+      "When you get there, tap \"I'm here: check in\" on the session page. If only one of you checks in, the session is flagged.",
+    ],
+    cta: { label: "Check in", url: opts.url },
   });
 }
 

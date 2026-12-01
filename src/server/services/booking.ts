@@ -304,7 +304,7 @@ export async function createBooking(learnerId: string, raw: z.input<typeof booki
   const parentTo = parentEmailFor(session.learner.consent);
   if (parentTo) {
     await sendEmailSafely(
-      parentBookingEmail({ to: parentTo, studentName: learnerName, tutorName, subject: session.subject.name, when, where }),
+      parentBookingEmail({ to: parentTo, studentName: learnerName, tutorName, subject: session.subject.name, when, where, online: schoolOnlineEnabled() }),
     );
   }
 

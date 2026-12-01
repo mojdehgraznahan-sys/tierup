@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { startCheckoutAction } from "@/app/(app)/checkout/actions";
 
+/** Days of open times shown before "Show more days". */
+const FIRST_DAYS = 3;
+
 type Day = { label: string; times: { iso: string; label: string }[] };
 
 /**
@@ -28,6 +31,9 @@ export function IndependentTimes(props: {
   const [pending, startTransition] = useTransition();
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Two weeks of open times is a very long list on a phone: start with the first few days.
+  const [allDays, setAllDays] = useState(false);
+  const days = allDays ? props.days : props.days.slice(0, FIRST_DAYS);
   const href = (subjectId: string, len: number) => `/tutors/${props.tutorId}/book?path=independent&subject=${subjectId}&len=${len}`;
   const rate = props.subjects.find((s) => s.id === props.subjectId)!.rateCents;
 
@@ -120,7 +126,7 @@ export function IndependentTimes(props: {
         <p className="muted m-0 text-sm">No times you&apos;re both free in the next two weeks. Add more times in Settings, or message the tutor.</p>
       ) : (
         <div className="flex flex-col gap-4">
-          {props.days.map((d) => (
+          {days.map((d) => (
             <section key={d.label} className="flex flex-col gap-2">
               <h2 className="m-0 text-base">{d.label}</h2>
               <div className="flex flex-wrap gap-2">
@@ -139,6 +145,11 @@ export function IndependentTimes(props: {
               </div>
             </section>
           ))}
+          {!allDays && props.days.length > FIRST_DAYS && (
+            <button type="button" className="btn btn-secondary self-start" onClick={() => setAllDays(true)}>
+              Show more days ({props.days.length - FIRST_DAYS} more)
+            </button>
+          )}
         </div>
       )}
       {error && (

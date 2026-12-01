@@ -122,3 +122,26 @@ describe("upcoming rows (dashboards and Home)", () => {
     expect(theirs!.checkIn!.tutor).toBeTruthy();
   });
 });
+
+describe("emails around in-person sessions (M7)", () => {
+  it("'Check in now' goes to each student once as check-in opens, skipping anyone already checked in", async () => {
+    const { sendCheckInReminders } = await import("@/server/jobs");
+    const w = await world();
+    expect(await sendCheckInReminders(at(-16))).toEqual({ sent: 0 });
+    await checkIn(w.tutor.id, w.session.id, at(-15));
+    expect(await sendCheckInReminders(at(-15))).toEqual({ sent: 1 });
+    expect(sent.map((e) => [e.to, e.subject])).toEqual([["lea@home.test", "Check in now: Algebra II at Library"]]);
+    expect(await sendCheckInReminders(at(-10))).toEqual({ sent: 0 });
+  });
+
+  it("the school confirm nudge asks the learner, mentioning the teacher sign-off, at the end and a day later", async () => {
+    const { confirmNudges } = await import("@/server/services/independent-sessions");
+    await world();
+    expect(await confirmNudges(at(30))).toEqual({ sent: 0 });
+    expect(await confirmNudges(at(45))).toEqual({ sent: 1 });
+    expect(sent[0]).toMatchObject({ to: "lea@home.test", subject: "How did Algebra II with Tom T. go?" });
+    expect(sent[0]!.text).toContain("service hours to their teacher");
+    expect(await confirmNudges(at(45 + 24 * 60))).toEqual({ sent: 1 });
+    expect(await confirmNudges(at(45 + 48 * 60))).toEqual({ sent: 0 });
+  });
+});

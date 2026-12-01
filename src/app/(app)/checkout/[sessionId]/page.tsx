@@ -6,6 +6,7 @@ import { checkoutNotes, CheckoutSummary, totalLabel } from "@/components/checkou
 import { Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { checkoutView, clientSecretFor, syncPayment } from "@/server/services/independent-booking";
+import { paymentsTestMode } from "@/server/integrations/payments";
 import { cancelCheckoutAction } from "../actions";
 
 export const metadata: Metadata = { title: "Pay for your session" };
@@ -84,7 +85,12 @@ async function PayNow({ learnerId, sessionId, total }: { learnerId: string; sess
   return (
     <Card className="gap-3 p-5">
       <span className="kicker">Pay with</span>
-      <PaymentForm clientSecret={clientSecret} returnUrl={`${appUrl()}/checkout/${sessionId}?paid=1`} totalLabel={totalLabel(total)} />
+      <PaymentForm
+        clientSecret={clientSecret}
+        returnUrl={`${appUrl()}/checkout/${sessionId}?paid=1`}
+        totalLabel={totalLabel(total)}
+        testPay={(await paymentsTestMode()) ? { sessionId } : undefined}
+      />
     </Card>
   );
 }

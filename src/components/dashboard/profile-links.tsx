@@ -1,11 +1,11 @@
-import Link from "next/link";
+import { ButtonLink } from "@/components/ui/primitives";
 
-/** "View my profile" and "Edit profile" on both tutor dashboards (SPEC §3). */
+/** "View my profile" and "Edit profile" on both tutor dashboards (SPEC §3), as buttons beside the greeting. */
 export function ProfileLinks({ tutorId }: { tutorId: string }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-4 text-sm">
-      <Link href={`/tutors/${tutorId}`}>View my profile</Link>
-      <Link href="/dashboard/profile">Edit profile</Link>
+    <div className="flex flex-wrap gap-2">
+      <ButtonLink href={`/tutors/${tutorId}`}>View my profile</ButtonLink>
+      <ButtonLink href="/dashboard/profile">Edit profile</ButtonLink>
     </div>
   );
 }

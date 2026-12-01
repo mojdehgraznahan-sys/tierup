@@ -5,6 +5,7 @@ import { PaymentForm } from "@/components/checkout/payment-form";
 import { checkoutNotes, CheckoutSummary, totalLabel } from "@/components/checkout/summary";
 import { Card, Tag } from "@/components/ui/primitives";
 import { checkoutView, clientSecretFor, syncPayment } from "@/server/services/independent-booking";
+import { paymentsTestMode } from "@/server/integrations/payments";
 
 export const metadata: Metadata = { title: "Approve a payment", robots: { index: false } };
 
@@ -66,7 +67,12 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
         {clientSecret && (
           <Card className="gap-3 p-5">
             <span className="kicker">Pay with</span>
-            <PaymentForm clientSecret={clientSecret} returnUrl={`${appUrl()}/pay/${token}?paid=1`} totalLabel={totalLabel(v.totalCents)} />
+            <PaymentForm
+              clientSecret={clientSecret}
+              returnUrl={`${appUrl()}/pay/${token}?paid=1`}
+              totalLabel={totalLabel(v.totalCents)}
+              testPay={(await paymentsTestMode()) ? { payToken: token } : undefined}
+            />
           </Card>
         )}
         <div className="muted flex flex-col gap-1 text-[13px]">

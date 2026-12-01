@@ -465,6 +465,36 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
   - **Tests:** 323 pass (new: `tests/integration/discovery-v2.test.ts`). Clicked through as a learner on both paths,
     a tutor viewing their own profile, an independent tutor's dashboard, and a teacher's approval queue.
   - **Not done:** the optional profile-strength meter (wireframe 1ag).
+- **M7 done (2026-12-01, not committed):** notifications, mobile, accessibility, end-to-end tests, QA.
+  - **Notifications:** most were already built (hours decisions, receipts, payment approvals, payouts, refunds, ID
+    problems, profile hidden, parent emails). Added:
+    - "Check in now" to both students as check-in opens. Migration `checkin_reminder` adds
+      `TutoringSession.checkInReminderSentAt`, and the `checkin-reminders` job runs in `/api/cron/all`.
+    - Directions in library sessions' 1-hour reminder.
+    - The "How did it go?" nudge on the school path too, mentioning the teacher sign-off, for sessions from the last week.
+    - The school parent booking email no longer mentions Meets while school is in person only.
+  - **Phones:**
+    - The onboarding profile step is three short screens below 640px (wireframe 1af: name, headline and About, how you
+      teach with the preview). The wizard's Next and Back page through them, and desktop and Edit profile keep the
+      single form.
+    - Independent booking shows three days of times, then "Show more days".
+    - No signed-in page scrolls sideways at 375px (tested).
+  - **Accessibility:** axe finds no problems on every signed-in page for all six kinds of user at 375px and 1280px, and on
+    onboarding. A school booking works with the keyboard only (tested).
+  - **End-to-end tests** (`npm run test:e2e`, 39 checks):
+    - **Setup:** a separate `tierup_e2e` database, demo-seeded before every run. The test servers run with Stripe,
+      Resend and Google off.
+    - **Test-mode payment:** with no Stripe key (and never in production), checkout and the parent's link show
+      "Pay $X (test mode)".
+    - **New specs:** `app-a11y`, `onboarding` (the four sign-ups plus a phone one), and `flows` (keyboard school booking
+      and hour sign-off, library booking with two-browser check-in, online booking with no-show refund, ID
+      verification).
+    - **Screenshots:** `screens.spec.ts` takes them on request (`SCREENS_DIR=…`).
+  - **QA.md:** the app compared with the prototype screen by screen at both widths. Fixed on the way: dashboard kickers
+    ("· School path" / "· Independent"), View/Edit profile as buttons, "Your upcoming sessions at school", the space on
+    completed sessions, "Check to send hours to your teacher", and "Independent tutors near you and online". Every
+    deliberate difference is listed there.
+  - **Tests:** 354 vitest tests and 39 Playwright checks pass (two full Playwright runs in a row).
 - **M6 done (2026-12-01, not committed):** staff and Trust & Safety.
   - **Pauses are per path** (decided 2026-12-01). Migration `tutor_pause_per_path` adds `TutorStatus.pausedIndependent`, and
     `paused` is now the school pause.

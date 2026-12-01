@@ -53,9 +53,11 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
 
   return (
     <div className="flex flex-col">
-      <div className="pt-8 pb-5">
-        <span className="kicker">Tutor dashboard</span>
-        <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-8 pb-5">
+        <div>
+          <span className="kicker">Tutor dashboard · Independent</span>
+          <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+        </div>
         <ProfileLinks tutorId={user.id} />
       </div>
       <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2 text-sm">

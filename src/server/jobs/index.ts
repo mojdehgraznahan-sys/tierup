@@ -9,6 +9,7 @@ import { runPayouts } from "@/server/services/earnings";
 import { sendEmailSafely } from "@/server/email/send";
 import {
   hoursDigestEmail,
+  checkInNowEmail,
   reminderEmail,
   requestExpiredEmail,
   staffReportAlertEmail,
@@ -22,6 +23,8 @@ import { sendTeacherDigests } from "@/server/services/teacher-digest";
 import { archiveOldTranscripts } from "@/server/services/transcript-archive";
 import { finishTranscripts } from "@/server/services/transcripts";
 import { displayName } from "@/lib/names";
+import { directionsUrl } from "@/lib/places";
+import { CHECKIN_OPENS_MIN } from "@/server/policies/checkin";
 
 // Background jobs (BACKEND.md › Notifications, Request expiry, Meet). Each is idempotent: it marks
 // what it handled, so running it twice (or overlapping runs) never double-sends.
@@ -51,7 +54,7 @@ export async function expireRequests(now = new Date()) {
 export async function sendReminders(now = new Date()) {
   const due = await db.tutoringSession.findMany({
     where: { status: "confirmed", reminderSentAt: null, startsAt: { gt: now, lte: new Date(now.getTime() + 60 * MIN) } },
-    include: { subject: true, tutor: true, learner: { include: { school: { include: { slots: true } } } } },
+    include: { subject: true, tutor: true, learner: { include: { school: { include: { slots: true } } } }, publicPlace: true },
   });
   let reminded = 0;
   for (const s of due) {
@@ -67,10 +70,50 @@ export async function sendReminders(now = new Date()) {
       [s.learner.email, s.tutor.name, s.learner.timeZone],
       [s.tutor.email, s.learner.name, s.tutor.timeZone],
     ] as const) {
-      await sendEmailSafely(reminderEmail({ to, otherName: displayName(other), subject: s.subject.name, when: when(tz), where, meetUrl: s.meetUrl, url }));
+      await sendEmailSafely(
+        reminderEmail({
+          to,
+          otherName: displayName(other),
+          subject: s.subject.name,
+          when: when(tz),
+          where,
+          meetUrl: s.meetUrl,
+          url,
+          directionsUrl: s.publicPlace ? directionsUrl(s.publicPlace) : null,
+        }),
+      );
     }
   }
   return { reminded };
+}
+
+/** In person: "Check in now" to both students as check-in opens (15 minutes before the start). Once per session. */
+export async function sendCheckInReminders(now = new Date()) {
+  const due = await db.tutoringSession.findMany({
+    where: {
+      format: "in_person",
+      status: "confirmed",
+      checkInReminderSentAt: null,
+      startsAt: { gt: now, lte: new Date(now.getTime() + CHECKIN_OPENS_MIN * MIN) },
+    },
+    include: { subject: true, tutor: true, learner: true },
+  });
+  let sent = 0;
+  for (const s of due) {
+    const { count } = await db.tutoringSession.updateMany({ where: { id: s.id, checkInReminderSentAt: null }, data: { checkInReminderSentAt: now } });
+    if (count === 0) continue;
+    sent++;
+    const url = `${appUrl()}/sessions/${s.threadId}`;
+    const where = s.location ?? "school";
+    for (const [me, other] of [
+      [s.learner, s.tutor],
+      [s.tutor, s.learner],
+    ] as const) {
+      if (me.id === s.learnerId ? s.learnerCheckInAt : s.tutorCheckInAt) continue; // already checked in
+      await sendEmailSafely(checkInNowEmail({ to: me.email, otherName: displayName(other.name), subject: s.subject.name, where, url }));
+    }
+  }
+  return { sent };
 }
 
 /** Ends each session's Meet conference once the session is over, so the link can't be reused. */
@@ -199,6 +242,8 @@ export async function cleanupRateLimits(now = new Date()) {
 export const JOBS = {
   "expire-requests": expireRequests,
   reminders: sendReminders,
+  /** In person: "Check in now" as check-in opens, 15 minutes before the start. */
+  "checkin-reminders": () => sendCheckInReminders(),
   /** In person: 15 min after the start with only one side checked in, nudge the other and flag a possible no-show. */
   "checkin-watchdog": () => checkInWatchdog(),
   "end-meetings": endMeetings,
@@ -227,4 +272,4 @@ export const JOBS = {
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];

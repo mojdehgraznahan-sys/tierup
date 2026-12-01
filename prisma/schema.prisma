@@ -769,6 +769,8 @@ model TutoringSession {
   cancelReason       String?
   /// Set by the reminder job (1 h before start), so each session is reminded once.
   reminderSentAt     DateTime?
+  /// In person: set when the "check in now" email went out (as check-in opens, 15 min before start).
+  checkInReminderSentAt DateTime?
   /// Set once the Meet conference has been ended after the session.
   meetEndedAt        DateTime?
 

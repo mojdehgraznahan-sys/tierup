@@ -107,7 +107,7 @@ export default async function StudentHomePage() {
         />
       </div>
 
-      <h3 className="mt-9 mb-3">{school ? "Tutors for your classes" : "Independent tutors"}</h3>
+      <h3 className="mt-9 mb-3">{school ? "Tutors for your classes" : "Independent tutors near you and online"}</h3>
       {!school ? (
         independentTutors.length === 0 ? (
           <p className="muted m-0 text-sm">

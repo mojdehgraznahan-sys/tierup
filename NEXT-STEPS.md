@@ -8,7 +8,7 @@ the next session needs to finish M4–M7 without re-deriving context or re-askin
 ```
 Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN.md §5a–§10 and
 design_handoff_tierup/2026-11-30/SPEC.md. Don't re-ask anything listed under "Decisions already made".
-Start with milestone M7 (notifications, mobile, accessibility, QA). Keep PLAN.md §10 (Progress) up to date
+All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN.md §10 (Progress) up to date
 as you go, run the full checks before saying a milestone is done, and don't commit until I ask.
 ```
 
@@ -35,9 +35,11 @@ Older handoffs (`design_handoff_tierup/*.md`, `2026-11-27/`) are background only
 | M4 | Done | Booking, payment, Meet and check-in |
 | M5 | Done | Sessions page, confirm-it-happened, dashboards |
 | M6 | Done | Staff and Trust & Safety deltas |
-| **M7** | **Next** | Notifications, mobile, accessibility, end-to-end tests, QA against the prototype |
+| M7 | Done | Notifications, mobile, accessibility, end-to-end tests, QA against the prototype |
 
-Checks at the end of M6: 352 vitest tests and 17 Playwright tests pass; `tsc` and `eslint .` are clean. M4, M5 and M6 aren't committed yet.
+Checks at the end of M7: 354 vitest tests and 39 Playwright checks pass; `tsc` and `eslint .` are clean. M4–M6 are committed (6ec524d); M7 isn't yet.
+
+**All seven milestones are done.** What's left is under "Smaller leftovers" and "Waiting on the user" below, plus QA.md › Not compared.
 
 ## Decisions already made (don't re-ask)
 
@@ -204,7 +206,10 @@ The original M6 brief, for reference:
 - **Automatic flags:** profile text with contact details is already refused. Decide whether repeated attempts should create a
   report.
 
-## M7: notifications, mobile, accessibility, QA
+## M7: notifications, mobile, accessibility, QA (done 2026-12-01; see PLAN.md §10 and QA.md)
+
+The original M7 brief, for reference:
+
 
 - **Notifications** (`src/server/email/templates.ts`, jobs): the booking email carries the location (space or library, with
   directions) or the Meet link; a 1-hour reminder plus "check in now" for in-person sessions; the confirm nudge; hours
@@ -278,6 +283,8 @@ The original M6 brief, for reference:
 - **The dev server sends real email through Resend.** Resend refuses the seed's `example.com` parent addresses, and the
   Next dev overlay shows that as "1 Issue". It's expected.
 - **`next dev` with `NEXT_DIST_DIR`** also edits `tsconfig.json` (not just `next build`); restore it afterwards.
+- **End-to-end tests use their own database** (`tierup_e2e`, demo-seeded by `tests/e2e/global-setup.ts` on every run) and
+  sign in with `signIn(page, baseURL, email)` from `tests/e2e/helpers.ts`. Payments there use the test-mode button.
 - **Full checks before calling a milestone done:** `npx tsc --noEmit -p .`, `npx eslint .`, `npx vitest run`,
   `npm run test:e2e`, then click through the real pages in a browser with seeded users.
 - **The user's preferences:**

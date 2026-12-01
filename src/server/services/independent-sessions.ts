@@ -180,10 +180,20 @@ export async function settleIndependentReview(tx: Prisma.TransactionClient, sess
   });
 }
 
-/** Job: "How did it go?" emails to the learner when a paid session ends, and again 24 h later. */
+/**
+ * Job: "How did it go?" emails to the learner when a session ends, and again 24 h later. Paid sessions
+ * (confirming releases the payment) and school sessions (confirming sends the tutor's hours to the teacher).
+ * Only sessions from the last week, so turning this on doesn't email about old school sessions.
+ */
 export async function confirmNudges(now = new Date()) {
   const due = await db.tutoringSession.findMany({
-    where: { path: "independent", status: "confirmed", paymentStatus: "held", review: { is: null }, confirmNudges: { lt: 2 } },
+    where: {
+      status: "confirmed",
+      review: { is: null },
+      confirmNudges: { lt: 2 },
+      startsAt: { gt: new Date(now.getTime() - 7 * 24 * HOUR) },
+      OR: [{ path: "independent", paymentStatus: "held" }, { path: "school" }],
+    },
     include: { subject: true, tutor: { select: { name: true } }, learner: { select: { email: true } } },
   });
   let sent = 0;
@@ -200,6 +210,7 @@ export async function confirmNudges(now = new Date()) {
         subject: s.subject.name,
         reminder: s.confirmNudges > 0,
         url: `${appUrl()}/sessions/${s.threadId}?wrapup=1`,
+        school: s.path === "school",
       }),
     );
     sent++;
