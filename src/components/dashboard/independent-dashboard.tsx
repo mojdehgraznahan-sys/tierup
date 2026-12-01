@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { ProfileLinks } from "@/components/dashboard/profile-links";
+import { RequestInbox } from "@/components/dashboard/request-inbox";
+import { tutorInbox } from "@/server/services/requests";
+import { timeAgo } from "@/lib/format";
 import { ConsentBanner } from "@/components/app/consent-banner";
 import { Card, Tag } from "@/components/ui/primitives";
 import { db } from "@/server/db";
@@ -16,25 +20,12 @@ const PAYOUT_TAG = {
 } as const;
 
 /** "School · 14.5 hrs | Independent" for tutors on both paths (screen 2j). */
-export function PathSwitch({ view, schoolHours }: { view: "school" | "independent"; schoolHours: number }) {
-  return (
-    <nav className="seg mb-6 self-start" aria-label="Which path">
-      <Link href="/dashboard" className="seg-opt" aria-current={view === "school" ? "page" : undefined}>
-        School · {schoolHours} hrs
-      </Link>
-      <Link href="/dashboard?view=independent" className="seg-opt" aria-current={view === "independent" ? "page" : undefined}>
-        Independent
-      </Link>
-    </nav>
-  );
-}
-
 /**
  * Screen 2j: earnings take the place of service hours; today's sessions have Join Meet buttons.
  * Until setup is done, the checklist comes first.
  */
-export async function IndependentDashboard({ userId, schoolHours }: { userId: string; schoolHours?: number }) {
-  const [user, earnings] = await Promise.all([
+export async function IndependentDashboard({ userId }: { userId: string }) {
+  const [user, earnings, inbox] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: userId },
       include: {
@@ -42,12 +33,19 @@ export async function IndependentDashboard({ userId, schoolHours }: { userId: st
         tutorStatus: true,
         independentTutor: true,
         independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
+        tutorProfiles: { where: { path: "independent" } },
       },
     }),
     earningsView(userId),
+    tutorInbox(userId, "independent"),
   ]);
   const minor = isMinor(user.birthDate);
-  const steps = independentSetup({ profile: user.independentTutor, minor, consentApproved: user.consent?.status === "approved" });
+  const steps = independentSetup({
+    profile: user.independentTutor,
+    minor,
+    consentApproved: user.consent?.status === "approved",
+    profileListed: user.tutorProfiles.some((t) => t.path === "independent" && t.completeness === 100 && !t.hiddenAt),
+  });
   const left = steps.filter((s) => !s.done);
   const base = user.independentTutor?.baseRateCents ?? null;
 
@@ -56,8 +54,8 @@ export async function IndependentDashboard({ userId, schoolHours }: { userId: st
       <div className="pt-8 pb-5">
         <span className="kicker">Tutor dashboard</span>
         <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+        <ProfileLinks tutorId={user.id} />
       </div>
-      {schoolHours !== undefined && <PathSwitch view="independent" schoolHours={schoolHours} />}
       <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2 text-sm">
         <Tag tone="accent-2">Independent</Tag>
         {base && (
@@ -189,6 +187,26 @@ export async function IndependentDashboard({ userId, schoolHours }: { userId: st
         </table>
       )}
 
+      <div className="mt-9 mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3>Open requests in your subjects</h3>
+        <span className="muted text-[13px]">{inbox.requests.length} open</span>
+      </div>
+      {inbox.eligible ? (
+        <RequestInbox
+          items={inbox.requests.map((r) => ({
+            id: r.id,
+            subjectName: r.subjectName,
+            description: r.description,
+            learnerLabel: r.learnerLabel,
+            formatText: r.formatText,
+            postedText: timeAgo(r.createdAt),
+            expiresText: expiresIn(r.expiresAt),
+          }))}
+        />
+      ) : (
+        <p className="muted m-0 border-t border-divider py-3.5 text-sm">Requests show up here once you&apos;re listed: profile, rate, payout and ID check done.</p>
+      )}
+
       <Card kicker="Subjects & rates" className="mt-9 gap-0">
         {user.independentSubjects.map((s) => {
           const rate = rateFor(base, s.rateCents);
@@ -203,4 +221,9 @@ export async function IndependentDashboard({ userId, schoolHours }: { userId: st
       </Card>
     </div>
   );
+}
+
+function expiresIn(date: Date) {
+  const hours = Math.max(0, Math.round((date.getTime() - Date.now()) / 3600000));
+  return hours < 1 ? "expires soon" : `expires in ${hours}h`;
 }

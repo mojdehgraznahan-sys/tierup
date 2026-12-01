@@ -49,5 +49,8 @@ next-env.d.ts
 /test-results
 /playwright-report
 /.next-e2e/
+/.next-e2e-paid/
+/.next-e2e-school/
+/.next-check/
 /.tsconfig.check.json
 /.next-dev-e2e/

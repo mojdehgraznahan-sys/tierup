@@ -7,12 +7,12 @@ vi.mock("@/server/email/send", () => ({
   sendEmailSafely: async (e: Email) => void sent.push(e),
 }));
 
-import { becomeStaff, completeOnboarding } from "@/server/services/onboarding";
+import { becomeStaff } from "@/server/services/onboarding";
 import { decideConsent, resendConsent } from "@/server/services/consent";
 import { hasParentConsent } from "@/server/policies/rules";
 import type { OnboardingInput } from "@/lib/validation/onboarding";
 import { customKey } from "@/lib/validation/onboarding";
-import { db, makeAccount, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { db, makeAccount, makeSchool, makeSubjects, resetDb, signUp } from "./helpers";
 
 beforeEach(async () => {
   sent.length = 0;
@@ -44,7 +44,7 @@ describe("learner onboarding", () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("alex@gmail.test");
 
-    const result = await completeOnboarding(
+    const result = await signUp(
       account.id,
       input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id, customKey("Robotics Club Math")], blocks: ["lunch", "evening"] }),
     );
@@ -73,7 +73,7 @@ describe("learner onboarding", () => {
   it("puts unlisted schools on the waitlist", async () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("sam@gmail.test");
-    await completeOnboarding(account.id, input({ school: { kind: "unlisted", schoolName: "Hilltop Prep" }, subjectKeys: [algebra!.id] }));
+    await signUp(account.id, input({ school: { kind: "unlisted", schoolName: "Hilltop Prep" }, subjectKeys: [algebra!.id] }));
     const user = await db.user.findUniqueOrThrow({ where: { id: account.id } });
     expect(user.schoolId).toBeNull();
     expect(await db.schoolWaitlist.findFirst({ where: { email: "sam@gmail.test" } })).toMatchObject({ kind: "student", schoolName: "Hilltop Prep" });
@@ -85,9 +85,9 @@ describe("learner onboarding", () => {
     const account = await makeAccount("alex@gmail.test");
     const base = input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] });
 
-    await expect(completeOnboarding(account.id, { ...base, parentEmail: "ALEX@gmail.test" })).rejects.toThrow(/parent's email/);
-    await completeOnboarding(account.id, base);
-    await expect(completeOnboarding(account.id, base)).rejects.toThrow(/already finished/);
+    await expect(signUp(account.id, { ...base, parentEmail: "ALEX@gmail.test" })).rejects.toThrow(/parent's email/);
+    await signUp(account.id, base);
+    await expect(signUp(account.id, base)).rejects.toThrow(/already finished/);
   });
 });
 
@@ -97,7 +97,7 @@ describe("tutor onboarding", () => {
     const [algebra, calc] = await makeSubjects("Algebra II", "Calculus");
     const account = await makeAccount("maya@gmail.test");
 
-    const result = await completeOnboarding(
+    const result = await signUp(
       account.id,
       input({
         role: "tutor",
@@ -126,7 +126,7 @@ describe("tutor onboarding", () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("maya@gmail.test");
     await expect(
-      completeOnboarding(
+      signUp(
         account.id,
         input({
           role: "tutor",
@@ -143,7 +143,7 @@ describe("tutor onboarding", () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("maya@gmail.test");
     await expect(
-      completeOnboarding(account.id, input({ role: "tutor", school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] })),
+      signUp(account.id, input({ role: "tutor", school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] })),
     ).rejects.toThrow(/teacher's email/);
   });
 });
@@ -153,7 +153,7 @@ describe("staff sign-up", () => {
     const school = await makeSchool();
     const [algebra] = await makeSubjects("Algebra II");
     const tutor = await makeAccount("maya@gmail.test");
-    await completeOnboarding(
+    await signUp(
       tutor.id,
       input({
         role: "tutor",
@@ -187,7 +187,7 @@ describe("staff sign-up", () => {
     const school = await makeSchool();
     const [algebra] = await makeSubjects("Algebra II");
     const student = await makeAccount("kid@test-academy.test");
-    await completeOnboarding(student.id, input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] }));
+    await signUp(student.id, input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] }));
     await expect(becomeStaff(student.id, { schoolId: school.id, displayName: "Kid" })).rejects.toThrow(/student account/);
   });
 });
@@ -197,7 +197,7 @@ describe("parent consent", () => {
     const school = await makeSchool();
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("alex@gmail.test");
-    await completeOnboarding(account.id, input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] }));
+    await signUp(account.id, input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id] }));
     const consent = await db.parentConsent.findUniqueOrThrow({ where: { studentId: account.id } });
 
     await expect(resendConsent(account.id)).rejects.toThrow(/resend in/);
@@ -221,7 +221,7 @@ describe("school email domains are optional by default (REQUIRE_SCHOOL_EMAIL uns
       const school = await makeSchool("Flint Hill School", ["flinthill.org"]);
       const [algebra] = await makeSubjects("Algebra II");
       const tutor = await makeAccount("maya@gmail.test");
-      await completeOnboarding(
+      await signUp(
         tutor.id,
         input({
           role: "tutor",
@@ -240,7 +240,7 @@ describe("school email domains are optional by default (REQUIRE_SCHOOL_EMAIL uns
       expect(await db.schoolWaitlist.count()).toBe(0);
 
       const learner = await makeAccount("lea@gmail.test");
-      await completeOnboarding(
+      await signUp(
         learner.id,
         input({ school: { kind: "listed", schoolId: school.id }, subjectKeys: [algebra!.id], classes: { [algebra!.id]: { teacherEmail: "mr.k@yahoo.test" } } }),
       );

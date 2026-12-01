@@ -1,5 +1,6 @@
 import "server-only";
 import { isMinor } from "@/server/policies/independent";
+import { schoolFormats } from "@/server/policies/rules";
 import { z } from "zod";
 import type { Format, Prisma } from "@prisma/client";
 import { db } from "@/server/db";
@@ -91,9 +92,7 @@ export async function updateBasics(userId: string, raw: z.input<typeof basicsSch
   const formats: Format[] | undefined = independentOnly
     ? ["online"]
     : student && input.format
-      ? input.format === "both"
-        ? ["in_person", "online"]
-        : [input.format]
+      ? schoolFormats<Format>(input.format === "both" ? ["in_person", "online"] : [input.format])
       : undefined;
   await db.user.update({
     where: { id: userId },

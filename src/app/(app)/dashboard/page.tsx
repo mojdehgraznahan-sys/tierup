@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ConsentBanner } from "@/components/app/consent-banner";
 import { parentConsentEnabled } from "@/server/policies/rules";
-import { IndependentDashboard, PathSwitch } from "@/components/dashboard/independent-dashboard";
+import { redirect } from "next/navigation";
+import { IndependentDashboard } from "@/components/dashboard/independent-dashboard";
 import { CompletedSessions } from "@/components/dashboard/completed-sessions";
 import { RequestInbox } from "@/components/dashboard/request-inbox";
 import { ActionButton } from "@/components/staff/action-button";
@@ -10,11 +11,13 @@ import { resendApprovalAction } from "./actions";
 import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
 import { db } from "@/server/db";
 import { requireOnboarded } from "@/server/policies/session";
+import { requirePathScope } from "@/server/scope";
 import { tutorHours } from "@/server/services/hours";
 import { tutorInbox } from "@/server/services/requests";
 import { awaitingTutorWrapUp, tutorWeekCount, upcomingForTutor } from "@/server/services/sessions";
 import { joinWindow, sessionFormatLabel, timeAgo } from "@/lib/format";
 import { firstName } from "@/lib/names";
+import { ProfileLinks } from "@/components/dashboard/profile-links";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -41,17 +44,14 @@ type Props = { searchParams: Promise<{ view?: string }> };
 
 export default async function TutorDashboardPage({ searchParams }: Props) {
   const user = await requireOnboarded(["tutor"]);
-  const paths = await db.pathProfile.findMany({ where: { userId: user.id, role: "tutor" } });
-  // Accounts from before the two paths have no rows and are on the school path.
-  const school = !paths.length || paths.some((p) => p.path === "school");
-  const independent = paths.some((p) => p.path === "independent");
-  if (!school) return <IndependentDashboard userId={user.id} />;
-  if (independent && (await searchParams).view === "independent") {
-    return <IndependentDashboard userId={user.id} schoolHours={(await tutorHours(user.id)).approved} />;
-  }
+  // Old links (?view=independent) switch the active path; the header's Path switch does it now.
+  const { view } = await searchParams;
+  if (view === "independent" || view === "school") redirect(`/path?to=${view}&next=/dashboard`);
+  const { path } = await requirePathScope(user);
+  if (path === "independent") return <IndependentDashboard userId={user.id} />;
   const [hours, upcoming, inbox, weekCount, subjects, toWrapUp] = await Promise.all([
     tutorHours(user.id),
-    upcomingForTutor(user.id),
+    upcomingForTutor(user.id, "school"),
     tutorInbox(user.id),
     tutorWeekCount(user.id),
     db.tutorSubject.findMany({
@@ -59,7 +59,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
       include: { subject: true, endorser: { select: { name: true, email: true } } },
       orderBy: { subject: { name: "asc" } },
     }),
-    awaitingTutorWrapUp(user.id),
+    awaitingTutorWrapUp(user.id, "school"),
   ]);
   const consent = user.consent;
   const cap = user.tutorStatus?.weeklyCap ?? 3;
@@ -70,8 +70,8 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
       <div className="pt-8 pb-5">
         <span className="kicker">Tutor dashboard</span>
         <h1 className="mt-1">Hey {firstName(user.name)}</h1>
+        <ProfileLinks tutorId={user.id} />
       </div>
-      {independent && <PathSwitch view="school" schoolHours={hours.approved} />}
 
       {parentConsentEnabled() && consent && consent.status !== "approved" && (
         <div className="mb-6">

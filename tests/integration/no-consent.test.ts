@@ -9,12 +9,11 @@ vi.mock("@/server/email/send", () => ({
 
 import { setMeetProvider } from "@/server/integrations/meet";
 import { FakeMeetProvider } from "@/server/integrations/meet/fake";
-import { completeOnboarding } from "@/server/services/onboarding";
 import { createBooking } from "@/server/services/booking";
 import { browseTutors } from "@/server/services/discovery";
 import { approveTutorSubject, notifyParents } from "@/server/services/moderation";
 import { hasParentConsent } from "@/server/policies/rules";
-import { db, makeAccount, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { db, makeAccount, makeSchool, makeSubjects, resetDb, signUp } from "./helpers";
 
 // The app's current default: parent consent switched off; only teacher approval gates tutoring.
 beforeAll(() => {
@@ -49,7 +48,7 @@ describe("parent consent switched off", () => {
   it("onboards a learner without a parent email or consent record", async () => {
     const w = await world();
     const a = await makeAccount("alex@gmail.test");
-    const r = await completeOnboarding(a.id, { ...base, role: "learner", school: { kind: "listed", schoolId: w.school.id }, subjectKeys: [w.algebra.id] });
+    const r = await signUp(a.id, { ...base, role: "learner", school: { kind: "listed", schoolId: w.school.id }, subjectKeys: [w.algebra.id] });
     expect(r.toast).toBe("You're all set");
     expect(await db.parentConsent.count()).toBe(0);
     expect(sent).toEqual([]);
@@ -60,7 +59,7 @@ describe("parent consent switched off", () => {
   it("tutor → teacher approves right away → discoverable → bookable, with no parent emails", async () => {
     const w = await world();
     const t = await makeAccount("riya@gmail.test");
-    await completeOnboarding(t.id, {
+    await signUp(t.id, {
       ...base,
       firstName: "Riya",
       role: "tutor",
@@ -76,7 +75,7 @@ describe("parent consent switched off", () => {
 
     await approveTutorSubject(w.staff, ts.id);
     const learner = await makeAccount("alex@gmail.test");
-    await completeOnboarding(learner.id, { ...base, role: "learner", school: { kind: "listed", schoolId: w.school.id }, subjectKeys: [w.algebra.id] });
+    await signUp(learner.id, { ...base, role: "learner", school: { kind: "listed", schoolId: w.school.id }, subjectKeys: [w.algebra.id] });
     const found = await browseTutors({ id: learner.id, schoolId: w.school.id }, { inPerson: true, online: true, sameSchoolOnly: false });
     expect(found.map((x) => x.id)).toEqual([t.id]);
 

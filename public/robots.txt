@@ -2,4 +2,6 @@
 User-agent: *
 Allow: /$
 Allow: /for-schools
+Allow: /pricing
+Allow: /waitlist
 Disallow: /

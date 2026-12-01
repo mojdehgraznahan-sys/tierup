@@ -16,7 +16,8 @@
     "jobs": "dotenv -e .env -- tsx scripts/jobs.ts",
     "db:seed:catalog": "tsx prisma/seed/catalog-cli.ts",
     "db:deploy": "prisma migrate deploy",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0",

@@ -15,7 +15,7 @@ import { createReport } from "@/server/services/reports";
 import { reportsQueue } from "@/server/services/moderation";
 import { handlePaymentsEvent } from "@/server/services/stripe-webhooks";
 import { getOrCreatePreBookingThread } from "@/server/services/threads";
-import { db, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { db, makeSchool, makeSubjects, resetDb, profileCreate } from "./helpers";
 
 let fake: FakePaymentsProvider;
 const NOW = new Date("2026-12-01T12:00:00Z"); // Tuesday morning
@@ -49,6 +49,7 @@ async function person(role: "learner" | "tutor", opts: { born?: string; schoolId
       ...(role === "tutor"
         ? {
             tutorStatus: { create: {} },
+            tutorProfiles: { create: profileCreate("independent") },
             independentTutor: {
               create: { baseRateCents: opts.rate ?? 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified" },
             },

@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import type { Format, Prisma, Subject } from "@prisma/client";
 import { db } from "@/server/db";
 import { demoSchoolsEnabled, staffDomainsRelaxed } from "@/server/demo";
-import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
-import { independentAgeProblem, isMinor } from "@/server/policies/independent";
+import { independentPathEnabled, parentConsentEnabled, schoolFormats } from "@/server/policies/rules";
+import { independentAgeProblem, isMinor, rateProblem } from "@/server/policies/independent";
+import { checkTutorProfile, saveTutorProfile } from "@/server/services/tutor-profile";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentConsentEmail } from "@/server/email/templates";
@@ -95,8 +96,28 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
     }
   }
 
-  // Independent sessions are online only, on Google Meet.
-  const formats: Format[] = independent ? ["online"] : input.format === "both" ? ["in_person", "online"] : [input.format];
+  // Tutors: the profile is checked before anything is written (contact details are refused, not cleaned).
+  if (input.role === "tutor") checkTutorProfile(input.profile!, input.path);
+
+  // School tutors meet only in spaces their school approves.
+  const schoolSpaces = input.role === "tutor" && school ? input.schoolSpaces.filter((s) => school.approvedSpaces.includes(s)) : [];
+  if (input.role === "tutor" && school && school.approvedSpaces.length > 0 && schoolSpaces.length === 0) {
+    throw new UserError("Pick at least one school space where you'd like to tutor.");
+  }
+
+  // Independent: online (Google Meet), in person at a public library, or both.
+  const meetFormats: Format[] = input.meet === "in_person" ? ["in_person"] : input.meet === "both" ? ["online", "in_person"] : ["online"];
+  const libraryIds = independent && input.meet !== "online" ? [...new Set(input.libraryIds)] : [];
+  if (libraryIds.length) {
+    const found = await db.publicPlace.count({ where: { id: { in: libraryIds }, active: true } });
+    if (found !== libraryIds.length) throw new UserError("One of those libraries isn't available. Please reselect.");
+  }
+  if (independent && input.role === "tutor") {
+    const problem = rateProblem(input.rateCents ?? NaN);
+    if (problem) throw new UserError(problem);
+  }
+
+  const formats: Format[] = independent ? meetFormats : schoolFormats(input.format === "both" ? ["in_person", "online"] : [input.format]);
   const token = newToken();
   const fullName = `${input.firstName} ${input.lastName}`;
 
@@ -118,11 +139,15 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
         schoolEmail: independent ? null : input.schoolEmail || null,
         ...(independent ? { birthDate, city: input.city, region: input.region, timeZone: input.timeZone || null } : {}),
         formats,
+        schoolSpaces,
         availabilityBlocks: input.blocks,
         onboardedAt: now,
       },
     });
     await tx.pathProfile.create({ data: { userId, role: input.role, path: input.path } });
+    if (input.role === "tutor") await saveTutorProfile(userId, input.path, input.profile!, tx);
+    // Libraries: where an independent tutor meets, or the ones a learner wants to meet near (same table).
+    if (libraryIds.length) await tx.tutorPlace.createMany({ data: libraryIds.map((publicPlaceId) => ({ tutorId: userId, publicPlaceId })), skipDuplicates: true });
     // Independent: starting clock-time windows from the times picked at sign-up (editable in Settings).
     if (independent) {
       await tx.availabilityWindow.createMany({ data: windowsFromBlocks(input.blocks).map((w) => ({ userId, ...w })), skipDuplicates: true });
@@ -153,7 +178,16 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
       if (parentFyi) await tx.user.update({ where: { id: userId }, data: { parentEmail: parentFyi, parentOptOutToken: newToken() } });
     } else if (independent) {
       // No teacher approval: the subjects are active once the tutor finishes setup (rate, payout, ID).
-      await tx.independentTutorProfile.create({ data: { tutorId: userId } });
+      await tx.independentTutorProfile.create({
+        data: {
+          tutorId: userId,
+          baseRateCents: input.rateCents,
+          formats: meetFormats,
+          // Their choice; the account itself is connected through Stripe after sign-up.
+          payoutProvider: input.payoutProvider ?? "stripe_bank",
+          payoutSchedule: input.payoutSchedule ?? "weekly",
+        },
+      });
       await tx.independentTutorSubject.createMany({
         data: input.subjectKeys.map((k) => ({ tutorId: userId, subjectId: subjectIdForKey(k) })),
         skipDuplicates: true,
@@ -211,7 +245,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
 
   if (input.role === "tutor") {
     return independent
-      ? { redirectTo: "/dashboard/setup", toast: consentOn ? "Consent link sent to your parent" : "You're signed up. Next: your rate" }
+      ? { redirectTo: "/dashboard/setup", toast: consentOn ? "Consent link sent to your parent. Next: your payout account and ID check" : "You're signed up. Next: your payout account and ID check" }
       : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
   }
   return { redirectTo: "/home", toast: consentOn ? "Consent link sent to your parent" : "You're all set" };

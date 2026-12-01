@@ -114,7 +114,7 @@ describe("match me", () => {
     const remote = await makeTutor({ email: "r@other.test", name: "Remy Remote", schoolId: w.other.id, subjects: { [w.algebra.id]: "approved" }, avail: [[1, 930]] });
     const matches = await matchTutors(w.viewer, w.algebra.id);
     expect(matches.map((m) => m.id)).toEqual([overlapper.id, remote.id]);
-    expect(matches[0]!.reasons).toEqual(["3 free times overlap with yours", "Same school: in person works"]);
+    expect(matches[0]!.reasons).toEqual(["3 free times overlap with yours", "Meets at school: Library"]);
     expect(matches[1]!.reasons).toEqual(["1 free time overlap with yours", "Other school: online via Google Meet"]);
   });
 });
@@ -133,7 +133,7 @@ describe("help requests", () => {
 
     await respondToRequest(tutor.id, request.id, "I can do Tue lunch");
     await expect(respondToRequest(tutor.id, request.id, "again")).rejects.toThrow(/already replied/);
-    const mine = await myOpenRequests(w.learner.id);
+    const mine = await myOpenRequests(w.learner.id, "school");
     expect(mine[0]!.responses).toMatchObject([{ tutorId: tutor.id, tutorName: "Tess T.", message: "I can do Tue lunch" }]);
     expect(sent.at(-1)!.to).toBe("lea@home.test");
   });
@@ -147,7 +147,7 @@ describe("help requests", () => {
 
     await db.helpRequest.update({ where: { id: request.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(respondToRequest(ok.id, request.id, "Hi there")).rejects.toThrow(/closed or expired/);
-    expect(await myOpenRequests(w.learner.id)).toEqual([]);
+    expect(await myOpenRequests(w.learner.id, "school")).toEqual([]);
   });
 
   it("caps open requests per learner", async () => {

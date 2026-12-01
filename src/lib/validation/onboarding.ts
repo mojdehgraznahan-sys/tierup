@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { US_STATES } from "@/server/policies/independent";
+import { tutorProfileSchema } from "./tutor-profile";
 
 // Shared by the onboarding wizard (client-side step checks) and the server action.
 
@@ -68,6 +69,17 @@ export const onboardingSchema = z
     // Required while parent consent is on (PARENT_CONSENT=true); otherwise optional, for FYI summaries.
     parentEmail: z.union([email, z.literal("")]).optional(),
     sendSummaries: z.boolean().default(true),
+    // Tutors, both paths: the "Your profile" step.
+    profile: tutorProfileSchema.optional(),
+    // School tutors: the school spaces they'll meet in (from the school's approved spaces).
+    schoolSpaces: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+    // Independent, "Where & when": how they meet, and the libraries (tutors: where they meet; learners: near them).
+    meet: z.enum(["online", "in_person", "both"]).optional(),
+    libraryIds: z.array(z.string().min(1)).max(30).default([]),
+    // Independent tutors, "Rate & payout". Stripe account setup itself happens after sign-up.
+    rateCents: z.number().int().optional(),
+    payoutProvider: z.enum(["stripe_bank", "debit_instant"]).optional(),
+    payoutSchedule: z.enum(["weekly", "biweekly", "monthly"]).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.path === "school") {
@@ -82,6 +94,14 @@ export const onboardingSchema = z
       if (isCustomKey(key) && (customName(key).trim().length < 2 || customName(key).length > 60)) {
         ctx.addIssue({ code: "custom", path: ["subjectKeys"], message: "Custom course names need 2–60 characters" });
       }
+    }
+    if (v.role === "tutor" && !v.profile) ctx.addIssue({ code: "custom", path: ["profile"], message: "Create your tutor profile" });
+    if (v.path === "independent") {
+      if (!v.meet) ctx.addIssue({ code: "custom", path: ["meet"], message: "Pick how you want to meet" });
+      if (v.role === "tutor" && v.meet !== "online" && v.libraryIds.length === 0) {
+        ctx.addIssue({ code: "custom", path: ["libraryIds"], message: "Pick at least one library where you'll meet" });
+      }
+      if (v.role === "tutor" && v.rateCents == null) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Set your hourly rate" });
     }
     if (v.role === "tutor" && v.path === "school") {
       const missing = v.subjectKeys.filter((k) => !v.endorsements[k]);

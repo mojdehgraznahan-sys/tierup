@@ -1,5 +1,5 @@
 import type { Format, Prisma } from "@prisma/client";
-import { crossSchoolEnabled, parentConsentEnabled } from "./rules";
+import { crossSchoolEnabled, parentConsentEnabled, schoolOnlineEnabled } from "./rules";
 import { adultCutoff } from "./independent";
 
 /**
@@ -14,8 +14,14 @@ export function discoverableTutorSubject(subjectId?: string): Prisma.TutorSubjec
   };
 }
 
+/** SPEC §8 rules 2 and 4: a tutor is listed only with a complete profile for that path that no report has hidden. */
+export function listedProfile(path: "school" | "independent"): Prisma.UserWhereInput {
+  return { tutorProfiles: { some: { path, completeness: 100, hiddenAt: null } } };
+}
+
 export function discoverableTutor(): Prisma.UserWhereInput {
   return {
+    ...listedProfile("school"),
     onboardedAt: { not: null },
     roles: { has: "tutor" },
     ...(parentConsentEnabled() ? { consent: { is: { status: "approved" as const } } } : {}),
@@ -31,7 +37,9 @@ export function discoverableTutor(): Prisma.UserWhereInput {
 export function effectiveFormats(tutor: { schoolId: string | null; formats: Format[] }, learnerSchoolId: string | null): Format[] {
   const sameSchool = !!learnerSchoolId && tutor.schoolId === learnerSchoolId;
   if (!sameSchool && !crossSchoolEnabled()) return [];
-  return tutor.formats.filter((f) => f === "online" || sameSchool);
+  // With SCHOOL_ONLINE off, school sessions are in person at school only (v2 spec), whatever the tutor picked before.
+  const formats: Format[] = schoolOnlineEnabled() ? tutor.formats : sameSchool ? ["in_person"] : [];
+  return formats.filter((f) => f === "online" || sameSchool);
 }
 
 export function formatLabel(formats: Format[]): string {
@@ -47,6 +55,7 @@ export function formatLabel(formats: Format[]): string {
  */
 export function discoverableIndependentTutor(now = new Date()): Prisma.UserWhereInput {
   return {
+    ...listedProfile("independent"),
     onboardedAt: { not: null },
     roles: { has: "tutor" },
     paths: { some: { role: "tutor", path: "independent" } },

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Chat } from "@/components/sessions/chat";
 import { SessionPanel } from "@/components/sessions/session-panel";
 import { SessionsLayout } from "@/components/sessions/sessions-layout";
 import { requireOnboarded } from "@/server/policies/session";
 import { listThreads, threadView } from "@/server/services/messaging";
+import { requirePathScope } from "@/server/scope";
 
 export const metadata: Metadata = { title: "Sessions" };
 
@@ -18,8 +19,15 @@ export default async function ThreadPage({ params, searchParams }: Props) {
   if (!view) notFound();
 
   const staff = view.role === "staff";
+  // A link to a chat on the other path (an email, a notification) switches to that path first,
+  // so the banner and the thread list match the chat.
+  const scope = await requirePathScope(user);
+  if (!staff && view.path !== scope.path && scope.switchable && scope.held.includes(view.path)) {
+    const next = `/sessions/${view.id}${wrapup === "1" ? "?wrapup=1" : ""}`;
+    redirect(`/path?to=${view.path}&next=${encodeURIComponent(next)}`);
+  }
   // Staff aren't participants, so they get the chat without a thread list.
-  const threads = staff ? null : await listThreads(user);
+  const threads = staff ? null : await listThreads(user, view.path);
   const title = staff
     ? `${view.tutor.name} → ${view.learner.name}`
     : view.role === "tutor"

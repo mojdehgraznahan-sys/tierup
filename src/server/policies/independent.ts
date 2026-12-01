@@ -108,7 +108,7 @@ export const US_STATES = [
 
 // ─── Independent tutor setup ─────────────────────────────────────────────────
 
-export type SetupStep = { key: "rate" | "payout" | "id" | "consent"; label: string; done: boolean };
+export type SetupStep = { key: "profile" | "rate" | "payout" | "id" | "consent"; label: string; done: boolean };
 
 /**
  * What an independent tutor still has to finish before learners can find them (rule 3): a rate,
@@ -119,8 +119,11 @@ export function independentSetup(p: {
   profile: { baseRateCents: number | null; payoutsEnabled: boolean; idVerificationStatus: "pending" | "verified" | "failed" } | null;
   minor: boolean;
   consentApproved: boolean;
+  /** The tutor profile (SPEC §3) is complete and not hidden. Left out by older callers: counted as done. */
+  profileListed?: boolean;
 }): SetupStep[] {
   return [
+    ...(p.profileListed === undefined ? [] : [{ key: "profile" as const, label: "Your profile", done: p.profileListed }]),
     { key: "rate", label: "Hourly rate", done: !!p.profile?.baseRateCents },
     { key: "payout", label: "Payout method", done: !!p.profile?.payoutsEnabled },
     { key: "id", label: "ID check", done: p.profile?.idVerificationStatus === "verified" },
@@ -129,8 +132,8 @@ export function independentSetup(p: {
 }
 
 /**
- * Rule 3: an independent tutor is discoverable only with a rate, a payout account Stripe can pay
- * out to, a passed ID check, an approved parent consent if under 18, and not paused.
+ * Rule 4: an independent tutor is discoverable only with a complete, unhidden profile, a rate, a payout
+ * account Stripe can pay out to, a passed ID check, an approved parent consent if under 18, and not paused.
  * (Google is optional: TierUp's organizer hosts the Meets.)
  */
 export function isIndependentDiscoverable(
@@ -141,11 +144,13 @@ export function isIndependentDiscoverable(
     independentTutor: { baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
     consent: { status: string } | null;
     tutorStatus: { paused: boolean } | null;
+    tutorProfiles: { path: string; completeness: number; hiddenAt: Date | null }[];
   },
   now = new Date(),
 ): boolean {
   const p = t.independentTutor;
   return (
+    t.tutorProfiles.some((x) => x.path === "independent" && x.completeness === 100 && !x.hiddenAt) &&
     !!t.onboardedAt &&
     t.paths.some((x) => x.role === "tutor" && x.path === "independent") &&
     !!p?.baseRateCents &&

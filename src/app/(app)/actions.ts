@@ -11,6 +11,9 @@ import { recordConsents } from "@/server/services/privacy-consent";
 import { stopTranscribingUpcoming } from "@/server/services/transcripts";
 import { revalidatePath } from "next/cache";
 import { MODE_COOKIE } from "@/components/app/mode";
+import type { Path } from "@prisma/client";
+import { PATH_COOKIE, landingAfterSwitch } from "@/lib/active-path";
+import { PATH_COOKIE_OPTIONS, requirePathScope } from "@/server/scope";
 
 export async function signOutAction() {
   await signOut({ redirectTo: "/" });
@@ -21,6 +24,22 @@ export async function switchMode(mode: "learner" | "tutor") {
   const user = await requireOnboarded([mode]);
   (await cookies()).set(MODE_COOKIE, mode, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 365 });
   redirect(mode === "tutor" ? "/dashboard" : user.roles.includes("learner") ? "/home" : "/dashboard");
+}
+
+/**
+ * The header's Path switch. A path the user doesn't hold yet opens Settings to add it; otherwise
+ * the page they're on reloads for the new path (record pages go back to their section).
+ */
+export async function switchPath(path: Path, pathname: string) {
+  const user = await requireOnboarded(["learner", "tutor"]);
+  const scope = await requirePathScope(user);
+  if (!scope.switchable) redirect(pathname.startsWith("/") ? pathname : "/");
+  if (!scope.held.includes(path)) redirect(`/settings?add=${path}#paths`);
+  (await cookies()).set(PATH_COOKIE, path, PATH_COOKIE_OPTIONS);
+  const home = scope.mode === "tutor" ? "/dashboard" : "/home";
+  const target = landingAfterSwitch(pathname, home);
+  revalidatePath("/", "layout");
+  redirect(target);
 }
 
 export async function resendConsentAction() {

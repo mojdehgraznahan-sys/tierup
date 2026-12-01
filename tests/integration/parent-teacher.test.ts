@@ -13,13 +13,12 @@ import { setSummarizer } from "@/server/integrations/summarizer";
 import { FakeSummarizer } from "@/server/integrations/summarizer/fake";
 import { createBooking } from "@/server/services/booking";
 import { completeAndReview, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
-import { completeOnboarding } from "@/server/services/onboarding";
 import { stopParentSummaries } from "@/server/services/parent-fyi";
 import { updateLearnerClass, updateParentFyi } from "@/server/services/profile";
 import { summarizeSessions } from "@/server/services/summaries";
 import { digestStopSignature, sendTeacherDigests, stopTeacherDigest } from "@/server/services/teacher-digest";
 import type { OnboardingInput } from "@/lib/validation/onboarding";
-import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
+import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb, signUp } from "./helpers";
 
 // Monday Oct 19 2026, 10:00 Eastern; sessions on Tue Oct 20 (3:30 pm) and Wed Oct 21 (3:30 pm).
 const NOW = new Date("2026-10-19T14:00:00Z");
@@ -60,8 +59,8 @@ describe("class and teacher details", () => {
     const account = await makeAccount("lea@gmail.test");
     const base = { school: { kind: "listed" as const, schoolId: school.id }, subjectKeys: [algebra!.id, bio!.id] };
 
-    await expect(completeOnboarding(account.id, onboarding({ ...base, classes: { [algebra!.id]: { teacherEmail: "kim@gmail.test" } } }))).rejects.toThrow(/school email \(…@home.test\)/);
-    await completeOnboarding(
+    await expect(signUp(account.id, onboarding({ ...base, classes: { [algebra!.id]: { teacherEmail: "kim@gmail.test" } } }))).rejects.toThrow(/school email \(…@home.test\)/);
+    await signUp(
       account.id,
       onboarding({ ...base, classes: { [algebra!.id]: { className: "Period 3", teacherName: "Mr. Kim", teacherEmail: "kim@home.test" } }, parentEmail: "mom@family.test" }),
     );

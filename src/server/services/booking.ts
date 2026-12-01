@@ -7,7 +7,7 @@ import { sendEmailSafely } from "@/server/email/send";
 import { bookingEmail, parentBookingEmail } from "@/server/email/templates";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
-import { hasParentConsent, parentEmailFor } from "@/server/policies/rules";
+import { hasParentConsent, parentEmailFor, schoolOnlineEnabled } from "@/server/policies/rules";
 import { sessionWhen } from "@/server/services/sessions";
 import { cellState, SESSION_MINUTES, WEEKS_AHEAD, weekParam, type CellState } from "@/lib/booking";
 import { planTranscript } from "@/server/services/transcripts";
@@ -42,7 +42,8 @@ async function loadContext(client: Prisma.TransactionClient, learnerId: string, 
   if (!tutor || tutor.id === learnerId || tutor.tutorSubjects.length === 0) return null;
 
   // Formats both people can use: cross-school → online only; also respect the learner's own choice.
-  const learnerFormats: Format[] = learner.formats.length ? learner.formats : ["in_person", "online"];
+  // With SCHOOL_ONLINE off the school path is in person only, so an old "online only" choice doesn't block booking.
+  const learnerFormats: Format[] = !schoolOnlineEnabled() ? ["in_person"] : learner.formats.length ? learner.formats : ["in_person", "online"];
   const formats = effectiveFormats(tutor, learner.schoolId).filter((f) => learnerFormats.includes(f));
   if (formats.length === 0) return null;
 

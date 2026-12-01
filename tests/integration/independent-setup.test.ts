@@ -11,11 +11,10 @@ import { setPayments } from "@/server/integrations/payments";
 import { FakePaymentsProvider } from "@/server/integrations/payments/fake";
 import { discoverableIndependentTutor } from "@/server/policies/discoverability";
 import { isIndependentDiscoverable } from "@/server/policies/independent";
-import { completeOnboarding } from "@/server/services/onboarding";
 import { decideConsent } from "@/server/services/consent";
 import * as setup from "@/server/services/independent-setup";
 import { handlePaymentsEvent } from "@/server/services/stripe-webhooks";
-import { db, makeAccount, makeSubjects, resetDb } from "./helpers";
+import { db, makeAccount, makeSubjects, resetDb, signUp } from "./helpers";
 
 let fake: FakePaymentsProvider;
 beforeEach(async () => {
@@ -35,7 +34,7 @@ async function tutor(email: string, birthDate = "2000-01-01", subjects = ["Algeb
   const existing = await db.subject.findMany({ where: { name: { in: subjects } } });
   const ids = existing.length === subjects.length ? existing : await makeSubjects(...subjects);
   const account = await makeAccount(email);
-  await completeOnboarding(account.id, {
+  await signUp(account.id, {
     role: "tutor", path: "independent", firstName: "Indy", lastName: "Tutor", grade: null, birthDate, city: "Austin", region: "TX",
     timeZone: "America/Chicago", subjectKeys: ids.map((s) => s.id), blocks: ["evening"], format: "online",
     ...(birthDate > "2008-12-31" ? { parentEmail: `parent.${email}` } : {}),
@@ -46,7 +45,7 @@ async function tutor(email: string, birthDate = "2000-01-01", subjects = ["Algeb
 const discoverable = async (id: string) => {
   const [viaQuery, user] = await Promise.all([
     db.user.count({ where: { id, ...discoverableIndependentTutor() } }),
-    db.user.findUniqueOrThrow({ where: { id }, include: { paths: true, independentTutor: true, consent: true, tutorStatus: true } }),
+    db.user.findUniqueOrThrow({ where: { id }, include: { paths: true, independentTutor: true, consent: true, tutorStatus: true, tutorProfiles: true } }),
   ]);
   // The query and the pure rule must always agree.
   expect(viaQuery === 1).toBe(isIndependentDiscoverable(user));

@@ -37,7 +37,11 @@ export async function approvalsQueue(staff: Staff) {
   const schoolId = schoolOf(staff);
   const rows = await db.tutorSubject.findMany({
     where: { tutor: { schoolId } },
-    include: { subject: true, endorser: { select: { name: true } }, tutor: { include: { consent: true } } },
+    include: {
+      subject: true,
+      endorser: { select: { name: true } },
+      tutor: { include: { consent: true, tutorProfiles: { where: { path: "school" } } } },
+    },
     orderBy: [{ createdAt: "asc" }],
   });
   const order = { pending: 0, approved: 1, revoked: 2 } as const;
@@ -53,6 +57,8 @@ export async function approvalsQueue(staff: Staff) {
       forMe: r.endorserId === staff.id || (!!staff.email && r.endorserEmail?.toLowerCase() === staff.email.toLowerCase()),
       tutorId: r.tutorId,
       consentGiven: !parentConsentEnabled() || r.tutor.consent?.status === "approved",
+      // SPEC §6: teachers can open the profile before approving; it must be complete to be listed.
+      profile: r.tutor.tutorProfiles[0] ? (r.tutor.tutorProfiles[0].completeness === 100 ? ("complete" as const) : ("incomplete" as const)) : ("none" as const),
       status: r.status,
     }));
 }
@@ -232,7 +238,8 @@ export async function reportsQueue(staff: Staff) {
           excerpt = around.reverse().map((m) => ({
             id: m.id,
             sender: displayName(m.sender.name).split(" ")[0]!,
-            body: m.body,
+            // Staff see what was actually sent, including any removed contact details.
+            body: m.originalBody ?? m.body,
             flagged: m.id === r.messageId || m.flagged,
           }));
         }

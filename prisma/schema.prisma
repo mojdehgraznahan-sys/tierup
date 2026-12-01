@@ -26,7 +26,8 @@ enum Role {
   trust_safety
 }
 
-/// "school": teacher-approved, free, service hours. "independent": no school, paid, Google Meet only.
+/// "school": teacher-approved, free, service hours, in person at school.
+/// "independent": no school, paid, online (Google Meet) or in person at a public library.
 enum Path {
   school
   independent
@@ -82,6 +83,31 @@ enum UsState {
 enum Format {
   in_person
   online
+}
+
+/// Where a session happens. School sessions use a school space; independent ones a public place or Meet.
+enum LocationKind {
+  school_space
+  public_place
+  online
+}
+
+/// "How you teach" chips on the tutor profile.
+enum TeachingStyle {
+  step_by_step
+  uses_homework
+  practice_problems
+  practice_quizzes
+  visual
+  test_prep
+  patient_beginners
+}
+
+/// Independent requests: how the learner wants to meet.
+enum MeetPreference {
+  online
+  library
+  either
 }
 
 /// Coarse availability buckets chosen during onboarding. Each SchoolSlot belongs to one.
@@ -265,6 +291,8 @@ model User {
   schoolEmail        String?
   bio                String?
   formats            Format[]    @default([])
+  /// School path: the school spaces this student will meet in (a subset of School.approvedSpaces).
+  schoolSpaces       String[]    @default([])
   /// Blocks picked in onboarding (incl. weekends, which have no grid slots yet).
   availabilityBlocks TimeBlock[] @default([])
   onboardedAt        DateTime?
@@ -314,6 +342,8 @@ model User {
   independentTutor    IndependentTutorProfile?
   independentSubjects IndependentTutorSubject[]
   payouts             Payout[]
+  tutorProfiles       TutorProfile[]
+  places              TutorPlace[]
 
   @@index([schoolId])
 }
@@ -355,6 +385,8 @@ model IndependentTutorProfile {
   /// "tutor", or "parent" when the tutor is under 18 and a parent or guardian holds the account.
   payoutHolder         String?
   payoutSchedule       PayoutSchedule       @default(weekly)
+  /// How this tutor meets on the independent path: online (Google Meet) and/or in person at a library.
+  formats              Format[]             @default([online])
   /// Optional Google Calendar sync (Meets are hosted by TierUp's organizer, so it isn't required).
   googleConnected      Boolean              @default(false)
   googleAccountEmail   String?
@@ -380,6 +412,66 @@ model IndependentTutorSubject {
   subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
   @@id([tutorId, subjectId])
+}
+
+/// What learners see about a tutor: one profile per tutor per path (a second one starts as a copy).
+/// No photo or video, by decision: there are no user uploads.
+model TutorProfile {
+  id             String          @id @default(cuid())
+  userId         String
+  path           Path
+  displayName    String
+  /// At most 70 characters.
+  headline       String?
+  /// 40–600 characters.
+  bio            String?
+  teachingStyles TeachingStyle[] @default([])
+  /// Independent path: "Oakton, VA". The school path shows grade · school instead.
+  locationText   String?
+  /// 0–100, recomputed on every save. Only 100 is listed.
+  completeness   Int             @default(0)
+  /// Set when a report hides the profile (moderation); cleared when it's lifted.
+  hiddenAt       DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, path])
+}
+
+/// Curated public places where independent sessions may happen in person (libraries only for now).
+/// Managed by TierUp admins. Never a private address.
+model PublicPlace {
+  id        String   @id @default(cuid())
+  name      String
+  /// "library"
+  kind      String   @default("library")
+  address   String
+  city      String
+  state     UsState
+  zip       String
+  lat       Float?
+  lng       Float?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  tutors   TutorPlace[]
+  sessions TutoringSession[]
+
+  @@unique([name, city])
+}
+
+/// The libraries an independent tutor meets at.
+model TutorPlace {
+  tutorId       String
+  publicPlaceId String
+  createdAt     DateTime @default(now())
+
+  tutor User        @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  place PublicPlace @relation(fields: [publicPlaceId], references: [id], onDelete: Cascade)
+
+  @@id([tutorId, publicPlaceId])
 }
 
 model Payout {
@@ -529,13 +621,16 @@ model TutorSubject {
 // ─── Requests ───────────────────────────────────────────────────────────────
 
 model HelpRequest {
-  id          String        @id @default(cuid())
+  id          String          @id @default(cuid())
   learnerId   String
   subjectId   String
   description String
-  formats     Format[]      @default([])
-  status      RequestStatus @default(open)
-  createdAt   DateTime      @default(now())
+  formats     Format[]        @default([])
+  path        Path            @default(school)
+  /// Independent only: Online / Library / Either.
+  meetPref    MeetPreference?
+  status      RequestStatus   @default(open)
+  createdAt   DateTime        @default(now())
   expiresAt   DateTime
 
   learner   User              @relation(fields: [learnerId], references: [id], onDelete: Cascade)
@@ -545,6 +640,7 @@ model HelpRequest {
   sessions  TutoringSession[]
 
   @@index([status, expiresAt])
+  @@index([learnerId, path])
 }
 
 model RequestResponse {
@@ -605,12 +701,15 @@ model Thread {
 }
 
 model Message {
-  id        String   @id @default(cuid())
-  threadId  String
-  senderId  String
-  body      String
-  flagged   Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  threadId     String
+  senderId     String
+  /// What the other person sees: contact details (phone, email, @handle) replaced with "[removed]".
+  body         String
+  /// The text as sent, when anything was removed. School staff and Trust & Safety only.
+  originalBody String?
+  flagged      Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
   thread  Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
   sender  User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
@@ -630,7 +729,16 @@ model TutoringSession {
   startsAt           DateTime
   durationMin        Int           @default(45)
   format             Format
+  /// School space name (school_space) or the library's name (public_place), copied at booking.
   location           String?
+  locationKind       LocationKind?
+  /// Independent in-person sessions: one of the tutor's libraries.
+  publicPlaceId      String?
+  /// In-person check-in ("I'm here"), opens 15 minutes before the start.
+  learnerCheckInAt   DateTime?
+  tutorCheckInAt     DateTime?
+  /// Set when only one side checked in 15 minutes after the start (possible no-show).
+  noShowFlaggedAt    DateTime?
   meetUrl            String?
   meetSpaceName      String?
   calendarEventId    String?
@@ -661,7 +769,7 @@ model TutoringSession {
   /// Set once the Meet conference has been ended after the session.
   meetEndedAt        DateTime?
 
-  /// Independent sessions are paid, online only, earn no service hours and never reach school staff.
+  /// Independent sessions are paid, earn no service hours and never reach school staff.
   path               Path                 @default(school)
   /// The tutor's hourly rate when booked (a later rate change never touches this session).
   rateCentsAtBooking Int?
@@ -706,6 +814,7 @@ model TutoringSession {
   hourLog     HourLog?
   reports     Report[]
   payout      Payout?             @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  publicPlace PublicPlace?        @relation(fields: [publicPlaceId], references: [id], onDelete: SetNull)
 
   @@index([tutorId, startsAt])
   @@index([learnerId, startsAt])

@@ -7,6 +7,7 @@
   --color-bg: #fdfbf7;
   --color-surface: #ede0d9;
   --color-ink: #3b2314;
+  --color-muted: #64534a;
   --color-divider: color-mix(in srgb, #3b2314 18%, transparent);
 
   --color-accent: #dda15e;
@@ -41,6 +42,8 @@
 
   --font-heading: var(--font-archivo), system-ui, sans-serif;
   --font-body: var(--font-barlow), system-ui, sans-serif;
+  /* The logo wordmark only. */
+  --font-wordmark: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
 
   --radius-md: 4px;
@@ -58,6 +61,11 @@
     background: var(--color-bg);
   }
   body {
+    /* next/font defines --font-archivo / --font-barlow / --font-barlow-condensed on <body>, so the font tokens
+       must be resolved here too: at :root those variables don't exist yet and the fonts fell back to system ones. */
+    --font-heading: var(--font-archivo), system-ui, sans-serif;
+    --font-body: var(--font-barlow), system-ui, sans-serif;
+    --font-wordmark: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
     margin: 0;
     background: var(--color-bg);
     color: var(--color-ink);
@@ -73,7 +81,7 @@
     font-family: var(--font-heading);
     font-weight: 800;
     font-stretch: 112%;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
     line-height: 1.12;
     margin: 0;
   }
@@ -102,8 +110,9 @@
   :focus {
     outline: none;
   }
+  /* A 3px ink ring: the old 2px gold one was hard to see on the cream background. */
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 3px solid var(--color-ink);
     outline-offset: 2px;
   }
   ::selection {

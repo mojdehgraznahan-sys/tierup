@@ -1,52 +1,130 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PublicHeader } from "@/components/app/public-header";
-import { ButtonLink, Card } from "@/components/ui/primitives";
-import { staffDomainsRelaxed } from "@/server/demo";
+import { Blueprint, PlusList, SiteShell, schoolsContactHref } from "@/components/site/site";
+import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import "../site.css";
 
-export const metadata: Metadata = { title: "For schools" };
+// For schools (public-site handoff, for-schools.html). Calmer tone; in person at school only, never online.
 
-const POINTS = [
-  { n: "01", title: "You approve every tutor", body: "Students name a teacher per subject. You approve, and can revoke at any time." },
-  { n: "02", title: "Every chat is visible to staff", body: "Session logs, Meet links and reports, all scoped to your school." },
-  { n: "03", title: "Service hours, signed off", body: "Tutors log hours per session. Approve them in one place and export the log." },
+export const metadata: Metadata = {
+  title: "For schools",
+  description: "Peer tutoring your school can trust: in person at school, in spaces you approve, with teachers approving every tutor.",
+};
+
+const STAFF_SIGNUP = "/login?callbackUrl=/onboarding/staff";
+
+const LOG = [
+  { when: "Tue · 3:30", what: "Maya R. → Alex P. · Algebra II · Library", status: "Both checked in", done: true },
+  { when: "Wed · Lunch", what: "Dev P. → Riley S. · Calculus · Learning commons", status: "Both checked in", done: true },
+  { when: "Thu · 3:30", what: "Lena T. → Sam W. · Chemistry · Room 112", status: "Booked", done: false },
 ];
 
-export default function ForSchoolsPage() {
+function Step({ n }: { n: number }) {
   return (
-    <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 sm:px-6">
-      <PublicHeader right={<ButtonLink href="/login">Log in</ButtonLink>} />
-      <section className="flex max-w-[640px] flex-col gap-3.5 pt-12 pb-10">
-        <span className="kicker text-sm">For teachers &amp; staff</span>
-        <h1 className="text-[44px] leading-none sm:text-[56px]">Peer tutoring your school can trust.</h1>
-        <p className="muted m-0 text-lg text-pretty">
-          {staffDomainsRelaxed() ? "Sign up as staff and pick your school." : "Sign up with your school email."} The first teacher to join opens TierUp for
-          your students.
-        </p>
-      </section>
-      <Card blueprint kicker="Teachers" className="max-w-[560px] gap-2.5 p-6">
-        <div className="card-title text-[28px]">Set up your school</div>
-        <p className="m-0 text-sm opacity-80">
-          {staffDomainsRelaxed()
-            ? "Sign in with Google or an email link, then choose your school."
-            : "Sign in with your school Google account or school email. We check that it matches your school's domain."}
-        </p>
-        <ButtonLink href="/login?callbackUrl=/onboarding/staff" variant="primary" size="lg" blueprint className="self-start">
-          Sign up as staff →
-        </ButtonLink>
-      </Card>
-      <section className="mt-12 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-6 border-t border-divider pt-12">
-        {POINTS.map((s) => (
-          <div key={s.n} className="flex flex-col gap-1">
-            <span className="kicker">{s.n}</span>
-            <b className="h text-xl">{s.title}</b>
-            <span className="muted text-sm">{s.body}</span>
+    <span className="n step-n" aria-hidden="true">
+      {n}
+    </span>
+  );
+}
+
+export default function ForSchoolsPage() {
+  const contact = schoolsContactHref();
+  const features = [
+    {
+      title: "You choose the spaces",
+      text: "Sessions happen in person at school only: the library, the learning commons, or classrooms you approve. During school hours, at lunch or after school.",
+    },
+    {
+      title: "Teachers approve every tutor",
+      // Decision P1: school-path consent only while PARENT_CONSENT is on.
+      text: parentConsentEnabled()
+        ? "A student tutor needs a teacher's OK for each subject, and a parent's consent if they're under 18. Approval can be revoked at any time."
+        : "A student tutor needs a teacher's OK for each subject. Approval can be revoked at any time.",
+    },
+    {
+      title: "Service hours you can sign off",
+      text: "Both students check in when they meet, and the learner confirms the session happened. Then a teacher signs off the hours. Tutors can export their log.",
+    },
+  ];
+
+  return (
+    <SiteShell independent={independentPathEnabled()}>
+      <section className="hero">
+        <div>
+          <span className="kick">For teachers and administrators</span>
+          <h1>Peer tutoring your school can trust.</h1>
+          <p className="sub">
+            Your students tutor each other in person at school, in spaces you approve, during school hours. Teachers approve every tutor for each subject
+            and sign off their service hours.
+          </p>
+          <div className="acts hero-acts">
+            <a className="lpb b-gold" href={contact}>
+              Bring TierUp to your school
+            </a>
+            <Link className="lpb b-line" href="#how">
+              How it works
+            </Link>
           </div>
-        ))}
+        </div>
+        <Blueprint className="slog" aria-label="Example session log">
+          <div className="ex-head">
+            <b className="slog-title">Session log</b>
+            <span className="cap">Example</span>
+          </div>
+          {LOG.map((r, i) => (
+            <div key={r.when} className={i === 0 ? "slog-row slog-first" : "slog-row"}>
+              <span>{r.when}</span>
+              <span>{r.what}</span>
+              <span className={r.done ? "tg tg-g" : "tg tg-n"}>{r.status}</span>
+            </div>
+          ))}
+        </Blueprint>
       </section>
-      <p className="muted mt-10 text-[13px]">
-        Looking for help as a student? <Link href="/">Go to the student page</Link>.
-      </p>
-    </main>
+
+      <section className="sec" id="how" aria-labelledby="sh">
+        <h2 className="sec-h" id="sh">
+          How it works at your school
+        </h2>
+        <div className="feat">
+          {features.map((f, i) => (
+            <Blueprint key={f.title} className="fcard">
+              <Step n={i + 1} />
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+            </Blueprint>
+          ))}
+        </div>
+      </section>
+
+      <section className="sec" aria-labelledby="ss">
+        <h2 className="sec-h" id="ss">
+          What your staff can see
+        </h2>
+        <PlusList
+          className="seelist"
+          items={[
+            { text: "Every chat between students. Chats filter out phone numbers and social handles." },
+            { text: "A session log with where each session happened and when both students checked in." },
+            { text: "Reports from students, with options to warn, pause a tutor or notify parents." },
+          ]}
+        />
+      </section>
+
+      <section className="cta" aria-labelledby="sc">
+        <div>
+          <h2 className="sec-h" id="sc">
+            Free for your students.
+          </h2>
+          <p className="sec-sub">Tell us about your school and we&apos;ll set up your spaces and staff accounts.</p>
+          {/* Not in the reference: the only way in for teachers at schools that already use TierUp. */}
+          <p className="sec-sub">
+            Already at a TierUp school? <Link href={STAFF_SIGNUP}>Sign up as staff</Link>.
+          </p>
+        </div>
+        <a className="lpb b-gold" href={contact}>
+          Talk to us
+        </a>
+      </section>
+    </SiteShell>
   );
 }

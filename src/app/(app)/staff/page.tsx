@@ -103,6 +103,7 @@ async function Approvals({ staff, scope, tutorId }: { staff: StaffUser; scope?: 
             <thead>
               <tr>
                 <th>Student</th>
+                <th>Profile</th>
                 <th>Subject</th>
                 <th>Grade</th>
                 <th>Endorser</th>
@@ -114,6 +115,16 @@ async function Approvals({ staff, scope, tutorId }: { staff: StaffUser; scope?: 
               {rows.map((a) => (
                 <tr key={a.id} id={`approval-${a.id}`} className={a.tutorId === tutorId ? "bg-accent-100" : undefined}>
                   <td>{a.student}</td>
+                  <td>
+                    {a.profile === "none" ? (
+                      <span className="muted text-xs">No profile</span>
+                    ) : (
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <Link href={`/tutors/${a.tutorId}`}>View</Link>
+                        {a.profile === "incomplete" && <Tag tone="neutral">Incomplete</Tag>}
+                      </span>
+                    )}
+                  </td>
                   <td>{a.subject}</td>
                   <td>{a.courseGrade}</td>
                   <td className="muted text-[13px]">{a.endorser ?? "—"}</td>

@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { SessionsLayout } from "@/components/sessions/sessions-layout";
 import { requireOnboarded } from "@/server/policies/session";
 import { listThreads } from "@/server/services/messaging";
+import { requirePathScope } from "@/server/scope";
 
 export const metadata: Metadata = { title: "Sessions" };
 
 export default async function SessionsPage() {
   const user = await requireOnboarded(["learner", "tutor"]);
-  const threads = await listThreads(user);
+  const { path } = await requirePathScope(user);
+  const threads = await listThreads(user, path);
 
   return (
     <SessionsLayout threads={threads}>

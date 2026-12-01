@@ -1,0 +1,37 @@
+import { dollars, feeConfig, priceFor, type FeeConfig, type SessionLength } from "@/server/policies/independent";
+
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** The Pricing page's worked example, from the same maths checkout uses (priceFor). */
+export function breakdownLines(rateCents: number, minutes: SessionLength, fees: FeeConfig = feeConfig()) {
+  const p = priceFor(rateCents, minutes, fees);
+  return {
+    heading: `Example: ${minutes} minutes at ${dollars(rateCents)}/hr`,
+    price: money(p.priceCents),
+    serviceFee: money(p.serviceFeeCents),
+    total: money(p.totalCents),
+    note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid to their bank or debit card.`,
+  };
+}
+
+export function PriceBreakdown({ rateCents, minutes, fees }: { rateCents: number; minutes: SessionLength; fees?: FeeConfig }) {
+  const b = breakdownLines(rateCents, minutes, fees);
+  return (
+    <div className="bk">
+      <div className="bk-h">{b.heading}</div>
+      <div className="prow">
+        <span>Price</span>
+        <span>{b.price}</span>
+      </div>
+      <div className="prow">
+        <span>Service fee</span>
+        <span>{b.serviceFee}</span>
+      </div>
+      <div className="prow tot">
+        <span>Total</span>
+        <span>{b.total}</span>
+      </div>
+      <p className="small">{b.note}</p>
+    </div>
+  );
+}

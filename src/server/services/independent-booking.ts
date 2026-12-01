@@ -48,6 +48,7 @@ function bookingProblem(learner: Learner, tutor: { id: string; schoolId: string 
 
 const tutorInclude = {
   independentTutor: true,
+  tutorProfiles: { where: { path: "independent" as const } },
   independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" as const } } },
 } as const;
 
@@ -78,7 +79,11 @@ const level = (grade: number | null) => (grade ? `${gradeLabel(grade)}` : "Colle
 
 export type IndependentCard = {
   id: string;
+  /** The profile's display name. */
   name: string;
+  headline: string;
+  /** How they meet: online (Google Meet) and/or in person at a library. */
+  formats: ("online" | "in_person")[];
   level: string;
   place: string | null;
   rateCents: number;
@@ -94,6 +99,8 @@ export const browseSchema = z.object({
   evenings: z.boolean().default(false),
   weekends: z.boolean().default(false),
   sort: z.enum(["price", "soonest", "rating"]).default("price"),
+  /** "How you meet": any, online (Google Meet) or at a library. */
+  meet: z.enum(["any", "online", "library"]).default("any"),
 });
 
 export async function browseIndependent(learnerId: string, raw: z.input<typeof browseSchema>, now = new Date()) {
@@ -102,7 +109,7 @@ export async function browseIndependent(learnerId: string, raw: z.input<typeof b
   const tz = learner.timeZone ?? DEFAULT_TZ;
   const tutors = await findTutors(learner, f.subjectId);
   const windows = await db.availabilityWindow.findMany({ where: { userId: { in: tutors.map((t) => t.id) } } });
-  const rated = await ratings(tutors.map((t) => t.id));
+  const rated = await ratings(tutors.map((t) => t.id), "independent");
 
   const cards: IndependentCard[] = [];
   for (const t of tutors) {
@@ -110,6 +117,9 @@ export async function browseIndependent(learnerId: string, raw: z.input<typeof b
     const rateCents = f.subjectId ? subjects.find((s) => s.id === f.subjectId)!.rateCents : Math.min(...subjects.map((s) => s.rateCents));
     if (f.minCents !== undefined && rateCents < f.minCents) continue;
     if (f.maxCents !== undefined && rateCents > f.maxCents) continue;
+    const formats = t.independentTutor!.formats;
+    if (f.meet === "online" && !formats.includes("online")) continue;
+    if (f.meet === "library" && !formats.includes("in_person")) continue;
     const mine = windows.filter((w) => w.userId === t.id);
     // In the tutor's own time zone: weekday time after 5 pm, or any weekend time.
     if (f.evenings && !mine.some((w) => w.weekday >= 1 && w.weekday <= 5 && w.endMinute > 17 * 60)) continue;
@@ -117,7 +127,9 @@ export async function browseIndependent(learnerId: string, raw: z.input<typeof b
     const next = await nextOpenStart(t.id, now);
     cards.push({
       id: t.id,
-      name: displayName(t.name),
+      name: t.tutorProfiles[0]?.displayName ?? displayName(t.name),
+      headline: t.tutorProfiles[0]?.headline ?? "",
+      formats,
       level: level(t.grade),
       place: place(t),
       rateCents,
@@ -145,6 +157,65 @@ export async function independentSubjects(learnerId: string) {
   return rows.map((r) => r.subject).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// ─── Match me (independent) ─────────────────────────────────────────────────
+
+export type IndependentMatch = IndependentCard & { reasons: string[]; score: number };
+
+/**
+ * Match me on the independent path (SPEC §4): reasons are the times that fit both schedules, the rate, and
+ * online or a library (a library the learner picked counts extra). Top `limit`, best first.
+ */
+export async function matchIndependent(learnerId: string, subjectId: string, limit = 3, now = new Date()): Promise<IndependentMatch[]> {
+  const learner = await loadLearner(learnerId);
+  const tz = learner.timeZone ?? DEFAULT_TZ;
+  const [tutors, mine] = await Promise.all([
+    db.user.findMany({
+      where: bookableWhere(learner, subjectId),
+      include: { ...tutorInclude, places: { include: { place: true } } },
+    }),
+    db.tutorPlace.findMany({ where: { tutorId: learnerId }, select: { publicPlaceId: true } }),
+  ]);
+  if (tutors.length === 0) return [];
+  const myLibraries = new Set(mine.map((m) => m.publicPlaceId));
+  const rated = await ratings(tutors.map((t) => t.id), "independent");
+
+  const out: IndependentMatch[] = [];
+  for (const t of tutors) {
+    const subjects = subjectRates(t);
+    const rateCents = subjects.find((s) => s.id === subjectId)!.rateCents;
+    const formats = t.independentTutor!.formats;
+    const starts = await independentOpenStarts(learnerId, t.id, 60, now);
+    const libraries = formats.includes("in_person") ? t.places.filter((p) => p.place.active) : [];
+    const sharedLibrary = libraries.find((p) => myLibraries.has(p.publicPlaceId));
+    const rating = rated.get(t.id) ?? null;
+
+    const reasons = [`${starts.length} open time${starts.length === 1 ? "" : "s"} in the next two weeks fit your schedule`, `$${rateCents / 100}/hr`];
+    const where = [formats.includes("online") ? "online on Google Meet" : null, (sharedLibrary ?? libraries[0]) ? `at ${(sharedLibrary ?? libraries[0])!.place.name}` : null]
+      .filter(Boolean)
+      .join(" or ");
+    if (where) reasons.push(`Meets ${where}`);
+    if (rating) reasons.push(`Rated ${rating.avg.toFixed(1)} by ${rating.count} student${rating.count === 1 ? "" : "s"}`);
+
+    const score =
+      Math.min(starts.length, 6) * 10 + (sharedLibrary ? 10 : 0) + (rating ? (rating.avg - 3) * 5 + Math.min(rating.count, 10) : 0) - rateCents / 500;
+    out.push({
+      id: t.id,
+      name: t.tutorProfiles[0]?.displayName ?? displayName(t.name),
+      headline: t.tutorProfiles[0]?.headline ?? "",
+      formats,
+      level: level(t.grade),
+      place: place(t),
+      rateCents,
+      rating,
+      next: starts[0] ? { label: startLabel(starts[0], tz), at: starts[0].getTime() } : null,
+      subjects,
+      reasons,
+      score,
+    });
+  }
+  return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
 // ─── Profile (2k) ───────────────────────────────────────────────────────────
 
 export async function independentProfile(learnerId: string, tutorId: string) {
@@ -152,8 +223,8 @@ export async function independentProfile(learnerId: string, tutorId: string) {
   const tutor = await db.user.findFirst({ where: { AND: [{ id: tutorId }, bookableWhere(learner)] }, include: tutorInclude });
   if (!tutor) return null;
   const [rated, sessionCount, reviews, next] = await Promise.all([
-    ratings([tutor.id]),
-    db.tutoringSession.count({ where: { tutorId, status: "completed" } }),
+    ratings([tutor.id], "independent"),
+    db.tutoringSession.count({ where: { tutorId, path: "independent", status: "completed" } }),
     db.review.findMany({
       where: { session: { tutorId }, happened: "yes", comment: { not: null } },
       include: { session: { include: { subject: true } } },

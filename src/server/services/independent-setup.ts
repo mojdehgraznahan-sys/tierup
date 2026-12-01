@@ -24,6 +24,7 @@ async function independentTutor(userId: string) {
       independentTutor: true,
       independentSubjects: { include: { subject: true }, orderBy: { subject: { name: "asc" } } },
       accounts: { where: { provider: "google" }, select: { providerAccountId: true } },
+      tutorProfiles: { where: { path: "independent" } },
     },
   });
   if (!user.paths.some((p) => p.role === "tutor" && p.path === "independent") || !user.independentTutor) {
@@ -40,7 +41,7 @@ export async function setupView(userId: string) {
   const p = user.independentTutor;
   return {
     minor,
-    steps: independentSetup({ profile: p, minor, consentApproved: user.consent?.status === "approved" }),
+    steps: independentSetup({ profile: p, minor, consentApproved: user.consent?.status === "approved", profileListed: user.tutorProfiles.some((t) => t.path === "independent" && t.completeness === 100 && !t.hiddenAt) }),
     // Payouts aren't enabled until Stripe has everything; independentSetup() only checks the account exists.
     payout: { ref: p.payoutAccountRef, enabled: p.payoutsEnabled, provider: p.payoutProvider, last4: p.payoutLast4, schedule: p.payoutSchedule, holder: p.payoutHolder },
     idStatus: p.idVerificationStatus,

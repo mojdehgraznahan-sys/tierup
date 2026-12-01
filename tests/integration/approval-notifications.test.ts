@@ -8,11 +8,11 @@ vi.mock("@/server/email/send", () => ({
 }));
 
 import { reminderDays, resendApprovalRequest, sendApprovalReminders } from "@/server/services/approval-notifications";
-import { completeOnboarding, becomeStaff } from "@/server/services/onboarding";
+import { becomeStaff } from "@/server/services/onboarding";
 import { decideConsent } from "@/server/services/consent";
 import { addTutorSubject } from "@/server/services/profile";
 import { approvalsQueue } from "@/server/services/moderation";
-import { db, makeAccount, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
+import { db, makeAccount, makeSchool, makeSubjects, makeTutor, resetDb, signUp } from "./helpers";
 
 const DAY = 86400000;
 beforeEach(async () => {
@@ -28,7 +28,7 @@ async function newTutor() {
   const school = await makeSchool("Flint Hill School", ["flinthill.org"]);
   const [geometry, chemistry] = await makeSubjects("Geometry", "Chemistry");
   const account = await makeAccount("riya@gmail.test");
-  await completeOnboarding(account.id, {
+  await signUp(account.id, {
     role: "tutor",
     firstName: "Riya",
     lastName: "Shah",

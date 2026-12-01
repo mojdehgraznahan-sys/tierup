@@ -1,14 +1,22 @@
-// Seeds the catalog (64 DMV schools, 80 courses) and a demo world that mirrors the prototype:
-// Alex P. (learner), tutors Maya/Dev/Lena/Priya at "Lincoln High School (Demo)", Sam at
-// "Grant High School (Demo)", and their teachers. Dates are relative to when the seed runs,
-// so upcoming sessions always land next week.
+// Seeds the catalog (64 DMV schools, 80 courses, Fairfax County libraries) and a demo world that
+// mirrors the v2 prototype:
+// - School path (in person at school): Alex P. (learner) and tutors Maya, Dev, Lena and Priya at
+//   "Lincoln High School (Demo)", with their teachers. Grant High School (Demo) has a teacher only.
+// - Independent path (paid; Google Meet or a public library): tutors Arun, Rosa, Theo and Sam.
+//   Maya also tutors independently and Alex also learns there, so both paths can be demoed.
+// Every tutor has a complete profile per path (Jon, still waiting for approval, doesn't).
+// Dates are relative to when the seed runs, so upcoming sessions always land next week.
 // Run: npm run db:seed   (WIPES and recreates all data; local databases only)
 // For production use `npm run db:seed:catalog` instead.
-import { PrismaClient, type Format, type Role } from "@prisma/client";
+import { PrismaClient, type Format, type Path, type Role, type TeachingStyle } from "@prisma/client";
 import { randomBytes } from "node:crypto";
-import { DEFAULT_SLOTS as SLOTS, DEFAULT_SPACES as SPACES, seedCatalog } from "./catalog";
+import { DEFAULT_SLOTS as SLOTS, seedCatalog } from "./catalog";
+
+/** The prototype's school spaces. */
+const SPACES = ["Library", "Learning commons", "Room 204 (Math)", "Room 112 (Science)"];
 import { slotInstant, weekStart } from "../../src/lib/time";
 import { windowsFromBlocks } from "../../src/lib/windows";
+import { profileCompleteness } from "../../src/lib/tutor-profile";
 
 // Refuse to wipe anything but a local database.
 const host = (() => {
@@ -86,8 +94,10 @@ async function main() {
     grade?: number;
     bio?: string;
     formats?: Format[];
+    spaces?: string[];
     avail?: SlotKey[];
     consent?: "approved" | "pending";
+    profile?: { headline: string; styles: TeachingStyle[] };
   };
   const people: Person[] = [
     // Staff (teachers)
@@ -96,45 +106,49 @@ async function main() {
     { key: "abara", name: "Ms. Abara", school: lincoln, roles: ["staff"] },
     { key: "duarte", name: "Ms. Duarte", school: lincoln, roles: ["staff"] },
     { key: "hale", name: "Mr. Hale", school: grant, roles: ["staff"] },
-    // Tutors (from the prototype's TUTORS)
+    // School tutors (the prototype's TUTORS): in person at school only.
     {
-      key: "maya", name: "Maya R.", school: lincoln, roles: ["tutor"], grade: 12, formats: ["in_person", "online"], consent: "approved",
+      key: "maya", name: "Maya R.", school: lincoln, roles: ["tutor"], grade: 12, formats: ["in_person"], consent: "approved",
+      spaces: ["Library", "Room 204 (Math)"],
+      profile: { headline: "I'll make Algebra make sense.", styles: ["uses_homework", "step_by_step", "practice_quizzes"] },
       bio: "I struggled with Algebra in 9th grade and figured out how to make it click. I like working through your actual homework instead of reteaching the whole chapter.",
-      avail: ["Mon-3:30", "Tue-12:10", "Tue-3:30", "Wed-4:30", "Wed-7:00", "Thu-12:10", "Thu-7:00", "Fri-3:30"],
+      avail: ["Mon-3:30", "Tue-12:10", "Tue-3:30", "Wed-4:30", "Thu-12:10", "Fri-3:30"],
     },
     {
-      key: "dev", name: "Dev P.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["online"], consent: "approved",
-      bio: "Calc nerd. I'm best for quick online sessions the night before a quiz.",
-      avail: ["Mon-7:00", "Wed-7:00", "Thu-7:00", "Wed-12:10"],
+      key: "dev", name: "Dev P.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["in_person"], consent: "approved",
+      spaces: ["Learning commons"],
+      profile: { headline: "Calc before the quiz, not after.", styles: ["test_prep", "practice_problems"] },
+      bio: "Calc nerd. Best for a focused lunch session the day before a quiz.",
+      avail: ["Mon-12:10", "Wed-12:10", "Wed-3:30", "Thu-3:30"],
     },
     {
-      key: "sam", name: "Sam K.", school: grant, roles: ["tutor"], grade: 12, formats: ["online"], consent: "approved",
-      bio: "Future pre-med. I draw a lot of diagrams, so bring paper.",
-      avail: ["Tue-4:30", "Thu-4:30", "Fri-4:30"],
+      key: "lena", name: "Lena T.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["in_person"], consent: "approved",
+      spaces: ["Room 112 (Science)", "Library"],
+      profile: { headline: "Stoichiometry without the tears.", styles: ["visual", "step_by_step"] },
+      bio: "Lab reports and stoichiometry are my thing. I'll help you set up the problem before you touch the calculator.",
+      avail: ["Mon-12:10", "Fri-3:30", "Fri-12:10", "Tue-4:30"],
     },
     {
-      key: "lena", name: "Lena T.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["in_person", "online"], consent: "approved",
-      bio: "Lab reports and stoichiometry are my thing.",
-      avail: ["Mon-12:10", "Fri-3:30", "Fri-12:10"],
-    },
-    {
-      key: "priya", name: "Priya S.", school: lincoln, roles: ["tutor"], grade: 12, formats: ["in_person", "online"], consent: "approved",
-      bio: "AP Bio 5 and fluent in Spanish. Happy to quiz you before tests.",
+      key: "priya", name: "Priya S.", school: lincoln, roles: ["tutor"], grade: 12, formats: ["in_person"], consent: "approved",
+      spaces: ["Library", "Room 112 (Science)"],
+      profile: { headline: "AP Bio 5. Fluent in Spanish.", styles: ["practice_quizzes", "patient_beginners"] },
+      bio: "AP Bio 5 and fluent in Spanish. Happy to quiz you before tests, in English or en español.",
       avail: ["Tue-12:10", "Thu-12:10", "Wed-3:30", "Mon-4:30"],
     },
+    // Waiting for teacher approval, with an unfinished profile (not listed).
     {
-      key: "jon", name: "Jon M.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["online"], consent: "pending",
-      avail: ["Tue-3:30", "Thu-3:30"],
+      key: "jon", name: "Jon M.", school: lincoln, roles: ["tutor"], grade: 11, formats: ["in_person"], consent: "pending",
+      spaces: ["Library"], avail: ["Tue-3:30", "Thu-3:30"],
     },
     // Learners
     {
-      key: "alex", name: "Alex P.", school: lincoln, roles: ["learner"], grade: 10, formats: ["in_person", "online"], consent: "approved",
+      key: "alex", name: "Alex P.", school: lincoln, roles: ["learner"], grade: 10, formats: ["in_person"], consent: "approved", spaces: ["Library"],
       avail: ["Mon-3:30", "Tue-12:10", "Tue-3:30", "Wed-7:00", "Thu-12:10", "Thu-4:30", "Thu-7:00", "Fri-3:30", "Fri-4:30", "Mon-7:00", "Wed-3:30"],
     },
-    { key: "jordan", name: "Jordan L.", school: lincoln, roles: ["learner"], grade: 9, formats: ["online"], consent: "approved", avail: ["Wed-12:10"] },
-    { key: "casey", name: "Casey M.", school: lincoln, roles: ["learner"], grade: 11, formats: ["online"], consent: "approved", avail: ["Thu-7:00"] },
+    { key: "jordan", name: "Jordan L.", school: lincoln, roles: ["learner"], grade: 9, formats: ["in_person"], consent: "approved", avail: ["Wed-12:10"] },
+    { key: "casey", name: "Casey M.", school: lincoln, roles: ["learner"], grade: 11, formats: ["in_person"], consent: "approved", avail: ["Thu-3:30"] },
     { key: "riley", name: "Riley S.", school: lincoln, roles: ["learner"], grade: 10, formats: ["in_person"], consent: "approved", avail: ["Fri-3:30"] },
-    { key: "samw", name: "Sam W.", school: lincoln, roles: ["learner"], grade: 10, formats: ["online"], consent: "approved", avail: ["Fri-12:10"] },
+    { key: "samw", name: "Sam W.", school: lincoln, roles: ["learner"], grade: 10, formats: ["in_person"], consent: "approved", avail: ["Fri-12:10"] },
   ];
 
   const users: Record<string, { id: string; email: string }> = {};
@@ -151,6 +165,7 @@ async function main() {
         grade: p.grade,
         bio: p.bio,
         formats: p.formats ?? [],
+        schoolSpaces: p.spaces ?? [],
         onboardedAt: new Date(),
         availability: p.avail
           ? {
@@ -184,8 +199,6 @@ async function main() {
     ["maya", "Physics", "ortiz", "pending", "A−"],
     ["dev", "Calculus", "kim", "approved", "A"],
     ["dev", "Algebra II", "kim", "approved", "A"],
-    ["sam", "Biology", "hale", "approved", "A"],
-    ["sam", "Chemistry", "hale", "approved", "A−"],
     ["lena", "Algebra II", "abara", "approved", "A"],
     ["lena", "Chemistry", "abara", "pending", "B+"],
     ["priya", "Biology", "duarte", "approved", "A"],
@@ -219,57 +232,109 @@ async function main() {
     }
   }
 
-  // ── Independent path (screen 2g): no school, no teacher approval, paid on Google Meet ──
+  // Tutor profiles (SPEC §3). Completeness uses the same rule the app does.
+  async function tutorProfile(userId: string, path: Path, f: { displayName: string; headline?: string; bio?: string; styles?: TeachingStyle[]; locationText?: string }) {
+    const fields = { displayName: f.displayName, headline: f.headline ?? null, bio: f.bio ?? null, teachingStyles: f.styles ?? [], locationText: f.locationText ?? null };
+    await db.tutorProfile.create({ data: { userId, path, ...fields, completeness: profileCompleteness(fields, path) } });
+  }
+  for (const p of people.filter((x) => x.roles.includes("tutor"))) {
+    await tutorProfile(U(p.key), "school", { displayName: p.name, headline: p.profile?.headline, bio: p.bio, styles: p.profile?.styles });
+  }
+
+  // ── Independent path: no school, no teacher approval; paid, on Google Meet or at a public library ──
   const yearsAgo = (y: number) => new Date(Date.UTC(new Date().getUTCFullYear() - y, 2, 14));
-  const independents: {
+  const library = async (name: string) => (await db.publicPlace.findFirstOrThrow({ where: { name } })).id;
+  type Independent = {
     key: string; name: string; role: "learner" | "tutor"; grade: number | null; born: Date; city: string; region: string; timeZone: string;
     bio?: string; rateCents?: number; subjects: [string, number?][];
-  }[] = [
+    formats?: Format[]; libraries?: string[]; profile?: { headline: string; styles: TeachingStyle[] };
+  };
+  const independents: Independent[] = [
     {
-      key: "arun", name: "Arun K.", role: "tutor", grade: null, born: yearsAgo(19), city: "Austin", region: "TX", timeZone: "America/Chicago",
-      bio: "College freshman studying engineering. I explain the why, then we do your homework together.", rateCents: 1800,
-      subjects: [["Algebra II"], ["Precalculus"]],
+      key: "arun", name: "Arun K.", role: "tutor", grade: null, born: yearsAgo(19), city: "Oakton", region: "VA", timeZone: "America/New_York",
+      bio: "Engineering freshman. I tutored all through high school and I still remember what confused me. Evenings online work best.",
+      rateCents: 1800, subjects: [["Calculus"], ["Physics"], ["Algebra II"]], formats: ["online", "in_person"], libraries: ["Oakton Library"],
+      profile: { headline: "Physics and calc, explained like a friend would.", styles: ["visual", "practice_problems", "test_prep"] },
     },
     {
-      key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Miami", region: "FL", timeZone: "America/New_York",
-      bio: "Algebra was my worst subject until it wasn't. Patient and step by step.", rateCents: 1500,
-      subjects: [["Algebra II"], ["Geometry", 2000]],
+      key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Silver Spring", region: "MD", timeZone: "America/New_York",
+      bio: "Native speaker and AP Spanish 5. We'll talk in Spanish and fix the grammar as we go.",
+      rateCents: 1500, subjects: [["Spanish"], ["Biology"]], formats: ["online"],
+      profile: { headline: "Conversación first, grammar second.", styles: ["patient_beginners", "practice_quizzes"] },
     },
-    { key: "taylorw", name: "Taylor W.", role: "learner", grade: 11, born: yearsAgo(16), city: "Portland", region: "OR", timeZone: "America/Los_Angeles", subjects: [["Algebra II"]] },
+    {
+      key: "theo", name: "Theo B.", role: "tutor", grade: 11, born: yearsAgo(17), city: "Vienna", region: "VA", timeZone: "America/New_York",
+      bio: "I like breaking a hard problem into three easy ones. Happy to meet at the library on weekdays after school.",
+      rateCents: 2200, subjects: [["Chemistry"], ["Algebra II"], ["Precalculus"]], formats: ["online", "in_person"],
+      libraries: ["Patrick Henry Library", "Oakton Library"],
+      profile: { headline: "Chem and math, one problem at a time.", styles: ["step_by_step", "uses_homework"] },
+    },
+    {
+      key: "sam", name: "Sam K.", role: "tutor", grade: 12, born: yearsAgo(18), city: "McLean", region: "VA", timeZone: "America/New_York",
+      bio: "Future pre-med. I draw a lot of diagrams, so bring paper, or we'll share a whiteboard on Meet.",
+      rateCents: 2000, subjects: [["Biology"], ["Chemistry"]], formats: ["in_person", "online"], libraries: ["Dolley Madison Library"],
+      profile: { headline: "Future pre-med. I draw a lot of diagrams.", styles: ["visual"] },
+    },
+    { key: "taylorw", name: "Taylor W.", role: "learner", grade: 11, born: yearsAgo(16), city: "Fairfax", region: "VA", timeZone: "America/New_York", subjects: [["Algebra II"], ["Calculus"]] },
   ];
+  async function setUpIndependentTutor(userId: string, slug: string, p: { rateCents: number; minor: boolean; formats: Format[]; libraries: string[] }) {
+    // Fully set up (ID check, payout) so they're listed and bookable.
+    await db.independentTutorProfile.create({
+      data: {
+        tutorId: userId, baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
+        payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
+        payoutHolder: p.minor ? "parent" : "tutor", formats: p.formats,
+      },
+    });
+    for (const name of p.libraries) await db.tutorPlace.create({ data: { tutorId: userId, publicPlaceId: await library(name) } });
+  }
   for (const p of independents) {
     const slug = p.name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "");
     const minor = p.born > yearsAgo(18);
     const user = await db.user.create({
       data: {
         name: p.name, email: `${slug}@independent.test`, emailVerified: new Date(), roles: [p.role], grade: p.grade, bio: p.bio,
-        birthDate: p.born, city: p.city, region: p.region, timeZone: p.timeZone, formats: ["online"],
-        availabilityBlocks: ["evening", "weekend"], onboardedAt: new Date(),
-        windows: { create: windowsFromBlocks(["evening", "weekend"]) },
+        birthDate: p.born, city: p.city, region: p.region, timeZone: p.timeZone, formats: p.formats ?? ["online"],
+        availabilityBlocks: ["after_school", "evening", "weekend"], onboardedAt: new Date(),
+        windows: { create: windowsFromBlocks(["after_school", "evening", "weekend"]) },
         paths: { create: { role: p.role, path: "independent" } },
         consent: minor
           ? { create: { parentEmail: `parent.${slug}@example.com`, token: token(), status: "approved", decidedAt: new Date() } }
           : undefined,
         tutorStatus: p.role === "tutor" ? { create: {} } : undefined,
-        // Seeded as fully set up (ID check, payout and Google done) so they're bookable once checkout lands.
-        independentTutor:
-          p.role === "tutor"
-            ? {
-                create: {
-                  baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
-                  payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
-                  payoutHolder: minor ? "parent" : "tutor", googleConnected: true, googleAccountEmail: `${slug}@gmail.test`,
-                },
-              }
-            : undefined,
       },
     });
     users[p.key] = user;
+    if (p.role === "tutor") {
+      await setUpIndependentTutor(user.id, slug, { rateCents: p.rateCents!, minor, formats: p.formats ?? ["online"], libraries: p.libraries ?? [] });
+      await tutorProfile(user.id, "independent", {
+        displayName: p.name, headline: p.profile?.headline, bio: p.bio, styles: p.profile?.styles, locationText: `${p.city}, ${p.region}`,
+      });
+    }
     for (const [name, rateCents] of p.subjects) {
       if (p.role === "tutor") await db.independentTutorSubject.create({ data: { tutorId: user.id, subjectId: subj(name), rateCents } });
       else await db.learnerSubject.create({ data: { userId: user.id, subjectId: subj(name) } });
     }
   }
+
+  // Maya also tutors for pay, and Alex also learns on the independent path (both are 17 or under,
+  // with approved parent consent). Each has a second, separate profile.
+  await db.user.update({
+    where: { id: U("maya") },
+    data: { birthDate: yearsAgo(17), city: "Vienna", region: "VA", timeZone: "America/New_York", windows: { create: windowsFromBlocks(["evening", "weekend"]) } },
+  });
+  await db.pathProfile.create({ data: { userId: U("maya"), role: "tutor", path: "independent" } });
+  await setUpIndependentTutor(U("maya"), "maya.r", { rateCents: 2000, minor: true, formats: ["online", "in_person"], libraries: ["Patrick Henry Library"] });
+  for (const name of ["Algebra II", "Precalculus"]) await db.independentTutorSubject.create({ data: { tutorId: U("maya"), subjectId: subj(name) } });
+  await tutorProfile(U("maya"), "independent", {
+    displayName: "Maya R.", headline: "Algebra and precalc that finally clicks.", styles: ["uses_homework", "step_by_step"], locationText: "Vienna, VA",
+    bio: "Senior at Lincoln. I struggled with Algebra in 9th grade and figured out how to make it click. Evenings online, or Saturdays at Patrick Henry Library.",
+  });
+  await db.user.update({
+    where: { id: U("alex") },
+    data: { birthDate: yearsAgo(15), city: "Vienna", region: "VA", timeZone: "America/New_York", windows: { create: windowsFromBlocks(["after_school", "evening"]) } },
+  });
+  await db.pathProfile.create({ data: { userId: U("alex"), role: "learner", path: "independent" } });
 
   // ── Sessions ──
   const now = new Date();
@@ -286,7 +351,8 @@ async function main() {
     subject: string;
     startsAt: Date;
     durationMin?: number;
-    format: Format;
+    /** School sessions are always in person; this picks the space (defaults to the tutor's first). */
+    space?: string;
     status?: "confirmed" | "completed";
     confirmed?: boolean;
     messages?: [from: string, body: string][];
@@ -295,7 +361,8 @@ async function main() {
     reviewer?: string;
   }) {
     const durationMin = opts.durationMin ?? 45;
-    const online = opts.format === "online";
+    const tutor = people.find((p) => p.key === opts.tutor);
+    const location = opts.space ?? tutor?.spaces?.[0] ?? "Library";
     const thread = await db.thread.create({
       data: { learnerId: U(opts.learner), tutorId: U(opts.tutor), subjectId: subj(opts.subject) },
     });
@@ -312,9 +379,9 @@ async function main() {
         subjectId: subj(opts.subject),
         startsAt: opts.startsAt,
         durationMin,
-        format: opts.format,
-        location: online ? null : "Library",
-        meetUrl: online ? fakeMeet() : null,
+        format: "in_person",
+        location,
+        locationKind: "school_space",
         status: opts.status ?? "confirmed",
         learnerConfirmedAt: opts.confirmed ? new Date(opts.startsAt.getTime() + durationMin * 60000) : null,
       },
@@ -340,17 +407,17 @@ async function main() {
 
   // Alex's upcoming sessions (next week), as in the prototype.
   await session({
-    learner: "alex", tutor: "maya", subject: "Algebra II", startsAt: at(1, "Tue-3:30"), format: "in_person",
+    learner: "alex", tutor: "maya", subject: "Algebra II", startsAt: at(1, "Tue-3:30"),
     messages: [["alex", "Can we do problems 4–9?"], ["maya", "Yes, bring your notes"]],
   });
   await session({
-    learner: "alex", tutor: "priya", subject: "Biology", startsAt: at(1, "Thu-12:10"), format: "online",
-    messages: [["alex", "Test is Friday 😬"], ["priya", "No stress. I'll send the Meet link reminder at lunch"]],
+    learner: "alex", tutor: "priya", subject: "Biology", startsAt: at(1, "Thu-12:10"), space: "Room 112 (Science)",
+    messages: [["alex", "Test is Friday 😬"], ["priya", "No stress. Meet me in Room 112 at lunch"]],
   });
 
   // Ended last week but not marked complete yet: Alex's "How did it go?" prompt.
   await session({
-    learner: "alex", tutor: "lena", subject: "Algebra II", startsAt: at(-1, "Fri-12:10"), format: "online",
+    learner: "alex", tutor: "lena", subject: "Algebra II", startsAt: at(-1, "Fri-12:10"),
     messages: [["lena", "Bring your last quiz and we'll go through it."]],
   });
 
@@ -365,26 +432,26 @@ async function main() {
     await session({
       learner: learnersCycle[i % learnersCycle.length], tutor: "maya", subject: i % 3 === 0 ? "Precalculus" : "Algebra II",
       startsAt: at(-3 - Math.floor(i / 3), (["Mon-3:30", "Tue-3:30", "Thu-12:10"] as SlotKey[])[i % 3]),
-      durationMin, format: i % 2 ? "online" : "in_person", status: "completed", confirmed: true, hours: "approved",
+      durationMin, status: "completed", confirmed: true, hours: "approved",
       review: i < 12 ? { stars: i === 5 ? 4 : 5, tags: ["Explained clearly", "Patient"], comment: reviewTexts[i] } : undefined,
     });
   }
   // Maya's "Completed sessions" card: one unlogged, two waiting for sign-off.
-  await session({ learner: "alex", tutor: "maya", subject: "Algebra II", startsAt: at(-1, "Tue-3:30"), format: "in_person", status: "completed", confirmed: true });
-  await session({ learner: "jordan", tutor: "maya", subject: "Algebra II", startsAt: at(-1, "Thu-3:30"), durationMin: 60, format: "online", status: "completed", confirmed: true, hours: "logged" });
-  await session({ learner: "casey", tutor: "maya", subject: "Precalculus", startsAt: at(-2, "Mon-3:30"), durationMin: 60, format: "online", status: "completed", confirmed: false, hours: "logged" });
+  await session({ learner: "alex", tutor: "maya", subject: "Algebra II", startsAt: at(-1, "Tue-3:30"), status: "completed", confirmed: true });
+  await session({ learner: "jordan", tutor: "maya", subject: "Algebra II", startsAt: at(-1, "Thu-3:30"), durationMin: 60, status: "completed", confirmed: true, hours: "logged" });
+  await session({ learner: "casey", tutor: "maya", subject: "Precalculus", startsAt: at(-2, "Mon-3:30"), durationMin: 60, status: "completed", confirmed: false, hours: "logged" });
 
   // Other tutors' hours waiting for staff (prototype otherHours) plus a little review history.
-  await session({ learner: "riley", tutor: "dev", subject: "Calculus", startsAt: at(-1, "Wed-7:00"), durationMin: 60, format: "online", status: "completed", confirmed: false, hours: "logged" });
-  await session({ learner: "samw", tutor: "lena", subject: "Algebra II", startsAt: at(-1, "Fri-12:10"), format: "online", status: "completed", confirmed: true, hours: "logged" });
-  await session({ learner: "alex", tutor: "priya", subject: "Biology", startsAt: at(-1, "Thu-12:10"), format: "online", status: "completed", confirmed: true, hours: "logged" });
+  await session({ learner: "riley", tutor: "dev", subject: "Calculus", startsAt: at(-1, "Wed-7:00"), durationMin: 60, status: "completed", confirmed: false, hours: "logged" });
+  await session({ learner: "samw", tutor: "lena", subject: "Algebra II", startsAt: at(-1, "Fri-12:10"), status: "completed", confirmed: true, hours: "logged" });
+  await session({ learner: "alex", tutor: "priya", subject: "Biology", startsAt: at(-1, "Thu-12:10"), status: "completed", confirmed: true, hours: "logged" });
   for (const [tutor, subject, stars] of [
     ["dev", "Calculus", 5], ["dev", "Calculus", 4], ["dev", "Algebra II", 5],
     ["lena", "Algebra II", 5], ["lena", "Algebra II", 5],
     ["priya", "Biology", 5], ["priya", "Spanish", 4], ["priya", "Biology", 5],
   ] as const) {
     await session({
-      learner: "jordan", tutor, subject, startsAt: at(-6, "Wed-7:00"), format: "online", status: "completed",
+      learner: "jordan", tutor, subject, startsAt: at(-6, "Wed-7:00"), status: "completed",
       confirmed: true, hours: "approved", reviewer: tutor === "priya" ? "duarte" : "kim", review: { stars, tags: ["On time"] },
     });
   }
@@ -392,20 +459,20 @@ async function main() {
   // ── Help requests ──
   const in48h = new Date(now.getTime() + 48 * 3600000);
   const spanish = await db.helpRequest.create({
-    data: { learnerId: U("alex"), subjectId: subj("Spanish"), description: "Spanish III essay", formats: ["in_person", "online"], expiresAt: in48h, createdAt: new Date(now.getTime() - 2 * 3600000) },
+    data: { learnerId: U("alex"), subjectId: subj("Spanish"), description: "Spanish III essay", formats: ["in_person"], expiresAt: in48h, createdAt: new Date(now.getTime() - 2 * 3600000) },
   });
   await db.requestResponse.create({
-    data: { requestId: spanish.id, tutorId: U("priya"), message: "I can help with your thesis and past-tense verbs. Wed 3:30 in the library or online?", createdAt: new Date(now.getTime() - 3600000) },
+    data: { requestId: spanish.id, tutorId: U("priya"), message: "I can help with your thesis and past-tense verbs. Wed 3:30 in the library?", createdAt: new Date(now.getTime() - 3600000) },
   });
   await db.helpRequest.create({
-    data: { learnerId: U("alex"), subjectId: subj("Chemistry"), description: "Chem lab report", formats: ["in_person", "online"], expiresAt: in48h },
+    data: { learnerId: U("alex"), subjectId: subj("Chemistry"), description: "Chem lab report", formats: ["in_person"], expiresAt: in48h },
   });
   // Requests in Maya's subjects (her dashboard inbox).
   await db.helpRequest.create({
-    data: { learnerId: U("jordan"), subjectId: subj("Algebra II"), description: "Factoring help", formats: ["online"], expiresAt: in48h },
+    data: { learnerId: U("jordan"), subjectId: subj("Algebra II"), description: "Factoring help", formats: ["in_person"], expiresAt: in48h },
   });
   await db.helpRequest.create({
-    data: { learnerId: U("casey"), subjectId: subj("Precalculus"), description: "Unit circle", formats: ["online"], expiresAt: in48h },
+    data: { learnerId: U("casey"), subjectId: subj("Precalculus"), description: "Unit circle", formats: ["in_person"], expiresAt: in48h },
   });
 
   // ── Report #31-style example: off-platform contact ──
@@ -440,7 +507,7 @@ async function main() {
       const thread = await db.thread.create({ data: { learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent" } });
       await db.tutoringSession.create({
         data: {
-          threadId: thread.id, learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent", format: "online",
+          threadId: thread.id, learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent", format: "online", locationKind: "online",
           startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus,
           rateCentsAtBooking: 1800, priceCents: 1800, serviceFeeCents: 150, platformFeeCents: 180, paymentRef: `pi_demo_${thread.id}`,
           meetUrl: fakeMeet(), confirmation: paymentStatus === "captured" ? "happened" : null, confirmedAt: paymentStatus === "captured" ? startsAt : null,
@@ -460,6 +527,23 @@ async function main() {
     await paid(disputedAt, "held");
     const disputed = await db.tutoringSession.findFirstOrThrow({ where: { tutorId: arun, startsAt: disputedAt } });
     await db.tutoringSession.update({ where: { id: disputed.id }, data: { paymentStatus: "disputed", confirmation: "problem", confirmedAt: disputedAt } });
+    // Alex's upcoming paid session with Theo, in person at a library (paid by Alex's parent).
+    {
+      const theo = users.theo!.id;
+      const chemistry = subj("Chemistry");
+      const startsAt = slotInstant(weekOffset(1), DAY.Wed, TIME["4:30"]);
+      const placeId = await library("Patrick Henry Library");
+      const thread = await db.thread.create({ data: { learnerId: U("alex"), tutorId: theo, subjectId: chemistry, path: "independent" } });
+      await db.message.create({ data: { threadId: thread.id, senderId: theo, body: "See you at Patrick Henry. I'll grab a table near the front desk.", createdAt: new Date(now.getTime() - 30 * 60000) } });
+      await db.tutoringSession.create({
+        data: {
+          threadId: thread.id, learnerId: U("alex"), tutorId: theo, subjectId: chemistry, path: "independent",
+          format: "in_person", locationKind: "public_place", publicPlaceId: placeId, location: "Patrick Henry Library",
+          startsAt, durationMin: 60, status: "confirmed", paymentStatus: "held",
+          rateCentsAtBooking: 2200, priceCents: 2200, serviceFeeCents: 150, platformFeeCents: 220, paymentRef: `pi_demo_${thread.id}`,
+        },
+      });
+    }
     await db.review.create({ data: { sessionId: disputed.id, learnerId: taylor, happened: "cut_short", stars: 2, comment: "We only covered 15 minutes, then the tutor left." } });
     await db.report.create({
       data: { automatic: true, reporterId: taylor, againstUserId: arun, sessionId: disputed.id, threadId: disputed.threadId, path: "independent", reason: "Learner reported a problem with a paid session (refund review): We only covered 15 minutes, then the tutor left." },

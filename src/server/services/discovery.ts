@@ -1,5 +1,5 @@
 import "server-only";
-import type { Format } from "@prisma/client";
+import type { Format, Path, TimeBlock } from "@prisma/client";
 import { db } from "@/server/db";
 import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 import { displayName, gradeLabel } from "@/lib/names";
@@ -10,18 +10,24 @@ export type Viewer = { id: string; schoolId: string | null };
 
 export type TutorCard = {
   id: string;
+  /** The profile's display name. */
   name: string;
+  headline: string;
   grade: string;
   schoolName: string | null;
   sameSchool: boolean;
   formats: Format[];
   subjects: { id: string; name: string }[];
   rating: { avg: number; count: number } | null;
+  /** The times of day the tutor is free at school (Browse "When" filter). */
+  blocks: TimeBlock[];
 };
 
 /** Cards list every approved subject, not just the filtered one. */
 const tutorInclude = {
   school: true,
+  tutorProfiles: { where: { path: "school" as const } },
+  availability: { include: { slot: true } },
   tutorSubjects: {
     where: discoverableTutorSubject(),
     include: { subject: true, endorser: { select: { name: true } } },
@@ -29,13 +35,13 @@ const tutorInclude = {
   },
 } as const;
 
-/** Average stars and count per tutor, from reviews of their sessions. */
-export async function ratings(tutorIds: string[]) {
+/** Average stars and count per tutor, from reviews of their sessions on one path (ratings never cross paths). */
+export async function ratings(tutorIds: string[], path: Path) {
   if (tutorIds.length === 0) return new Map<string, { avg: number; count: number }>();
   const rows = await db.$queryRaw<{ tutorId: string; avg: number; count: bigint }[]>`
     SELECT s."tutorId", AVG(r.stars)::float AS avg, COUNT(*) AS count
     FROM "Review" r JOIN "TutoringSession" s ON s.id = r."sessionId"
-    WHERE s."tutorId" = ANY(${tutorIds}) AND r.happened = 'yes'
+    WHERE s."tutorId" = ANY(${tutorIds}) AND r.happened = 'yes' AND s."path" = ${path}::"Path"
     GROUP BY s."tutorId"`;
   return new Map(rows.map((r) => [r.tutorId, { avg: r.avg, count: Number(r.count) }]));
 }
@@ -56,15 +62,18 @@ function toCard(
   viewer: Viewer,
   rating: TutorCard["rating"],
 ): TutorCard {
+  const profile = t.tutorProfiles[0];
   return {
     id: t.id,
-    name: displayName(t.name),
+    name: profile?.displayName ?? displayName(t.name),
+    headline: profile?.headline ?? "",
     grade: gradeLabel(t.grade),
     schoolName: t.school?.name ?? null,
     sameSchool: !!viewer.schoolId && t.schoolId === viewer.schoolId,
     formats: effectiveFormats(t, viewer.schoolId),
     subjects: t.tutorSubjects.map((ts) => ({ id: ts.subjectId, name: ts.subject.name })),
     rating: rating ?? null,
+    blocks: [...new Set(t.availability.map((a) => a.slot.block))],
   };
 }
 
@@ -79,17 +88,25 @@ export function rankScore(rating: TutorCard["rating"]): number {
   return rating ? (rating.avg * rating.count + PRIOR * WEIGHT) / (rating.count + WEIGHT) : PRIOR;
 }
 
-export type BrowseFilters = { subjectId?: string; inPerson: boolean; online: boolean; sameSchoolOnly: boolean };
+export type BrowseFilters = {
+  subjectId?: string;
+  inPerson: boolean;
+  online: boolean;
+  sameSchoolOnly: boolean;
+  /** "When": only tutors free at these times (none = any time). */
+  when?: TimeBlock[];
+};
 
 /** Browse: teacher-approved tutors the viewer can actually meet, same school first, then by rating. */
 export async function browseTutors(viewer: Viewer, f: BrowseFilters): Promise<TutorCard[]> {
   const tutors = await findTutors(viewer, f.subjectId);
-  const rated = await ratings(tutors.map((t) => t.id));
+  const rated = await ratings(tutors.map((t) => t.id), "school");
   return tutors
     .map((t) => toCard(t, viewer, rated.get(t.id) ?? null))
     .filter((c) => c.formats.length > 0)
     .filter((c) => !f.sameSchoolOnly || c.sameSchool)
     .filter((c) => (f.inPerson && c.formats.includes("in_person")) || (f.online && c.formats.includes("online")))
+    .filter((c) => !f.when?.length || c.blocks.some((b) => f.when!.includes(b)))
     .sort(
       (a, b) =>
         Number(b.sameSchool) - Number(a.sameSchool) ||
@@ -117,7 +134,7 @@ export async function tutorsForMyClasses(viewer: Viewer, limit = 4): Promise<Tut
     where: { ...discoverableTutor(), id: { not: viewer.id }, tutorSubjects: { some: { ...discoverableTutorSubject(), subjectId: { in: ids } } } },
     include: tutorInclude,
   });
-  const rated = await ratings(tutors.map((t) => t.id));
+  const rated = await ratings(tutors.map((t) => t.id), "school");
   return tutors
     .map((t) => toCard(t, viewer, rated.get(t.id) ?? null))
     .filter((c) => c.formats.length > 0)
@@ -148,8 +165,8 @@ export async function tutorProfile(viewer: Viewer, tutorId: string) {
   if (formats.length === 0) return null;
 
   const [rated, sessionCount, reviews, weekly, busy] = await Promise.all([
-    ratings([tutor.id]),
-    db.tutoringSession.count({ where: { tutorId, status: "completed" } }),
+    ratings([tutor.id], "school"),
+    db.tutoringSession.count({ where: { tutorId, path: "school", status: "completed" } }),
     db.review.findMany({
       where: { session: { tutorId }, happened: "yes", comment: { not: null } },
       include: { learner: { select: { grade: true } }, session: { include: { subject: true } } },
@@ -196,29 +213,26 @@ export type Match = TutorCard & { score: number; overlapCount: number; reasons: 
 export async function matchTutors(viewer: Viewer, subjectId: string, limit = 3): Promise<Match[]> {
   const tutors = await findTutors(viewer, subjectId);
   if (tutors.length === 0) return [];
-  const [rated, mine] = await Promise.all([ratings(tutors.map((t) => t.id)), weeklyAvailability(viewer.id)]);
+  const [rated, mine] = await Promise.all([ratings(tutors.map((t) => t.id), "school"), weeklyAvailability(viewer.id)]);
   const theirs = await Promise.all(tutors.map((t) => weeklyAvailability(t.id)));
 
+  // School-path reasons (SPEC §4): free-time overlap, the approving teacher, and the school space.
   return tutors
-    .map((t, i) => {
-      const card = toCard(t, viewer, rated.get(t.id) ?? null);
-      const overlapCount = overlap(theirs[i]!, mine).length;
-      return { card, overlapCount };
-    })
+    .map((t, i) => ({ t, card: toCard(t, viewer, rated.get(t.id) ?? null), overlapCount: overlap(theirs[i]!, mine).length }))
     .filter(({ card }) => card.formats.length > 0)
-    .map(({ card, overlapCount }) => {
-      const inPerson = card.formats.includes("in_person");
+    .map(({ t, card, overlapCount }) => {
       const rating = card.rating;
       const score =
         Math.min(overlapCount, 6) * 10 + (card.sameSchool ? 15 : 0) + (rating ? (rating.avg - 3) * 5 + Math.min(rating.count, 10) : 0);
       const reasons = [`${overlapCount} free time${overlapCount === 1 ? "" : "s"} overlap with yours`];
-      reasons.push(
-        card.sameSchool
-          ? inPerson
-            ? "Same school: in person works"
-            : "Same school: online via Google Meet"
-          : "Other school: online via Google Meet",
-      );
+      const approver = t.tutorSubjects.find((ts) => ts.subjectId === subjectId)?.endorser?.name;
+      if (approver) reasons.push(`Approved by ${approver}`);
+      const spaces = t.schoolSpaces.length ? t.schoolSpaces : (t.school?.approvedSpaces ?? []);
+      if (card.formats.includes("in_person")) {
+        reasons.push(spaces.length ? `Meets at school: ${spaces.slice(0, 2).join(" or ")}` : "Meets in person at school");
+      } else {
+        reasons.push(card.sameSchool ? "Same school: online via Google Meet" : "Other school: online via Google Meet");
+      }
       if (rating) reasons.push(`Rated ${rating.avg.toFixed(1)} by ${rating.count} student${rating.count === 1 ? "" : "s"}`);
       return { ...card, score, overlapCount, reasons };
     })

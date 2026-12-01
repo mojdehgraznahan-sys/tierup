@@ -1,15 +1,14 @@
-import Link from "next/link";
-import { Avatar, Card, Tag } from "@/components/ui/primitives";
+import { PathTutorCard } from "@/components/discovery/path-tutor-card";
+import { Card } from "@/components/ui/primitives";
 import type { IndependentCard } from "@/server/services/independent-booking";
-import { ratingText } from "@/lib/format";
+import { independentFormatLabel } from "@/lib/tutor-profile";
 
-type Filters = { subjectId?: string; min?: string; max?: string; evenings: boolean; weekends: boolean; sort: string };
+type Filters = { subjectId?: string; min?: string; max?: string; evenings: boolean; weekends: boolean; sort: string; meet: string };
 
 /** Screen 2g's filter column. A plain GET form, so filters are shareable URLs and work without JS. */
 export function IndependentFilters({ subjects, f }: { subjects: { id: string; name: string }[]; f: Filters }) {
   return (
     <form method="get" action="/find" className="flex flex-col gap-4">
-      <input type="hidden" name="path" value="independent" />
       <label className="field">
         <span className="field-label">Subject</span>
         <select name="subject" className="input" defaultValue={f.subjectId ?? ""}>
@@ -21,6 +20,22 @@ export function IndependentFilters({ subjects, f }: { subjects: { id: string; na
           ))}
         </select>
       </label>
+      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+        <legend className="field-label mb-1.5">How you meet</legend>
+        {(
+          [
+            ["any", "Any"],
+            ["online", "Online"],
+            ["library", "At a library"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="radio">
+            <input type="radio" name="meet" value={value} defaultChecked={f.meet === value} />
+            <span className="dot" />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
         <legend className="field-label mb-1.5">Price per hour</legend>
         <div className="flex items-center gap-2">
@@ -59,27 +74,23 @@ export function IndependentFilters({ subjects, f }: { subjects: { id: string; na
 
 const perHour = (cents: number) => `$${cents / 100}/hr`;
 
-/** Screen 2g's card: rate and "Google Meet" in place of "Teacher-approved". */
+/** Screen 2g's card, drawn with the shared card: pink, the rate, "ID-verified" and how they meet. */
 export function IndependentTutorCard({ tutor, subjectId }: { tutor: IndependentCard; subjectId?: string }) {
   return (
-    <Link
-      href={`/tutors/${tutor.id}?path=independent${subjectId ? `&subject=${subjectId}` : ""}`}
-      className="card gap-2.5 p-4 text-ink no-underline hover:bg-ink/[.03] hover:text-ink"
-    >
-      <div className="flex items-center gap-3">
-        <Avatar name={tutor.name} size={42} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="card-title">{tutor.name}</span>
-          <span className="card-meta">{[tutor.level, tutor.place].filter(Boolean).join(" · ")}</span>
-        </div>
-        <b className="h text-lg whitespace-nowrap">{perHour(tutor.rateCents)}</b>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <Tag tone="accent-2">ID-verified</Tag>
-        <Tag tone="neutral">{tutor.rating ? ratingText(tutor.rating) : "New"}</Tag>
-      </div>
-      <span className="muted text-[13px]">{tutor.next ? `Next: ${tutor.next.label} · Google Meet` : "No open times in the next two weeks"}</span>
-    </Link>
+    <PathTutorCard
+      tutor={{
+        path: "independent",
+        name: tutor.name,
+        meta: [tutor.level, tutor.place].filter(Boolean).join(" · "),
+        price: perHour(tutor.rateCents),
+        headline: tutor.headline,
+        subjects: tutor.subjects.map((s) => s.name),
+        format: independentFormatLabel(tutor.formats),
+        rating: tutor.rating,
+        note: tutor.next ? `Next open: ${tutor.next.label}` : "No open times in the next two weeks",
+        href: `/tutors/${tutor.id}${subjectId ? `?subject=${subjectId}` : ""}`,
+      }}
+    />
   );
 }
 
@@ -102,7 +113,8 @@ export function IndependentResults({ tutors, subjectName, subjectId }: { tutors:
         </div>
       )}
       <p className="muted m-0 text-[13px]">
-        Independent tutors meet online only. The first 15 minutes of a first session can be refunded if it&apos;s not a fit.
+        Independent tutors meet online on Google Meet or in person at a public library. The first 15 minutes of a first session can be refunded if
+        it&apos;s not a fit.
       </p>
     </div>
   );

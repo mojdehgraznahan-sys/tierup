@@ -12,7 +12,9 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import { signOutAction, switchMode } from "@/app/(app)/actions";
+import type { Path } from "@prisma/client";
+import { signOutAction, switchMode, switchPath } from "@/app/(app)/actions";
+import { PATH_LABEL } from "@/lib/active-path";
 import { Avatar, Wordmark } from "@/components/ui/primitives";
 import { NAV, type Mode } from "./mode";
 
@@ -23,8 +25,10 @@ type Props = {
   name: string;
   email: string;
   image?: string | null;
-  /** Chats with unread messages (badge on "Sessions"). */
+  /** Chats with unread messages on the active path (badge on "Sessions"). */
   unread: number;
+  /** School | Independent (students, when the independent path is on). */
+  pathSwitch: { path: Path; held: Path[]; unreadElsewhere: boolean } | null;
 };
 
 const ICONS: Record<string, LucideIcon> = {
@@ -58,6 +62,7 @@ export function AppHeader({
   email,
   image,
   unread,
+  pathSwitch,
 }: Props) {
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -96,6 +101,34 @@ export function AppHeader({
             </Link>
           ))}
         </nav>
+        {pathSwitch && (
+          <div className="seg" role="radiogroup" aria-label="Path">
+            {(["school", "independent"] as const).map((p) => {
+              const held = pathSwitch.held.includes(p);
+              const dot = p !== pathSwitch.path && pathSwitch.unreadElsewhere;
+              return (
+                <label key={p} className="seg-opt px-2.5 py-[5px] text-xs" title={held ? undefined : `Add the ${PATH_LABEL[p].toLowerCase()} path in Settings`}>
+                  <input
+                    type="radio"
+                    name="path"
+                    checked={pathSwitch.path === p}
+                    disabled={pending}
+                    onChange={() => startTransition(() => switchPath(p, pathname))}
+                  />
+                  {PATH_LABEL[p]}
+                  {!held && <span aria-hidden> +</span>}
+                  {!held && <span className="sr-only"> (not added yet)</span>}
+                  {dot && (
+                    <>
+                      <span aria-hidden className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-accent-2-700 align-middle" />
+                      <span className="sr-only"> (unread messages)</span>
+                    </>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        )}
         {canSwitch && (
           <div className="seg" role="radiogroup" aria-label="Mode">
             {(["learner", "tutor"] as const).map((m) => (

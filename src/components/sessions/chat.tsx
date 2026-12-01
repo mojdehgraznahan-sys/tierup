@@ -121,9 +121,12 @@ export function Chat({ threadId, title, initialMessages, readOnly, showSenders, 
             >
               {m.body}
             </div>
-            {m.flagged && m.mine && (
+            {m.mine && m.redacted && (
+              <span className="text-[11px] text-accent-2-700">We removed contact details from your message. Keep chats on TierUp.</span>
+            )}
+            {m.flagged && m.mine && !m.redacted && (
               <span className="text-[11px] text-accent-2-700">
-                Sharing contact info isn&apos;t allowed on TierUp. School staff have been notified.
+                Sharing contact info isn&apos;t allowed on TierUp. {independent ? "TierUp's safety team has" : "School staff have"} been notified.
               </span>
             )}
           </div>

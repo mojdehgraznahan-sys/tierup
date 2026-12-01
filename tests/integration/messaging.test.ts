@@ -29,7 +29,7 @@ describe("messaging", () => {
     expect(await unreadCount(w.tutor.id)).toBe(1);
     expect(await unreadCount(w.learner.id)).toBe(0);
 
-    const tutorList = await listThreads(w.tutor);
+    const tutorList = await listThreads(w.tutor, "school");
     expect(tutorList[0]).toMatchObject({ otherName: "Lea L.", status: "Not booked", unread: true });
 
     const view = await threadView(w.tutor, w.thread.id);
@@ -65,6 +65,37 @@ describe("messaging", () => {
     expect(reports[0]!.reason).toMatch(/phone number/);
   });
 
+  it("removes contact details for the other person, keeps the original for staff only", async () => {
+    const w = await world();
+    const sent = await sendMessage(w.tutor, w.thread.id, "text me at 202-555-0143 or maya.r@gmail.com, I'm @maya_studies");
+    expect(sent.redacted).toBe(true);
+    expect(sent.body).toBe("text me at [removed] or [removed], I'm [removed]");
+
+    // The learner never receives the original.
+    const learnerView = await threadView(w.learner, w.thread.id);
+    expect(learnerView!.messages[0]!.body).toBe("text me at [removed] or [removed], I'm [removed]");
+    expect(JSON.stringify(learnerView)).not.toContain("555-0143");
+
+    // School staff at their school read what was actually sent.
+    const staffView = await threadView(w.staff, w.thread.id);
+    expect(staffView!.messages[0]!.body).toContain("202-555-0143");
+    // Other students and other schools' staff can't open the chat at all.
+    expect(await threadView(w.stranger, w.thread.id)).toBeNull();
+    expect(await threadView(w.outsiderStaff, w.thread.id)).toBeNull();
+
+    // Flagged and reported as before.
+    const stored = await db.message.findUniqueOrThrow({ where: { id: sent.id } });
+    expect(stored).toMatchObject({ flagged: true, originalBody: "text me at 202-555-0143 or maya.r@gmail.com, I'm @maya_studies" });
+    expect(await db.report.count({ where: { threadId: w.thread.id, automatic: true } })).toBe(1);
+  });
+
+  it("leaves ordinary messages untouched", async () => {
+    const w = await world();
+    const sent = await sendMessage(w.learner, w.thread.id, "Can we do problems 4-9 at 3:30 in Room 204?");
+    expect(sent).toMatchObject({ redacted: false, body: "Can we do problems 4-9 at 3:30 in Room 204?" });
+    expect((await db.message.findUniqueOrThrow({ where: { id: sent.id } })).originalBody).toBeNull();
+  });
+
   it("blocks paused tutors and rate-limits bursts", async () => {
     const w = await world();
     for (let i = 0; i < 20; i++) await sendMessage(w.learner, w.thread.id, `msg ${i}`);
@@ -94,7 +125,7 @@ describe("thread ordering", () => {
       },
     });
     await sendMessage(w.learner, w.thread.id, "newer message on the pre-booking chat");
-    const list = await listThreads(w.learner);
+    const list = await listThreads(w.learner, "school");
     expect(list.map((t) => t.id)).toEqual([booked.id, w.thread.id]);
     expect(list[0]!.status).toBe("Confirmed");
   });

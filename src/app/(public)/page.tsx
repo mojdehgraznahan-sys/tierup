@@ -1,137 +1,174 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ButtonLink, Card, Wordmark } from "@/components/ui/primitives";
-import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import clsx from "clsx";
+import { PathTutorCard, type PathTutorCardData } from "@/components/discovery/path-tutor-card";
+import { HowItWorksColumn, OG_IMAGES, PathCard, PlusList, SITE_HREF, SiteShell, SubjectStrip } from "@/components/site/site";
 import { dollars, feeConfig } from "@/server/policies/independent";
+import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
+import "./site.css";
 
-const steps = () => [
-  {
-    n: "01",
-    title: "Sign up with your school",
-    body: parentConsentEnabled() ? "A parent gives consent for students under 18." : "Pick your school and the classes you want help with or can teach.",
-  },
-  { n: "02", title: "Match by subject", body: "Only teacher-approved tutors show up." },
-  { n: "03", title: "Meet in person or online", body: "Every online session gets its own one-time Meet link." },
-];
+// The landing page (public-site handoff, index.html = variant A, index-school-only.html = variant B).
+// One page: INDEPENDENT_PATH=on shows both paths (A); off, only the school path (B), with the layout closed up.
 
-export default function LandingPage() {
-  if (independentPathEnabled()) return <TwoPathLanding />;
-  return (
-    <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 sm:px-6">
-      <header className="flex items-center justify-between py-[18px]">
-        <Wordmark />
-        <nav className="flex items-center gap-[18px]">
-          <Link href="/for-schools">For schools</Link>
-          <ButtonLink href="/login">Log in</ButtonLink>
-        </nav>
-      </header>
+const DESCRIPTION = "Peer tutoring for high schoolers in the DMV. Free through your school, or independent tutors online or at a public library.";
 
-      <section className="flex max-w-[640px] flex-col gap-3.5 pt-12 pb-10 sm:pt-[72px]">
-        <span className="kicker text-sm">Team Up, TierUp</span>
-        <h1 className="text-[44px] leading-none sm:text-[64px]">Learn it from someone who just aced it.</h1>
-        <p className="muted m-0 text-lg text-pretty">
-          Students tutoring students, approved by your teachers. Meet in the library or online on a private, one-time
-          Google Meet.
-        </p>
-      </section>
-
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-6">
-        <Card blueprint kicker="I need help" className="gap-2.5 p-6">
-          <div className="card-title text-[28px]">Find a tutor</div>
-          <p className="m-0 flex-1 text-sm opacity-80">
-            Browse, post a request, or let us match you by subject and schedule.
-          </p>
-          <ButtonLink href="/onboarding?role=learner" variant="primary" size="lg" blueprint className="self-start">
-            Get help →
-          </ButtonLink>
-        </Card>
-        <Card blueprint kicker="I want to tutor" className="gap-2.5 p-6">
-          <div className="card-title text-[28px]">Earn service hours</div>
-          <p className="m-0 flex-1 text-sm opacity-80">
-            Teach a subject you got an A in. Your teachers sign off on your hours.
-          </p>
-          <ButtonLink href="/onboarding?role=tutor" size="lg" className="self-start">
-            Become a tutor →
-          </ButtonLink>
-        </Card>
-      </section>
-
-      <section className="mt-12 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-6 border-t border-divider pt-12">
-        {steps().map((s) => (
-          <div key={s.n} className="flex flex-col gap-1">
-            <span className="kicker">{s.n}</span>
-            <b className="h text-xl">{s.title}</b>
-            <span className="muted text-sm">{s.body}</span>
-          </div>
-        ))}
-      </section>
-    </main>
-  );
+export function generateMetadata(): Metadata {
+  const description = independentPathEnabled() ? DESCRIPTION : "Peer tutoring for high schoolers in the DMV. Free through your school, in person at school.";
+  return {
+    title: { absolute: "TierUp: learn it from someone who just aced it" },
+    description,
+    openGraph: { title: "TierUp: learn it from someone who just aced it", description, type: "website", siteName: "TierUp", images: OG_IMAGES },
+    twitter: { card: "summary_large_image", images: OG_IMAGES.map((i) => i.url) },
+  };
 }
 
-/** Screen 2c: the hero offers both paths, so independent users never hit a school search. */
-function TwoPathLanding() {
-  const from = dollars(feeConfig().minRateCents);
+const EXAMPLES: Record<"maya" | "arun" | "priya", PathTutorCardData> = {
+  maya: {
+    path: "school", name: "Maya R.", meta: "12th grade · Lincoln HS", price: "Free", headline: "I'll make Algebra make sense.",
+    subjects: ["Algebra II", "Precalculus", "Physics"], format: "At school",
+  },
+  arun: {
+    path: "independent", name: "Arun K.", meta: "College freshman · Oakton, VA", price: "$18/hr", headline: "Physics and calc, explained like a friend would.",
+    subjects: ["Physics", "Calculus", "Algebra II"], format: "Online + library",
+  },
+  priya: {
+    path: "school", name: "Priya S.", meta: "12th grade · Lincoln HS", price: "Free", headline: "AP Bio, one diagram at a time.",
+    subjects: ["Biology", "AP Bio", "Spanish"], format: "At school",
+  },
+};
+
+export default function LandingPage() {
+  const independent = independentPathEnabled();
+  const schoolConsent = parentConsentEnabled();
+  const examples = independent ? [EXAMPLES.maya, EXAMPLES.arun, EXAMPLES.priya] : [EXAMPLES.maya, EXAMPLES.priya];
+
+  // Decision P1: consent is required on the independent path; on the school path only while PARENT_CONSENT is on.
+  const parents = independent
+    ? [
+        schoolConsent
+          ? { lead: "Parent consent.", text: "Every student under 18 needs a parent's consent." }
+          : { lead: "Parent consent.", text: "On the independent path, every student under 18 needs a parent's consent." },
+        { lead: "Public places only.", text: "School spaces, or public libraries and Google Meet. Never someone's home." },
+        {
+          lead: "Someone's watching.",
+          text: "School staff on the school path, TierUp's Trust & Safety team on the independent path. Chats filter out phone numbers and social handles, and there's a Report button everywhere.",
+        },
+        { lead: "You approve payments.", text: "On the independent path, a parent approves each payment for learners under 18. Free cancellation up to 24 hours before." },
+      ]
+    : [
+        schoolConsent
+          ? { lead: "Parent consent.", text: "Every student under 18 needs a parent's consent." }
+          : { lead: "Teachers approve every tutor.", text: "A teacher signs off each tutor for each subject before they can be booked." },
+        { lead: "At school only.", text: "Sessions happen in approved school spaces, at lunch or after school. Never someone's home." },
+        { lead: "Someone's watching.", text: "Your school's staff can see chats. Chats filter out phone numbers and social handles, and there's a Report button everywhere." },
+        { lead: "It's free.", text: "There's nothing to pay. Tutors earn service hours, signed off by a teacher." },
+      ];
+
   return (
-    <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 py-[18px]">
-        <Wordmark />
-        <nav className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
-          <Link href="#how-it-works">How it works</Link>
-          <Link href="/for-schools">For schools</Link>
-          <Link href="/pricing">Pricing</Link>
-          <ButtonLink href="/login">Log in</ButtonLink>
-        </nav>
-      </header>
-
-      <section className="flex max-w-[640px] flex-col gap-3.5 pt-12 pb-10 sm:pt-[72px]">
-        <span className="kicker text-sm">Team Up, TierUp</span>
-        <h1 className="text-[44px] leading-none sm:text-[64px]">Learn it from someone who just aced it.</h1>
-        <p className="muted m-0 text-lg text-pretty">
-          Free peer tutoring through your school, or paid one-on-one sessions with independent student tutors.
-        </p>
-      </section>
-
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-6">
-        <Card blueprint kicker="School" className="gap-2.5 p-6">
-          <div className="card-title text-[28px]">My school uses TierUp</div>
-          <p className="m-0 flex-1 text-sm opacity-80">Find your school and get teacher-approved help for free, or tutor and earn service hours.</p>
-          <ButtonLink href="/onboarding?path=school" variant="primary" size="lg" blueprint className="self-start">
-            Find my school →
-          </ButtonLink>
-        </Card>
-        <Card kicker="Independent" className="gap-2.5 border-accent-2-300 p-6">
-          <div className="card-title text-[28px]">Go independent</div>
-          <p className="m-0 flex-1 text-sm opacity-80">
-            Tutors from {from}/hr on Google Meet. Or tutor and get paid.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/onboarding?role=learner&path=independent" variant="primary" size="lg">
-              Find a tutor
-            </ButtonLink>
-            <ButtonLink href="/onboarding?role=tutor&path=independent" size="lg">
-              Tutor for pay
-            </ButtonLink>
+    <SiteShell independent={independent}>
+      <section className="hero">
+        <div>
+          <h1>Learn it from someone who just aced it.</h1>
+          <p className="sub">Stuck on Algebra II the night before a test? Get help from a student who took it last year, not another lecture.</p>
+        </div>
+        <div className="decor" aria-hidden="true">
+          <div className="nt nt1">
+            <span>Thursday · 10:48 pm</span>
+            <b>Test tomorrow. Still lost on factoring.</b>
           </div>
-        </Card>
+          <div className="nt nt2">
+            <span>Bio · due Friday</span>
+            <b>Lab report. Where does the ATP even come from?</b>
+          </div>
+          <div className="nt nt3">
+            <span>Spanish III</span>
+            <b>Essay in the past tense. Which past tense?</b>
+          </div>
+        </div>
       </section>
 
-      <section id="how-it-works" className="mt-12 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-6 border-t border-divider pt-12">
-        <div className="flex flex-col gap-1">
-          <span className="kicker">School path</span>
-          <b className="h text-xl">Approved by your teachers</b>
-          <span className="muted text-sm">Free sessions in approved school spaces or online. School staff can see every chat, and tutors earn service hours.</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="kicker text-accent-2-700">Independent path</span>
-          <b className="h text-xl">ID-checked, paid, online</b>
-          <span className="muted text-sm">No school needed. Tutors set their own rate, learners pay at booking, and every session runs on a one-time Google Meet.</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="kicker">Both paths</span>
-          <b className="h text-xl">Safety built in</b>
-          <span className="muted text-sm">Parent consent for under-18s, a report button everywhere, and someone watching: school staff, or TierUp&apos;s safety team.</span>
+      <section className="sec paths" aria-labelledby="ph">
+        <h2 className="sec-h" id="ph">
+          How do you want to TierUp?
+        </h2>
+        <div className={clsx("pgrid", !independent && "one")}>
+          <PathCard
+            path="school"
+            tag="School path · Free"
+            title="Through your school"
+            body="Meet a tutor from your school in the library, at lunch or after school. Free, and every tutor is approved by a teacher."
+            primary={{ href: SITE_HREF.getHelp, label: "Get help" }}
+            secondary={{ href: SITE_HREF.tutorForHours, label: "Tutor for service hours" }}
+            note={
+              <>
+                Your school not listed? <Link href={SITE_HREF.waitlist}>Join the waitlist</Link>
+                {independent ? (
+                  <>
+                    , or <Link href={SITE_HREF.findTutor}>go independent</Link>.
+                  </>
+                ) : (
+                  "."
+                )}
+              </>
+            }
+          />
+          {independent && (
+            <PathCard
+              path="independent"
+              tag="Independent path · Paid"
+              title="On your own"
+              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Tutors are ID-checked and set their own rate."
+              primary={{ href: SITE_HREF.findTutor, label: "Find a tutor" }}
+              secondary={{ href: SITE_HREF.tutorForPay, label: "Tutor for pay" }}
+              note={`Tutors from ${dollars(feeConfig().minRateCents)}/hr.`}
+            />
+          )}
         </div>
       </section>
-    </main>
+
+      <SubjectStrip />
+
+      <section className="sec" aria-labelledby="ex">
+        <div className="ex-head">
+          <h2 className="sec-h" id="ex">
+            See who you&apos;d meet
+          </h2>
+          <span className="cap">Example tutors</span>
+        </div>
+        <div className={clsx("tgrid", !independent && "two")}>
+          {examples.map((t) => (
+            <PathTutorCard key={t.name} tutor={t} label="Example tutor card" />
+          ))}
+        </div>
+      </section>
+
+      <section className="sec" id="how" aria-labelledby="hw">
+        <h2 className="sec-h" id="hw">
+          How it works
+        </h2>
+        <div className={clsx("cols", !independent && "one")}>
+          <HowItWorksColumn
+            path="school"
+            steps={["Pick your school and your classes", "Choose a tutor from your school", "Meet in the library at lunch or after school"]}
+            tutoring="Get a teacher's OK for each subject and earn service hours."
+          />
+          {independent && (
+            <HowItWorksColumn
+              path="independent"
+              steps={["Tell us what you need help with", "Pick a tutor and pay when you book", "Meet on Google Meet or at your local library"]}
+              tutoring="Verify your ID, set your rate, and get paid after each session."
+            />
+          )}
+        </div>
+      </section>
+
+      <section className="par" id="parents" aria-labelledby="pa">
+        <h2 className="sec-h" id="pa">
+          For parents
+        </h2>
+        <p className="sec-sub">The short version of how TierUp keeps students safe.</p>
+        <PlusList items={parents} />
+      </section>
+    </SiteShell>
   );
 }

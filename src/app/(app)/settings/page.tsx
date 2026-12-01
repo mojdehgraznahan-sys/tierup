@@ -16,7 +16,7 @@ import {
 import { requireOnboarded } from "@/server/policies/session";
 import { schoolGroups, subjectGroups } from "@/server/services/catalog";
 import { settingsView } from "@/server/services/profile";
-import { independentPathEnabled, parentConsentEnabled, transcriptsEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled, transcriptsEnabled, schoolOnlineEnabled } from "@/server/policies/rules";
 import { currentConsents } from "@/server/services/privacy-consent";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -55,6 +55,7 @@ export default async function SettingsPage() {
           schoolEmail={v.schoolEmail}
           formats={v.formats}
           independentOnly={independentOnly}
+          schoolOnline={schoolOnlineEnabled()}
         />
       )}
       {showPaths && (isLearner || isTutor) && (

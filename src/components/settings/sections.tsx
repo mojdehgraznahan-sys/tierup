@@ -67,6 +67,8 @@ export function BasicsSection(props: {
   formats: string[];
   /** No school path: online only, no school email, and "Not in high school" is a grade choice. */
   independentOnly?: boolean;
+  /** SCHOOL_ONLINE=true: school students pick In person / Online / Both. Off: in person only, no picker. */
+  schoolOnline?: boolean;
 }) {
   const { pending, error, save } = useSave();
   const [firstName, setFirstName] = useState(props.firstName);
@@ -105,6 +107,8 @@ export function BasicsSection(props: {
       </div>
       {props.independentOnly ? (
         <p className="muted m-0 text-[13px]">Independent sessions are online only, on Google Meet.</p>
+      ) : !props.schoolOnline ? (
+        <p className="muted m-0 text-[13px]">School sessions are in person at school only.</p>
       ) : (
       <div className="field">
         <span className="field-label">How you meet</span>

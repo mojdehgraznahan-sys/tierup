@@ -31,7 +31,21 @@ export function parentConsentEnabled(): boolean {
  * own school. CROSS_SCHOOL_SESSIONS=true lets them meet tutors from other schools online.
  */
 export function crossSchoolEnabled(): boolean {
-  return process.env.CROSS_SCHOOL_SESSIONS === "true";
+  // Cross-school sessions are online only, so they need online school sessions too.
+  return process.env.CROSS_SCHOOL_SESSIONS === "true" && schoolOnlineEnabled();
+}
+
+/**
+ * Online sessions on the school path: SCHOOL_ONLINE=true. Off (the default, v2 spec): the school path is in
+ * person at school only. Meet links, transcripts and AI summaries stay in the code for when it's on.
+ */
+export function schoolOnlineEnabled(): boolean {
+  return process.env.SCHOOL_ONLINE === "true";
+}
+
+/** The formats a school-path student can use: in person only unless SCHOOL_ONLINE is on. */
+export function schoolFormats<T extends string>(formats: readonly T[]): T[] {
+  return schoolOnlineEnabled() ? [...formats] : (["in_person"] as T[]);
 }
 
 /**

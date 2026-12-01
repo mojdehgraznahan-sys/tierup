@@ -4,7 +4,7 @@ import { demoSchoolsEnabled, staffDomainsRelaxed } from "@/server/demo";
 
 const STATE_LABEL = { DC: "Washington, DC", MD: "Maryland", VA: "Virginia" } as const;
 
-export type SchoolOption = { id: string; name: string; hasStaffDomains: boolean; staffDomain?: string };
+export type SchoolOption = { id: string; name: string; hasStaffDomains: boolean; staffDomain?: string; spaces: string[] };
 export type SchoolGroup = { label: string; schools: SchoolOption[] };
 
 /** Dropdown groups: DC / Maryland / Virginia, plus demo schools outside production. */
@@ -16,6 +16,8 @@ export async function schoolGroups(): Promise<SchoolGroup[]> {
     hasStaffDomains: s.staffEmailDomains.length > 0,
     // Hidden in testing mode so the forms don't enforce or hint at a domain.
     staffDomain: staffDomainsRelaxed() ? undefined : s.staffEmailDomains[0],
+    // The spaces a tutor can pick on the Availability step (in person at school only).
+    spaces: s.approvedSpaces,
   });
   const groups: SchoolGroup[] = (["DC", "MD", "VA"] as const).map((state) => ({
     label: STATE_LABEL[state],

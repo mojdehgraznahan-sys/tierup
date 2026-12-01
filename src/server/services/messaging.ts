@@ -9,7 +9,7 @@ import { FREE_CANCEL_HOURS, NOT_A_FIT_MINUTES, isFirstWithTutor } from "@/server
 import { UserError } from "@/server/errors";
 import { hasParentConsent, MESSAGING_BEFORE_CONSENT } from "@/server/policies/rules";
 import { sessionWhen } from "@/server/services/sessions";
-import { detectContactInfo } from "@/lib/moderation";
+import { detectContactInfo, redactContactInfo } from "@/lib/moderation";
 import { displayName } from "@/lib/names";
 
 const PAGE = 200;
@@ -26,6 +26,8 @@ export type MessageDTO = {
   senderName: string;
   mine: boolean;
   flagged: boolean;
+  /** Contact details were removed before delivery (the sender sees a note; staff see the original). */
+  redacted: boolean;
 };
 
 const threadInclude = {
@@ -66,10 +68,16 @@ async function loadThread(viewer: Viewer, threadId: string) {
   return role ? { thread, role } : null;
 }
 
-function toDTO(viewer: Viewer, m: { id: string; body: string; createdAt: Date; senderId: string; flagged: boolean; sender: { name: string | null } }): MessageDTO {
+/** Staff and Trust & Safety ("staff" role) read the original text of a message whose contact details were removed. */
+function toDTO(
+  viewer: Viewer,
+  m: { id: string; body: string; originalBody: string | null; createdAt: Date; senderId: string; flagged: boolean; sender: { name: string | null } },
+  role: ThreadRole,
+): MessageDTO {
   return {
     id: m.id,
-    body: m.body,
+    body: role === "staff" ? (m.originalBody ?? m.body) : m.body,
+    redacted: m.originalBody !== null,
     createdAt: m.createdAt.toISOString(),
     senderId: m.senderId,
     senderName: displayName(m.sender.name),
@@ -88,10 +96,10 @@ async function markRead(threadId: string, role: ThreadRole) {
 
 const STATUS_LABEL = { requested: "Requested", confirmed: "Confirmed", completed: "Done", no_show: "No-show", cancelled: "Cancelled" } as const;
 
-/** The viewer's threads (as learner or tutor), most recent activity first. */
-export async function listThreads(viewer: Viewer) {
+/** The viewer's threads on one path (as learner or tutor), most recent activity first. */
+export async function listThreads(viewer: Viewer, path: Path) {
   const threads = await db.thread.findMany({
-    where: { OR: [{ learnerId: viewer.id }, { tutorId: viewer.id }] },
+    where: { path, OR: [{ learnerId: viewer.id }, { tutorId: viewer.id }] },
     include: { ...threadInclude, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
     orderBy: { lastMessageAt: "desc" },
   });
@@ -186,7 +194,7 @@ export async function threadView(viewer: Viewer, threadId: string) {
           independent: paid,
         }
       : null,
-    messages: messages.reverse().map((m) => toDTO(viewer, m)),
+    messages: messages.reverse().map((m) => toDTO(viewer, m, role)),
   };
 }
 
@@ -201,14 +209,16 @@ export async function messagesSince(viewer: Viewer, threadId: string, after: Dat
     take: PAGE,
   });
   if (messages.length) await markRead(threadId, found.role);
-  return messages.map((m) => toDTO(viewer, m));
+  return messages.map((m) => toDTO(viewer, m, found.role));
 }
 
 const bodySchema = z.string().trim().min(1, "Type a message").max(2000, "Messages can be up to 2,000 characters");
 
 /**
  * Sends a message. Only the learner and tutor can send (staff read only). Messages that look like
- * off-platform contact are delivered but flagged, and an automatic report goes to staff.
+ * off-platform contact are flagged and an automatic report goes to staff (or Trust & Safety). Contact
+ * details themselves (phone, email, @handle) are replaced with "[removed]" in what the other person
+ * sees; the original is kept in originalBody for staff only.
  */
 export async function sendMessage(viewer: Viewer, threadId: string, rawBody: string) {
   const body = bodySchema.parse(rawBody);
@@ -225,9 +235,10 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
   if (recent >= RATE_LIMIT_PER_MINUTE) throw new UserError("You're sending messages too fast. Wait a minute and try again.");
 
   const flags = detectContactInfo(body);
+  const clean = redactContactInfo(body);
   const message = await db.$transaction(async (tx) => {
     const m = await tx.message.create({
-      data: { threadId, senderId: viewer.id, body, flagged: flags.length > 0 },
+      data: { threadId, senderId: viewer.id, body: clean.text, originalBody: clean.redacted ? body : null, flagged: flags.length > 0 },
       include: { sender: { select: { name: true } } },
     });
     await tx.thread.update({
@@ -254,20 +265,28 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
     return m;
   });
 
-  return toDTO(viewer, message);
+  return toDTO(viewer, message, role);
 }
 
-/** Number of threads with unread messages, for the nav badge. */
-export async function unreadCount(viewerId: string): Promise<number> {
-  const [row] = await db.$queryRaw<{ n: bigint }[]>`
-    SELECT COUNT(*) AS n FROM "Thread" t
+/** Number of threads with unread messages, for the nav badge: on one path, or on both when `path` is left out. */
+export async function unreadCount(viewerId: string, path?: Path): Promise<number> {
+  const counts = await unreadCounts(viewerId);
+  return path ? counts[path] : counts.school + counts.independent;
+}
+
+/** Threads with unread messages, per path (the header shows a dot on the path that isn't active). */
+export async function unreadCounts(viewerId: string): Promise<Record<Path, number>> {
+  const rows = await db.$queryRaw<{ path: Path; n: bigint }[]>`
+    SELECT t."path" AS path, COUNT(*) AS n FROM "Thread" t
     WHERE (t."learnerId" = ${viewerId} OR t."tutorId" = ${viewerId})
       AND EXISTS (
         SELECT 1 FROM "Message" m
         WHERE m."threadId" = t.id AND m."senderId" <> ${viewerId}
           AND m."createdAt" > COALESCE(CASE WHEN t."learnerId" = ${viewerId} THEN t."learnerLastReadAt" ELSE t."tutorLastReadAt" END, 'epoch'::timestamp)
-      )`;
-  return Number(row?.n ?? 0);
+      )
+    GROUP BY t."path"`;
+  const n = (p: Path) => Number(rows.find((r) => r.path === p)?.n ?? 0);
+  return { school: n("school"), independent: n("independent") };
 }
 
 function independentWhen(startsAt: Date, tz: string) {

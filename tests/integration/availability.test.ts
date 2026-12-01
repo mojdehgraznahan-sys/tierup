@@ -3,9 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 vi.mock("@/server/email/send", () => ({ sendEmail: async () => {}, sendEmailSafely: async () => {} }));
 
 import { independentOpenStarts, nextOpenStart, saveWindows } from "@/server/services/availability";
-import { completeOnboarding } from "@/server/services/onboarding";
 import { addPath } from "@/server/services/paths";
-import { db, makeAccount, makeLearner, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { db, makeAccount, makeLearner, makeSchool, makeSubjects, resetDb, signUp } from "./helpers";
 
 beforeEach(async () => {
   process.env.INDEPENDENT_PATH = "on";
@@ -22,7 +21,7 @@ const NOW = new Date("2026-12-01T12:00:00Z"); // Tuesday morning
 async function independentUser(email: string, role: "learner" | "tutor", timeZone: string, blocks: ("evening" | "weekend")[] = ["evening"]) {
   const [algebra] = await db.subject.findMany({ where: { name: "Algebra II" } });
   const account = await makeAccount(email);
-  await completeOnboarding(account.id, {
+  await signUp(account.id, {
     role, path: "independent", firstName: "Indy", lastName: "User", grade: null, birthDate: "2000-01-01", city: "Denver", region: "CO",
     timeZone, subjectKeys: [algebra!.id], blocks, format: "online",
   }, NOW);

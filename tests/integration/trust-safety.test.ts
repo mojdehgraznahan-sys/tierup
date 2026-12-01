@@ -18,7 +18,7 @@ import { confirmNudges } from "@/server/services/independent-sessions";
 import { syncIdCheck } from "@/server/services/independent-setup";
 import { threadRole } from "@/server/services/messaging";
 import * as ts from "@/server/services/trust-safety";
-import { db, makeSchool, makeSubjects, resetDb } from "./helpers";
+import { db, makeSchool, makeSubjects, resetDb, profileCreate } from "./helpers";
 
 let pay: FakePaymentsProvider;
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -49,6 +49,7 @@ async function world() {
       email: "tia@gmail.test", name: "Tia Tutor", roles: ["tutor"], onboardedAt: NOW, timeZone: "America/New_York", birthDate: new Date("2000-01-01"),
       paths: { create: { role: "tutor", path: "independent" } },
       tutorStatus: { create: {} },
+      tutorProfiles: { create: profileCreate("independent") },
       independentTutor: { create: { baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: true, idVerificationStatus: "verified", payoutLast4: "4821" } },
       independentSubjects: { create: { subjectId: algebra!.id } },
     },

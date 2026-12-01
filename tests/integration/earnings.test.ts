@@ -6,7 +6,7 @@ import type { PaymentStatus } from "@prisma/client";
 import { setPayments } from "@/server/integrations/payments";
 import { FakePaymentsProvider } from "@/server/integrations/payments/fake";
 import { earningsCsv, earningsView, runPayouts } from "@/server/services/earnings";
-import { db, makeSubjects, resetDb } from "./helpers";
+import { db, makeSubjects, resetDb, profileCreate } from "./helpers";
 
 let pay: FakePaymentsProvider;
 const THU = new Date("2026-12-03T15:00:00Z");
@@ -27,6 +27,7 @@ async function world(opts: { schedule?: "weekly" | "biweekly" | "monthly"; provi
     data: {
       email: "tia@gmail.test", name: "Tia Tutor", roles: ["tutor"], onboardedAt: THU, timeZone: "America/New_York",
       paths: { create: { role: "tutor", path: "independent" } },
+      tutorProfiles: { create: profileCreate("independent") },
       independentTutor: {
         create: {
           baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: opts.payoutsEnabled ?? true, payoutLast4: "4821",

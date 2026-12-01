@@ -3,6 +3,7 @@
 // missing and never deletes or overwrites data people have changed.
 import type { PrismaClient } from "@prisma/client";
 import { DEFAULT_SLOTS, DEFAULT_SPACES } from "../../src/lib/school-defaults";
+import { FAIRFAX_LIBRARIES } from "./libraries";
 import { DMV_SCHOOLS } from "./schools";
 import { SUBJECT_GROUPS } from "./subjects";
 
@@ -47,5 +48,14 @@ export async function seedCatalog(db: PrismaClient) {
       }
     }
   }
-  return { schoolsAdded, domainsAdded, subjectsAdded };
+  // Public libraries for in-person independent sessions. Only adds missing ones: admins may have
+  // changed or turned off existing rows, and those changes are kept.
+  let placesAdded = 0;
+  for (const lib of FAIRFAX_LIBRARIES) {
+    const existing = await db.publicPlace.findUnique({ where: { name_city: { name: lib.name, city: lib.city } } });
+    if (existing) continue;
+    await db.publicPlace.create({ data: { ...lib, kind: "library", state: "VA", active: lib.active ?? true } });
+    placesAdded++;
+  }
+  return { schoolsAdded, domainsAdded, subjectsAdded, placesAdded };
 }

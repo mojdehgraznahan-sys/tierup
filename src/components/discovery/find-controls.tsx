@@ -49,12 +49,30 @@ export function SubjectSelect({ subjects, value, allLabel, label }: { subjects: 
   );
 }
 
-type Filters = { inPerson: boolean; online: boolean; sameSchoolOnly: boolean };
+type Filters = { inPerson: boolean; online: boolean; sameSchoolOnly: boolean; lunch: boolean; afterSchool: boolean };
 
-export function BrowseFilters({ subjects, subjectId, filters, schoolName, crossSchool }: { subjects: Option[]; subjectId?: string; filters: Filters; schoolName: string | null; crossSchool: boolean }) {
+export function BrowseFilters({
+  subjects,
+  subjectId,
+  filters,
+  schoolName,
+  crossSchool,
+  schoolOnline,
+  spaces,
+}: {
+  subjects: Option[];
+  subjectId?: string;
+  filters: Filters;
+  schoolName: string | null;
+  crossSchool: boolean;
+  /** SCHOOL_ONLINE: shows the In person / Online filter. Off: "When" (Lunch, After school) instead. */
+  schoolOnline: boolean;
+  /** The school's approved spaces, for the info line. */
+  spaces: string[];
+}) {
   const set = useParamSetter();
   const [local, setLocal] = useState(filters);
-  const box = (key: "in" | "on" | "mine", field: keyof Filters, checked: boolean, def: boolean) => {
+  const box = (key: "in" | "on" | "mine" | "lunch" | "after", field: keyof Filters, checked: boolean, def: boolean) => {
     setLocal((f) => ({ ...f, [field]: checked }));
     set({ [key]: checked === def ? null : checked ? "1" : "0" });
   };
@@ -64,17 +82,34 @@ export function BrowseFilters({ subjects, subjectId, filters, schoolName, crossS
       <Field label="Subject" htmlFor="subject">
         <SubjectSelect subjects={subjects} value={subjectId} allLabel="All subjects" />
       </Field>
-      <span className="kicker">Format</span>
-      <label className="radio">
-        <input type="checkbox" checked={local.inPerson} onChange={(e) => box("in", "inPerson", e.target.checked, true)} />
-        <span className="dot" />
-        In person
-      </label>
-      <label className="radio">
-        <input type="checkbox" checked={local.online} onChange={(e) => box("on", "online", e.target.checked, true)} />
-        <span className="dot" />
-        Online (Google Meet)
-      </label>
+      <span className="kicker">When</span>
+      {(
+        [
+          ["lunch", "lunch", "Lunch"],
+          ["after", "afterSchool", "After school"],
+        ] as const
+      ).map(([key, field, label]) => (
+        <label key={key} className="radio">
+          <input type="checkbox" checked={local[field]} onChange={(e) => box(key, field, e.target.checked, false)} />
+          <span className="dot" />
+          {label}
+        </label>
+      ))}
+      {schoolOnline && (
+        <>
+          <span className="kicker">Format</span>
+          <label className="radio">
+            <input type="checkbox" checked={local.inPerson} onChange={(e) => box("in", "inPerson", e.target.checked, true)} />
+            <span className="dot" />
+            In person
+          </label>
+          <label className="radio">
+            <input type="checkbox" checked={local.online} onChange={(e) => box("on", "online", e.target.checked, true)} />
+            <span className="dot" />
+            Online (Google Meet)
+          </label>
+        </>
+      )}
       {schoolName && crossSchool && (
         <>
           <span className="kicker">School</span>
@@ -88,22 +123,26 @@ export function BrowseFilters({ subjects, subjectId, filters, schoolName, crossS
       <p className="muted m-0 text-xs">
         {crossSchool ? "You can only meet tutors from other schools online." : `You're matched with tutors from ${schoolName ?? "your school"}.`}
       </p>
+      {!schoolOnline && spaces.length > 0 && (
+        <p className="muted m-0 text-xs">Sessions happen in person at school: {spaces.join(", ")}.</p>
+      )}
     </div>
   );
 }
 
-export function RequestForm({ groups, defaultSubjectId }: { groups: Group[]; defaultSubjectId?: string }) {
+export function RequestForm({ groups, defaultSubjectId, independent = false }: { groups: Group[]; defaultSubjectId?: string; independent?: boolean }) {
   const router = useRouter();
   const flash = useToast();
   const [subjectId, setSubjectId] = useState(defaultSubjectId ?? "");
   const [description, setDescription] = useState("");
+  const [meetPref, setMeetPref] = useState<"online" | "library" | "either">("either");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const submit = () =>
     startTransition(async () => {
       setError(null);
-      const result = await postRequestAction({ subjectId, description });
+      const result = await postRequestAction({ subjectId, description, ...(independent ? { meetPref } : {}) });
       if (!result.ok) return setError(result.error);
       flash(result.toast);
       setDescription("");
@@ -139,6 +178,27 @@ export function RequestForm({ groups, defaultSubjectId }: { groups: Group[]; def
           onChange={(e) => setDescription(e.target.value)}
         />
       </Field>
+      {independent && (
+        <div className="field">
+          <span className="field-label" id="req-meet">
+            How you&apos;d like to meet
+          </span>
+          <div className="seg self-start" role="radiogroup" aria-labelledby="req-meet">
+            {(
+              [
+                ["online", "Online"],
+                ["library", "Library"],
+                ["either", "Either"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="seg-opt">
+                <input type="radio" name="req-meet" checked={meetPref === value} onChange={() => setMeetPref(value)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {error && (
         <p role="alert" className="m-0 border border-accent-2-300 bg-accent-2-100 px-3 py-2 text-sm text-accent-2-800">
           {error}

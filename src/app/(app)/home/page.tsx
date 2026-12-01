@@ -5,6 +5,9 @@ import { crossSchoolEnabled, parentConsentEnabled } from "@/server/policies/rule
 import { OpenRequests } from "@/components/discovery/open-requests";
 import { ResponseCard } from "@/components/discovery/response-card";
 import { TutorMiniCard } from "@/components/discovery/tutor-card";
+import { IndependentTutorCard } from "@/components/discovery/independent-browse";
+import { browseIndependent } from "@/server/services/independent-booking";
+import { requirePathScope } from "@/server/scope";
 import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { tutorsForMyClasses } from "@/server/services/discovery";
@@ -19,11 +22,14 @@ export const metadata: Metadata = { title: "Home" };
 export default async function StudentHomePage() {
   const user = await requireOnboarded(["learner"]);
   const viewer = { id: user.id, schoolId: user.schoolId };
-  const [toReview, upcoming, requests, tutors] = await Promise.all([
-    awaitingReview(user.id),
-    upcomingForLearner(user.id),
-    myOpenRequests(user.id),
-    tutorsForMyClasses(viewer),
+  const { path } = await requirePathScope(user);
+  const school = path === "school";
+  const [toReview, upcoming, requests, tutors, independentTutors] = await Promise.all([
+    awaitingReview(user.id, path),
+    upcomingForLearner(user.id, path),
+    myOpenRequests(user.id, path),
+    school ? tutorsForMyClasses(viewer) : [],
+    school ? [] : browseIndependent(user.id, { sort: "rating" }).then((cards) => cards.slice(0, 4)),
   ]);
   const consent = user.consent;
 
@@ -44,7 +50,7 @@ export default async function StudentHomePage() {
           <ConsentBanner status={consent.status} parentEmail={consent.parentEmail} blocked="book" />
         </div>
       )}
-      {!user.schoolId && (
+      {school && !user.schoolId && (
         <p className="muted mt-0 mb-6 text-sm">
           Your school is on the waitlist.{" "}
           {crossSchoolEnabled() ? "You can still meet tutors from other schools online." : "You'll be able to find tutors once it joins TierUp."}
@@ -63,7 +69,11 @@ export default async function StudentHomePage() {
               </ButtonLink>
             </div>
           ))}
-          <span className="muted text-xs">Marking a session complete confirms your tutor&apos;s service hours.</span>
+          <span className="muted text-xs">
+            {school
+              ? "Marking a session complete confirms your tutor's service hours."
+              : "Confirming a session releases your payment to the tutor."}
+          </span>
         </Card>
       )}
 
@@ -113,7 +123,7 @@ export default async function StudentHomePage() {
               r.id,
               <div key={r.id} className="flex flex-col gap-2">
                 {r.responses.map((x) => (
-                  <ResponseCard key={x.id} response={x} subjectId={r.subjectId} requestId={r.id} />
+                  <ResponseCard key={x.id} response={x} subjectId={r.subjectId} requestId={r.id} path={path} />
                 ))}
               </div>,
             ]),
@@ -121,14 +131,26 @@ export default async function StudentHomePage() {
         />
       </div>
 
-      <h3 className="mt-9 mb-3">Tutors for your classes</h3>
-      {tutors.length === 0 ? (
+      <h3 className="mt-9 mb-3">{school ? "Tutors for your classes" : "Independent tutors"}</h3>
+      {!school ? (
+        independentTutors.length === 0 ? (
+          <p className="muted m-0 text-sm">
+            No independent tutors for your subjects yet. <Link href="/find">Browse all tutors</Link>.
+          </p>
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+            {independentTutors.map((t) => (
+              <IndependentTutorCard key={t.id} tutor={t} />
+            ))}
+          </div>
+        )
+      ) : tutors.length === 0 ? (
         <p className="muted m-0 text-sm">
           No approved tutors for your classes yet. <Link href="/find?mode=request">Post a request</Link> and we&apos;ll
           notify them.
         </p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
           {tutors.map((t) => (
             <TutorMiniCard key={t.id} tutor={t} />
           ))}

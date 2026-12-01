@@ -4,16 +4,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { toActionResult } from "@/server/errors";
 import { requireOnboarded } from "@/server/policies/session";
+import { requirePathScope } from "@/server/scope";
 import { closeRequest, createRequest } from "@/server/services/requests";
 import { createReport, type reportSchema } from "@/server/services/reports";
 import { getOrCreatePreBookingThread } from "@/server/services/threads";
 import type { z } from "zod";
 
-export async function postRequestAction(input: { subjectId: string; description: string }) {
+export async function postRequestAction(input: { subjectId: string; description: string; meetPref?: "online" | "library" | "either" }) {
   const user = await requireOnboarded(["learner"]);
+  // The request goes to the active path's tutors.
+  const { path } = await requirePathScope(user);
   const result = await toActionResult(async () => {
-    const { notified } = await createRequest(user.id, input);
-    return { notified, toast: "Request posted to approved tutors" };
+    const { notified } = await createRequest(user.id, { ...input, path, meetPref: path === "independent" ? input.meetPref : undefined });
+    return { notified, toast: path === "independent" ? "Request posted to independent tutors" : "Request posted to approved tutors" };
   });
   if (result.ok) revalidatePath("/home");
   return result;

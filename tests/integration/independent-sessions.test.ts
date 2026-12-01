@@ -15,7 +15,7 @@ import { startCheckout, syncPayment } from "@/server/services/independent-bookin
 import * as ind from "@/server/services/independent-sessions";
 import { cancelSession, completeAndReview } from "@/server/services/lifecycle";
 import { tutorHours } from "@/server/services/hours";
-import { db, makeSubjects, resetDb } from "./helpers";
+import { db, makeSubjects, resetDb, profileCreate } from "./helpers";
 
 let pay: FakePaymentsProvider;
 let meet: FakeMeetProvider;
@@ -55,6 +55,7 @@ async function person(role: "learner" | "tutor", born = "2000-01-01", subjectId?
       ...(role === "tutor"
         ? {
             tutorStatus: { create: {} },
+            tutorProfiles: { create: profileCreate("independent") },
             independentTutor: {
               create: { baseRateCents: 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified", googleAccountEmail: `tia.${n}@gmail.com`, addToCalendar: true },
             },

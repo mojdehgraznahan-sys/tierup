@@ -191,7 +191,8 @@ export async function safetyReports(actor: Actor) {
       actions: r.actions,
       reporter: r.reporter ? displayName(r.reporter.name) : null,
       against: r.againstUser ? { id: r.againstUser.id, name: displayName(r.againstUser.name), tutor: r.againstUser.roles.includes("tutor"), paused: !!r.againstUser.tutorStatus?.paused } : null,
-      message: r.message?.body ?? null,
+      // What was actually sent, including any removed contact details.
+      message: r.message ? (r.message.originalBody ?? r.message.body) : null,
       threadId: r.threadId,
       subject: r.session?.subject.name ?? null,
       createdAt: r.createdAt,

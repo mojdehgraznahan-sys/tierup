@@ -7,13 +7,12 @@ vi.mock("@/server/email/send", () => ({
   sendEmailSafely: async (e: Email) => void sent.push(e),
 }));
 
-import { completeOnboarding } from "@/server/services/onboarding";
 import { addPath } from "@/server/services/paths";
 import { threadRole } from "@/server/services/messaging";
 import { tutorHours } from "@/server/services/hours";
 import * as m from "@/server/services/moderation";
 import type { OnboardingInput } from "@/lib/validation/onboarding";
-import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
+import { db, makeAccount, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb, signUp } from "./helpers";
 
 const NOW = new Date("2026-11-27T12:00:00Z");
 
@@ -50,7 +49,7 @@ describe("onboarding on the two paths", () => {
     const school = await makeSchool();
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("lea@gmail.test");
-    await completeOnboarding(account.id, {
+    await signUp(account.id, {
       role: "learner", firstName: "Lea", lastName: "L", school: { kind: "listed", schoolId: school.id }, grade: 10,
       subjectKeys: [algebra!.id], blocks: ["lunch"], format: "both", parentEmail: "parent@example.com",
     }, NOW);
@@ -60,7 +59,7 @@ describe("onboarding on the two paths", () => {
   it("an independent tutor gets active subjects with no school, no teacher approval rows and no teacher emails", async () => {
     const [algebra, sat] = await makeSubjects("Algebra II", "SAT Math");
     const account = await makeAccount("arun@gmail.test");
-    const result = await completeOnboarding(account.id, independent({ subjectKeys: [algebra!.id, sat!.id] }), NOW);
+    const result = await signUp(account.id, independent({ subjectKeys: [algebra!.id, sat!.id] }), NOW);
     expect(result.redirectTo).toBe("/dashboard/setup");
 
     const user = await db.user.findUniqueOrThrow({
@@ -71,7 +70,8 @@ describe("onboarding on the two paths", () => {
     expect(user.schoolId).toBeNull();
     expect(user.formats).toEqual(["online"]);
     expect(user).toMatchObject({ city: "Austin", region: "TX", timeZone: "America/Chicago", grade: null });
-    expect(user.independentTutor).toMatchObject({ baseRateCents: null, idVerificationStatus: "pending", lobbyEnabled: true });
+    // The rate is set on the "Rate & payout" step at sign-up; the ID check and payout account come after.
+    expect(user.independentTutor).toMatchObject({ baseRateCents: 2000, idVerificationStatus: "pending", payoutsEnabled: false, lobbyEnabled: true });
     expect(user.independentSubjects.map((s) => s.subjectId).sort()).toEqual([algebra!.id, sat!.id].sort());
     expect(user.tutorSubjects).toEqual([]);
     expect(user.tutorStatus).not.toBeNull();
@@ -85,10 +85,10 @@ describe("onboarding on the two paths", () => {
     try {
       const [algebra] = await makeSubjects("Algebra II");
       const account = await makeAccount("rosa@gmail.test");
-      await expect(completeOnboarding(account.id, independent({ birthDate: "2009-05-01", subjectKeys: [algebra!.id] }), NOW)).rejects.toThrow(
+      await expect(signUp(account.id, independent({ birthDate: "2009-05-01", subjectKeys: [algebra!.id] }), NOW)).rejects.toThrow(
         "Enter your parent's email.",
       );
-      await completeOnboarding(account.id, independent({ birthDate: "2009-05-01", subjectKeys: [algebra!.id], parentEmail: "mom@example.com" }), NOW);
+      await signUp(account.id, independent({ birthDate: "2009-05-01", subjectKeys: [algebra!.id], parentEmail: "mom@example.com" }), NOW);
       const consent = await db.parentConsent.findUniqueOrThrow({ where: { studentId: account.id } });
       expect(consent.status).toBe("pending");
       expect(sent).toHaveLength(1);
@@ -103,16 +103,16 @@ describe("onboarding on the two paths", () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("kid@gmail.test");
     await expect(
-      completeOnboarding(account.id, independent({ birthDate: "2011-01-01", subjectKeys: [algebra!.id], parentEmail: "p@example.com" }), NOW),
+      signUp(account.id, independent({ birthDate: "2011-01-01", subjectKeys: [algebra!.id], parentEmail: "p@example.com" }), NOW),
     ).rejects.toThrow("at least 16");
     delete process.env.INDEPENDENT_PATH;
-    await expect(completeOnboarding(account.id, independent({ subjectKeys: [algebra!.id] }), NOW)).rejects.toThrow("isn't open yet");
+    await expect(signUp(account.id, independent({ subjectKeys: [algebra!.id] }), NOW)).rejects.toThrow("isn't open yet");
   });
 
   it("an independent learner needs no school and gets no class-teacher digests", async () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("taylor@gmail.test");
-    const result = await completeOnboarding(
+    const result = await signUp(
       account.id,
       independent({ role: "learner", birthDate: "2000-01-01", subjectKeys: [algebra!.id], classes: { [algebra!.id]: { teacherEmail: "t@school.test" } } }),
       NOW,
@@ -147,7 +147,7 @@ describe("Settings › Your paths", () => {
     const school = await makeSchool();
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("taylor@gmail.test");
-    await completeOnboarding(account.id, independent({ role: "learner", birthDate: "2000-01-01", subjectKeys: [algebra!.id] }), NOW);
+    await signUp(account.id, independent({ role: "learner", birthDate: "2000-01-01", subjectKeys: [algebra!.id] }), NOW);
     await expect(addPath(account.id, { path: "school", schoolId: school.id })).rejects.toThrow("Pick your grade.");
     await addPath(account.id, { path: "school", schoolId: school.id, grade: 11 });
     const user = await db.user.findUniqueOrThrow({ where: { id: account.id }, include: { paths: true } });

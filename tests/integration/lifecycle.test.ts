@@ -148,14 +148,14 @@ describe("tutor wrap-up", () => {
     const w = await bookedWorld();
     await expect(tutorWrapUp(w.tutor.id, w.sessionId, { learnerShowedUp: true }, NOW)).rejects.toThrow(/once the session has started/);
     await expect(tutorWrapUp(w.learner.id, w.sessionId, { learnerShowedUp: true }, AFTER)).rejects.toThrow(/your own sessions/);
-    expect(await awaitingTutorWrapUp(w.tutor.id, AFTER)).toHaveLength(1);
+    expect(await awaitingTutorWrapUp(w.tutor.id, "school", AFTER)).toHaveLength(1);
 
     const { toast } = await tutorWrapUp(w.tutor.id, w.sessionId, { learnerShowedUp: true, feedback: "Came prepared" }, AFTER);
     expect(toast).toMatch(/saved/);
     const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: w.sessionId } });
     expect(s).toMatchObject({ status: "confirmed", learnerShowedUp: true, tutorFeedback: "Came prepared", tutorWrappedUpAt: AFTER });
     expect(await db.report.count()).toBe(0);
-    expect(await awaitingTutorWrapUp(w.tutor.id, AFTER)).toHaveLength(0);
+    expect(await awaitingTutorWrapUp(w.tutor.id, "school", AFTER)).toHaveLength(0);
     await expect(tutorWrapUp(w.tutor.id, w.sessionId, { learnerShowedUp: false }, AFTER)).rejects.toThrow(/already wrapped up/);
 
     // The learner can still review afterwards.
@@ -175,7 +175,7 @@ describe("tutor wrap-up", () => {
     expect(s.hourLog).toBeNull();
     const report = await db.report.findFirstOrThrow();
     expect(report).toMatchObject({ automatic: true, reporterId: w.tutor.id, againstUserId: w.learner.id, reason: "Tutor says the learner didn't show up: Waited 20 min" });
-    expect(await awaitingReview(w.learner.id, AFTER)).toHaveLength(0);
+    expect(await awaitingReview(w.learner.id, "school", AFTER)).toHaveLength(0);
     await expect(completeAndReview(w.learner.id, w.sessionId, { happened: "yes", stars: 5 }, AFTER)).rejects.toThrow(/already been wrapped up/);
   });
 

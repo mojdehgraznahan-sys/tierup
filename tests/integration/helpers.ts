@@ -74,7 +74,22 @@ export async function makeLearner(p: Person) {
 }
 
 /** An onboarded tutor with per-subject approval statuses. */
-export async function makeTutor(p: Person & { subjects: Record<string, "approved" | "pending" | "revoked">; paused?: boolean }) {
+/** A complete tutor profile for one path, as `tutorProfiles.create` data (SPEC §3: listed tutors need one). */
+export function profileCreate(path: "school" | "independent", name = "Tia Tutor") {
+  const [first, last] = name.split(" ");
+  return {
+    path,
+    displayName: last ? `${first} ${last[0]}.` : first!,
+    headline: "Algebra that finally clicks",
+    bio: "I got an A in this class last year and I like explaining it step by step.",
+    teachingStyles: ["step_by_step" as const],
+    locationText: path === "independent" ? "Austin, TX" : null,
+    completeness: 100,
+  };
+}
+
+/** An onboarded school tutor, with a complete school profile unless `profile: false`. */
+export async function makeTutor(p: Person & { subjects: Record<string, "approved" | "pending" | "revoked">; paused?: boolean; profile?: boolean }) {
   const u = await db.user.create({
     data: {
       email: p.email,
@@ -87,8 +102,44 @@ export async function makeTutor(p: Person & { subjects: Record<string, "approved
       consent: { create: { parentEmail: `parent+${p.email}`, token: `t-${p.email}`, status: p.consent ?? "approved" } },
       tutorStatus: { create: { paused: p.paused ?? false } },
       tutorSubjects: { create: Object.entries(p.subjects).map(([subjectId, status]) => ({ subjectId, status })) },
+      ...(p.profile === false ? {} : { tutorProfiles: { create: profileCreate("school", p.name ?? "Tia Tutor") } }),
     },
   });
   await addAvailability(u.id, p.schoolId, p.avail);
   return u;
+}
+
+// ─── Sign-up ────────────────────────────────────────────────────────────────
+
+import { completeOnboarding } from "@/server/services/onboarding";
+import type { OnboardingInput } from "@/lib/validation/onboarding";
+
+/** A profile that passes every check (SPEC §3). */
+export const TEST_PROFILE = {
+  displayName: "Tia T.",
+  headline: "Algebra that finally clicks",
+  bio: "I got an A in this class last year and I like explaining it step by step.",
+  teachingStyles: ["step_by_step" as const],
+};
+
+/**
+ * completeOnboarding with what v2 requires of tutors filled in, unless the test sets it: a valid profile,
+ * a school space (school path), and on the independent path how they meet (online) and a $20 rate. Tests about those rules call
+ * completeOnboarding directly.
+ */
+export function signUp(userId: string, input: OnboardingInput, now?: Date) {
+  const independent = input.path === "independent";
+  const tutor = input.role === "tutor";
+  return completeOnboarding(
+    userId,
+    {
+      ...input,
+      ...(tutor && !input.profile ? { profile: { ...TEST_PROFILE, ...(independent ? { locationText: "Austin, TX" } : {}) } } : {}),
+      // Every test school has a "Library" space.
+      ...(tutor && !independent && !input.schoolSpaces?.length ? { schoolSpaces: ["Library"] } : {}),
+      ...(independent && !input.meet ? { meet: "online" as const } : {}),
+      ...(independent && tutor && input.rateCents === undefined ? { rateCents: 2000 } : {}),
+    },
+    now,
+  );
 }

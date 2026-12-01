@@ -110,29 +110,50 @@ export function Field({ label, htmlFor, children }: { label: string; htmlFor?: s
 }
 
 /**
- * Logo mark ("Climber"): stairs with a student (pink) at the top and a tutor (gold) one step behind.
- * Stairs use currentColor so the mark follows the text color. Keep in sync with src/app/icon.svg.
+ * The Climber mark (public-site SPEC §2): an ink staircase with a student (pink) on top and a tutor (gold)
+ * one step behind. Keep in sync with src/app/icon.svg.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 190 200" className={className} aria-hidden focusable="false">
-      <path d="M7 186H52V141H96V97H140V54H182" fill="none" stroke="currentColor" strokeWidth="20" />
-      <circle cx="117" cy="67" r="15" fill="var(--color-accent)" />
-      <circle cx="160" cy="22" r="15" fill="var(--color-accent-2)" />
+    <svg viewBox="0 0 64 64" className={className} aria-hidden focusable="false">
+      <path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="var(--color-ink)" strokeWidth="7" />
+      <circle cx="53" cy="6" r="5" fill="var(--color-accent-2)" />
+      <circle cx="39" cy="20" r="5" fill="var(--color-accent)" />
     </svg>
   );
 }
 
-/** Logo mark + wordmark; `slogan` adds the pink "Team Up, TierUp" used in the logged-in header. */
-export function Wordmark({ slogan, href = "/" }: { slogan?: boolean; href?: string }) {
+/**
+ * The logo: Climber mark + "Tier" (ink) "Up" (pink) in Barlow Condensed, with "TEAM UP, TIERUP" underneath.
+ * Sizes: sm (34px mark), md (44px), or responsive (sm on phones, md from 760px, as on the public site).
+ * `slogan` is kept for older callers; the tagline now always shows unless `tagline={false}`.
+ */
+export function Wordmark({
+  href = "/",
+  size = "sm",
+  tagline = true,
+}: {
+  slogan?: boolean;
+  href?: string;
+  size?: "sm" | "md" | "responsive";
+  tagline?: boolean;
+}) {
+  const md = size === "md";
+  const r = size === "responsive";
   return (
-    <Link href={href} className="flex items-center gap-2 text-ink no-underline hover:text-ink">
-      <LogoMark className="h-8 w-auto" />
-      <span className="flex items-baseline gap-2.5">
-        <span className="h text-[22px]">
-          Tier<span className="text-accent-2-600">Up</span>
-        </span>
-        {slogan && <span className="hidden text-xs font-medium tracking-[.04em] text-accent-2-600 sm:inline">Team Up, TierUp</span>}
+    // No aria-label: the accessible name must contain the visible text (WCAG 2.5.3), so "home" is added for screen readers only.
+    <Link href={href} className={clsx("flex flex-none items-center gap-2 leading-none text-ink no-underline hover:text-ink", (md || r) && "min-[760px]:gap-2.5", md && "gap-2.5")}>
+      <LogoMark className={clsx("block flex-none", md ? "h-11 w-11" : "h-[34px] w-[34px]", r && "min-[760px]:h-11 min-[760px]:w-11")} />
+      <span className="flex flex-col">
+        <b className={clsx("font-[family-name:var(--font-wordmark)] leading-[.95] font-bold tracking-[.01em]", md ? "text-[34px]" : "text-[27px]", r && "min-[760px]:text-[34px]")}>
+          Tier<span className="text-accent-2">Up</span>
+          <span className="sr-only">, home</span>
+        </b>
+        {tagline && (
+          <small className={clsx("mt-1 whitespace-nowrap text-[8.5px] leading-none tracking-[.14em] uppercase", md && "mt-[5px] text-[10.5px]", r && "min-[760px]:mt-[5px] min-[760px]:text-[10.5px]")}>
+            Team Up, TierUp
+          </small>
+        )}
       </span>
     </Link>
   );
