@@ -261,6 +261,67 @@ cross-school matching (online only) is off. Meet, transcripts and AI summaries s
   "Google Meet". On the phone, the first path card starts above 667px (the spec says 288px).
 - Lighthouse mobile ≥ 95 (performance, accessibility, SEO), run locally against a production build.
 
+## 5b. Sign-in by path (M8, planned 2026-12-01)
+
+**Decided:** the **independent path signs in with Google, using a Gmail address only**. The **school path keeps both**
+ways in: the emailed sign-in link and "Continue with Google". Google is used **for authentication only**.
+
+**Why not Gmail-only for the whole app:**
+1. **Teachers can't be verified with Gmail.** School staff are recognised by their school email domain
+   (`staffEmailDomains`), which gives a teacher access to approvals, hours and reports for their school.
+2. **Many districts block outside apps for students' school Google accounts** (Google Workspace for Education, under
+   18), so a pilot would wait on each district's IT approving TierUp.
+3. **Not every student has a personal Gmail.** Making one is friction on the free path, and moves students to an account
+   the school doesn't manage.
+4. **The email link is safe enough at school.** School mailboxes are managed, and school sessions are free, in person and
+   overseen by teachers.
+
+The paid path is personal, outside any school, involves money and is moderated by TierUp, so a Google login (with
+Google's 2-step verification and account recovery) is the right bar there, and it keeps the two paths clearly apart.
+
+**Sign-in today** (`src/auth.ts`, `src/app/(public)/login/page.tsx`): Google or an email link, for any account. People sign
+in before they choose a path (onboarding), and can add the other path later in Settings. Google asks for
+`openid email profile` only, but the Prisma adapter stores Google's access, refresh and ID tokens in `Account`, and
+`allowDangerousEmailAccountLinking` joins a Google login to an email-link account with the same address. Meets come from
+TierUp's Workspace account, and the tutor's "Google" setting is just an email field, so no feature needs Google API access.
+
+**The plan:**
+1. **One rule:** `independentSignInOk(user, accounts)`, a pure function. It's true only when the account has a linked
+   Google login with a verified `@gmail.com` (or `@googlemail.com`) address. Every check below uses it.
+2. **Choosing the independent path requires it.** Sign-in still comes before the path choice, so the check sits where the
+   path is chosen:
+   - **Onboarding › Path:** "On my own" on an email-link account shows "The independent path uses Google sign-in with a
+     Gmail address" and a Continue with Google button. That button signs in with Google, links it, and returns to the
+     same step with the draft kept.
+   - **Settings › Add the independent path:** the same.
+   - **The server:** `completeOnboarding()` and adding a path refuse the independent path without it.
+3. **Every later sign-in uses Google.** The `signIn` callback turns away an email link for an account holding the
+   independent path ("Use Continue with Google"). It also refuses a non-Gmail Google login for those accounts.
+   School-only accounts keep both ways in.
+4. **Login by path:** the independent entry points (landing "Find a tutor →" and "Tutor for pay →", and Pricing) go to
+   `/login?path=independent`, which shows only Continue with Google and "Use your Gmail account". The general login page
+   keeps both options and explains the rule.
+5. **Google for authentication only:**
+   - **Scopes:** `openid email profile` with `prompt: "select_account"`. Google can't be told to show only Gmail
+     accounts, so the Gmail check runs on our server after Google answers.
+   - **No stored tokens:** wrap the adapter's `linkAccount` so it drops `access_token`, `refresh_token` and
+     `id_token`, keeping only the provider and account ID.
+   - **Verified email only:** require Google's `email_verified` before an existing account is linked.
+6. **Google Cloud (no code):** OAuth consent screen External, only the non-sensitive email and profile scopes (no Google
+   review needed), the production redirect URI `…/api/auth/callback/google`, and the app published.
+7. **Copy:** the Path card, For schools, Pricing, waitlist, parent consent page and email, and the Privacy draft all say the
+   paid path uses Google sign-in with a Gmail address, and that TierUp receives only the name and email.
+8. **Data and tests:**
+   - **Data:** no real users, so no migration. Demo independent users get a seeded Google `Account` row.
+   - **Unit tests:** the rule (Gmail vs other domains, unverified email, linking Gmail to a school-email account) and the
+     sign-in refusals.
+   - **Browser tests:** `signIn()` in `tests/e2e/helpers.ts` gains a `google: true` option that seeds the `Account` row,
+     because tests can't drive Google's real login page. New tests check that the email-link form is refused for an
+     independent account, and that the independent login shows only Google.
+9. **Rollout:** behind `INDEPENDENT_PATH` like the rest of the paid path. No database migration.
+
+**Watch:** some districts' mail filters quarantine sign-in emails. Test the email link with the pilot school's IT.
+
 ## 6. Milestones (match PROMPTS.md 2–8, renumbered for what's left)
 
 **Order:** M1 is done. **P (the public site) comes next**, before M2. Production currently shows the old school-only landing
@@ -313,6 +374,14 @@ Booking email with the location or Meet, "check in now" reminder, library direct
 Mobile layouts 1af, 2b, 2f, 2i, 2l and 375px pass. Contrast on the gold/pink tags. Playwright (set up in P) for the 4 onboardings,
 school booking, library + online booking, no-show refund, hours sign-off and T&S verify.
 **QA.md**: prototype vs app, screen by screen.
+
+**M8: Sign-in by path** (§5b, planned 2026-12-01)
+The independent path signs in with Google using a Gmail address only; the school path keeps the email link and Google.
+The rule `independentSignInOk()`; the check at onboarding's Path step, Settings › Add a path and on the server; the
+`signIn` callback refusing other sign-ins for independent accounts; `/login?path=independent`; no stored Google tokens;
+copy; tests.
+*Demo:* sign up for the independent path with a Gmail Google login; an email link is turned away for that account; a
+school account still signs in by email link and adds the independent path by linking Gmail.
 
 ---
 
@@ -392,6 +461,24 @@ production. Before it's flipped, these need to be true, or learners will be offe
    in **M4**. Turn the flag on after M4, or turn it on earlier with the library line removed from the site until then.
 4. Migrations deployed (`npm run db:deploy`) and the catalog seeded (`npm run db:seed:catalog`, which adds the libraries).
 5. Trust & Safety staffed: at least one `trust_safety` user added by an admin, and alert emails reaching them.
+6. **Google sign-in (M8):** the OAuth consent screen published with only the email and profile scopes, and the production
+   redirect URI added (§5b, step 6).
+
+**Decided: sign-in by path (2026-12-01, §5b)**
+- The independent path signs in with **Google using a Gmail address only**, and Google is used for authentication only (no
+  stored tokens, no extra scopes).
+- The **school path keeps both** the emailed sign-in link and Continue with Google. The app as a whole is **not** Gmail-only,
+  because teachers are verified by their school email domain, many districts block outside apps for students' school
+  Google accounts, and not every student has a Gmail.
+
+**Still open: sign-in (M8)**. These are my recommendations; I'll build to them unless you say otherwise.
+1. **Which addresses count:** `@gmail.com` and `@googlemail.com` only, not Google Workspace addresses (school accounts
+   often block outside apps, and Gmail keeps the paid path personal).
+2. **Accounts on both paths:** a school-email account adds the independent path by **linking a Gmail Google login**.
+   Emails keep going to the school address, and one person keeps one account. (The alternative: the account's own
+   email must be the Gmail, which in practice means a separate account for the paid path.)
+3. **Trust & Safety and admins:** unchanged for now (any sign-in). Requiring a TierUp Workspace Google login for them is
+   a later hardening step.
 
 **Still open: the app**
 1. **Q4:** the rate & payout step sends tutors to Stripe, and also offers "Finish payout later" (the tutor stays hidden until
@@ -417,7 +504,7 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
 
 ## 10. Progress
 
-**Next session: start from `NEXT-STEPS.md`** (handoff for M4–M7, written 2026-12-01).
+**Next session: start from `NEXT-STEPS.md`.** M1–M7 are done and pushed. **Next: M8, sign-in by path (§5b).**
 
 
 - **M1 done (2026-11-30, not committed):** migrations `two_paths_v2` and `school_spaces`, Fairfax libraries in the catalog,

@@ -8,7 +8,7 @@ the next session needs to finish M4–M7 without re-deriving context or re-askin
 ```
 Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN.md §5a–§10 and
 design_handoff_tierup/2026-11-30/SPEC.md. Don't re-ask anything listed under "Decisions already made".
-All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN.md §10 (Progress) up to date
+Start with milestone M8 (sign-in by path), PLAN.md §5b. Keep PLAN.md §10 (Progress) up to date
 as you go, run the full checks before saying a milestone is done, and don't commit until I ask.
 ```
 
@@ -36,10 +36,11 @@ Older handoffs (`design_handoff_tierup/*.md`, `2026-11-27/`) are background only
 | M5 | Done | Sessions page, confirm-it-happened, dashboards |
 | M6 | Done | Staff and Trust & Safety deltas |
 | M7 | Done | Notifications, mobile, accessibility, end-to-end tests, QA against the prototype |
+| **M8** | **Next** | Sign-in by path: the independent path uses Google with a Gmail address only (PLAN.md §5b) |
 
 Checks at the end of M7: 354 vitest tests and 39 Playwright checks pass; `tsc` and `eslint .` are clean. M4–M6 are committed (6ec524d); M7 isn't yet.
 
-**All seven milestones are done.** What's left is under "Smaller leftovers" and "Waiting on the user" below, plus QA.md › Not compared.
+**M1–M7 are done.** Next is **M8** (below). Also left: "Smaller leftovers" and "Waiting on the user", plus QA.md › Not compared.
 
 ## Decisions already made (don't re-ask)
 
@@ -228,6 +229,28 @@ The original M7 brief, for reference:
   The sign-in trick is under "Working notes" below.
 - **QA.md:** open the prototype next to the app, compare them screen by screen, and fix each difference or explain why it's
   intentional. Carry over the deliberate ones from PLAN.md §10.
+
+## M8: sign-in by path (PLAN.md §5b)
+
+The independent path signs in with **Google using a Gmail address only**; the school path keeps the email link and
+Google. Google is for authentication only. The full plan, the reasons, and the three open choices (with my defaults) are in
+PLAN.md §5b and §8 › "Still open: sign-in (M8)".
+
+- **The rule:** `independentSignInOk(user, accounts)`, a verified `@gmail.com` / `@googlemail.com` Google login linked to
+  the account.
+- **Where it's checked:** onboarding's Path step (with a Continue with Google button that links and returns), Settings › Add
+  the independent path, and `completeOnboarding()` / adding a path on the server.
+- **Sign-in:** the `signIn` callback in `src/auth.ts` turns away email links and non-Gmail Google logins for accounts
+  holding the independent path. `/login?path=independent` shows only Google.
+- **Authentication only:** wrap the Prisma adapter's `linkAccount` so no Google tokens are stored, add
+  `prompt: "select_account"`, and require `email_verified` before linking.
+- **Copy:** the Path card, For schools, Pricing, waitlist, parent consent page and email, and the Privacy draft.
+- **Tests:** unit tests for the rule and the refusals; `signIn(page, baseURL, email, { google: true })` in
+  `tests/e2e/helpers.ts` seeds the Google `Account` row; browser tests for both refusals and the Google-only login.
+- **No code:** the Google OAuth consent screen (PLAN.md §8, launch checklist item 6).
+
+**Demo:** sign up for the independent path with a Gmail Google login; an email link is turned away for that account; a
+school account still signs in by email link and adds the independent path by linking Gmail.
 
 ## Smaller leftovers (fold into the milestones above)
 
