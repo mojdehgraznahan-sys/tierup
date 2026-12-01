@@ -541,9 +541,12 @@ model ParentConsent {
 }
 
 model TutorStatus {
-  tutorId   String  @id
-  paused    Boolean @default(false)
-  weeklyCap Int     @default(3)
+  tutorId           String  @id
+  /// Paused by school staff: hidden on the school path, and school sessions cancelled (pauses are per path).
+  paused            Boolean @default(false)
+  /// Paused by Trust & Safety: hidden on the independent path, and paid sessions cancelled and refunded.
+  pausedIndependent Boolean @default(false)
+  weeklyCap         Int     @default(3)
 
   tutor User @relation(fields: [tutorId], references: [id], onDelete: Cascade)
 }

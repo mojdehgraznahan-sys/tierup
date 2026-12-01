@@ -58,10 +58,19 @@ describe("logging hours", () => {
     expect(before).toMatchObject({ approved: 1, pending: 0, goal: 30, yearLabel: "2026–27" });
 
     expect((await logHours(w.tutor.id, done.id, NOW)).toast).toBe("0.75h sent to your teacher for sign-off");
+    // Rule 8: not confirmed by the learner and no check-ins, so nothing to back the hours yet.
+    expect(before.rows.find((r) => r.sessionId === endedUnreviewed.id)!.backing).toBeNull();
+    await expect(logHours(w.tutor.id, endedUnreviewed.id, NOW)).rejects.toThrow(/confirms the session happened, or if you both checked in/);
+    // Only one side checked in: still not enough.
+    await db.tutoringSession.update({ where: { id: endedUnreviewed.id }, data: { tutorCheckInAt: endedUnreviewed.startsAt } });
+    await expect(logHours(w.tutor.id, endedUnreviewed.id, NOW)).rejects.toThrow(/both checked in/);
+    // Both checked in: that backs the hours.
+    await db.tutoringSession.update({ where: { id: endedUnreviewed.id }, data: { learnerCheckInAt: endedUnreviewed.startsAt } });
     await logHours(w.tutor.id, endedUnreviewed.id, NOW);
     const after = await tutorHours(w.tutor.id, NOW);
     expect(after.pending).toBe(1.75);
-    expect(after.rows.find((r) => r.sessionId === done.id)).toMatchObject({ status: "logged", hours: 0.75, learnerConfirmed: true });
+    expect(after.rows.find((r) => r.sessionId === done.id)).toMatchObject({ status: "logged", hours: 0.75, learnerConfirmed: true, backing: "confirmed" });
+    expect(after.rows.find((r) => r.sessionId === endedUnreviewed.id)).toMatchObject({ status: "logged", learnerConfirmed: false, backing: "checked_in" });
 
     expect((await unlogHours(w.tutor.id, done.id, NOW)).toast).toBe("0.75h removed from your log");
     expect((await tutorHours(w.tutor.id, NOW)).pending).toBe(1);

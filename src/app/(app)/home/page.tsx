@@ -8,12 +8,12 @@ import { TutorMiniCard } from "@/components/discovery/tutor-card";
 import { IndependentTutorCard } from "@/components/discovery/independent-browse";
 import { browseIndependent } from "@/server/services/independent-booking";
 import { requirePathScope } from "@/server/scope";
-import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
+import { ButtonLink, Card } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { tutorsForMyClasses } from "@/server/services/discovery";
 import { myOpenRequests } from "@/server/services/requests";
 import { awaitingReview, upcomingForLearner } from "@/server/services/sessions";
-import { joinWindow, sessionFormatLabel } from "@/lib/format";
+import { UpcomingRow } from "@/components/sessions/upcoming-row";
 import { longDate } from "@/lib/time";
 import { firstName } from "@/lib/names";
 
@@ -32,6 +32,7 @@ export default async function StudentHomePage() {
     school ? [] : browseIndependent(user.id, { sort: "rating" }).then((cards) => cards.slice(0, 4)),
   ]);
   const consent = user.consent;
+  const renderedAt = Date.now();
 
   return (
     <div className="flex flex-col">
@@ -80,34 +81,9 @@ export default async function StudentHomePage() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
         <Card blueprint kicker="Upcoming sessions" className="gap-3">
           {upcoming.length === 0 && <span className="muted text-[13px]">Nothing booked yet.</span>}
-          {upcoming.map((s) => {
-            const join = joinWindow(s.startsAt, s.durationMin);
-            return (
-              <div key={s.id} className="flex flex-col gap-1.5 border-t border-divider py-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Link href={`/sessions/${s.threadId}`} className="h text-lg text-ink no-underline hover:text-accent-700">
-                    {s.subjectName} · {s.when}
-                  </Link>
-                  <Tag tone="neutral">{sessionFormatLabel(s.format)}</Tag>
-                </div>
-                <div className="muted flex items-center justify-between gap-2 text-[13px]">
-                  <span>
-                    with {s.tutorName} · {s.where}
-                  </span>
-                  {s.meetUrl &&
-                    (join.open ? (
-                      <a href={s.meetUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                        Join Meet
-                      </a>
-                    ) : (
-                      <span className="btn btn-primary" aria-disabled="true" title="The Meet link opens 10 minutes before the session">
-                        Join Meet
-                      </span>
-                    ))}
-                </div>
-              </div>
-            );
-          })}
+          {upcoming.map((s) => (
+            <UpcomingRow key={s.id} s={{ ...s, otherName: s.tutorName }} renderedAt={renderedAt} />
+          ))}
         </Card>
 
         <OpenRequests

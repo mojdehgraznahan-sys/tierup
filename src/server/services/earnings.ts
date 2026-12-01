@@ -1,4 +1,5 @@
 import "server-only";
+import { checkInState } from "@/server/services/checkin";
 import { db } from "@/server/db";
 import { getPayments } from "@/server/integrations/payments";
 import { instantFeeCents, isPayoutDay, nextPayoutDay, payoutKey, tutorShareCents, type CalendarDay } from "@/server/policies/independent";
@@ -202,6 +203,10 @@ async function todaySessions(tutorId: string, tz: string, now: Date) {
       meetUrl: s.meetUrl,
       startsAt: s.startsAt,
       durationMin: s.durationMin,
+      format: s.format,
+      /** Library sessions: where, and check-in instead of a Meet. */
+      location: s.location,
+      checkIn: checkInState(s, tutorId, tz),
     }));
 }
 

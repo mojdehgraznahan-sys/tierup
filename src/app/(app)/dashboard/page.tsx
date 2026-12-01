@@ -15,9 +15,11 @@ import { requirePathScope } from "@/server/scope";
 import { tutorHours } from "@/server/services/hours";
 import { tutorInbox } from "@/server/services/requests";
 import { awaitingTutorWrapUp, tutorWeekCount, upcomingForTutor } from "@/server/services/sessions";
-import { joinWindow, sessionFormatLabel, timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/format";
+import { UpcomingRow } from "@/components/sessions/upcoming-row";
 import { firstName } from "@/lib/names";
 import { ProfileLinks } from "@/components/dashboard/profile-links";
+import { ProfileStrength } from "@/components/dashboard/profile-strength";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -62,6 +64,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
     awaitingTutorWrapUp(user.id, "school"),
   ]);
   const consent = user.consent;
+  const renderedAt = Date.now();
   const cap = user.tutorStatus?.weeklyCap ?? 3;
   const pct = Math.min(100, (hours.approved / hours.goal) * 100);
 
@@ -100,6 +103,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
         </Card>
       )}
 
+      <ProfileStrength tutorId={user.id} path="school" />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
         <Card blueprint kicker={`Service hours · ${hours.yearLabel}`} className="gap-2.5 p-5">
           <div className="flex items-baseline gap-2">
@@ -133,40 +137,16 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
 
         <Card kicker="Your upcoming sessions" className="gap-2.5 p-5">
           {upcoming.length === 0 && <span className="muted border-t border-divider pt-2.5 text-[13px]">Nothing booked yet.</span>}
-          {upcoming.map((s) => {
-            const join = joinWindow(s.startsAt, s.durationMin);
-            const started = s.startsAt.getTime() <= Date.now();
-            return (
-              <div key={s.id} className="flex flex-col gap-1 border-t border-divider py-2.5">
-                <div className="flex justify-between gap-2">
-                  <Link href={`/sessions/${s.threadId}`} className="font-semibold text-ink no-underline hover:text-accent-700">
-                    {s.when} · {s.subjectName}
-                  </Link>
-                  <Tag tone="neutral">{sessionFormatLabel(s.format)}</Tag>
-                </div>
-                <div className="muted flex items-center justify-between gap-2 text-[13px]">
-                  <span>
-                    with {s.learnerName} · {s.where}
-                  </span>
-                  {s.meetUrl &&
-                    (join.open ? (
-                      <a href={s.meetUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                        Join Meet
-                      </a>
-                    ) : (
-                      <span className="btn btn-primary" aria-disabled="true" title="The Meet link opens 10 minutes before the session">
-                        Join Meet
-                      </span>
-                    ))}
-                </div>
-                {started && (
-                  <Link href={`/sessions/${s.threadId}`} className="self-start text-[13px]">
-                    Log session notes →
-                  </Link>
-                )}
-              </div>
-            );
-          })}
+          {upcoming.map((s) => (
+            <div key={s.id} className="flex flex-col">
+              <UpcomingRow s={{ ...s, otherName: s.learnerName }} renderedAt={renderedAt} titleClass="font-semibold" />
+              {s.startsAt.getTime() <= renderedAt && (
+                <Link href={`/sessions/${s.threadId}`} className="self-start pb-2 text-[13px]">
+                  Log session notes →
+                </Link>
+              )}
+            </div>
+          ))}
           <span className="muted text-xs">
             {weekCount} of {cap} sessions booked this week.
           </span>

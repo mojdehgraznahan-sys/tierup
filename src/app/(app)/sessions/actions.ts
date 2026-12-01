@@ -7,6 +7,7 @@ import { requireOnboarded } from "@/server/policies/session";
 import { cancelSession, completeAndReview, saveTutorNotes, tutorWrapUp, type reviewSchema, type tutorWrapUpSchema } from "@/server/services/lifecycle";
 import { sendMessage } from "@/server/services/messaging";
 import { notAFit } from "@/server/services/independent-sessions";
+import { checkIn } from "@/server/services/checkin";
 import { addMicClip, stopTranscribing } from "@/server/services/transcripts";
 import { UserError } from "@/server/errors";
 
@@ -63,6 +64,14 @@ export async function uploadTranscriptClipAction(sessionId: string, form: FormDa
 export async function stopTranscribingAction(sessionId: string) {
   const user = await requireOnboarded(["learner", "tutor"]);
   const result = await toActionResult(() => stopTranscribing(user.id, sessionId));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** In person: "I'm here: check in". */
+export async function checkInAction(sessionId: string) {
+  const user = await requireOnboarded(["learner", "tutor"]);
+  const result = await toActionResult(() => checkIn(user.id, sessionId));
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }

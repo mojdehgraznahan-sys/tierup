@@ -8,10 +8,15 @@ import { bookingEmail, parentBookingEmail } from "@/server/email/templates";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 import { hasParentConsent, parentEmailFor, schoolOnlineEnabled } from "@/server/policies/rules";
+import { assertSchoolBooking, offeredSpaces, SCHOOL_HOURS } from "@/server/policies/school-booking";
+import { checkInState } from "@/server/services/checkin";
+import { whenText } from "@/server/services/independent-sessions";
 import { sessionWhen } from "@/server/services/sessions";
 import { cellState, SESSION_MINUTES, WEEKS_AHEAD, weekParam, type CellState } from "@/lib/booking";
 import { planTranscript } from "@/server/services/transcripts";
 import { displayName } from "@/lib/names";
+import { directionsUrl } from "@/lib/places";
+import { DEFAULT_TZ } from "@/lib/windows";
 import { minuteOfDay, slotInstant, weekStart, WEEKDAYS, zonedDate } from "@/lib/time";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
@@ -50,7 +55,9 @@ async function loadContext(client: Prisma.TransactionClient, learnerId: string, 
   const key = (weekday: number, minute: number) => `${weekday}-${minute}`;
   const tutorFree = new Set(tutor.availability.map((a) => key(a.weekday, a.slot.startMinute)));
   const learnerFree = new Set(learner.availability.map((a) => key(a.weekday, a.slot.startMinute)));
-  const rows = (learner.school ?? tutor.school)?.slots.filter((s) => s.block !== "weekend") ?? [];
+  // In person at school happens in school hours; evenings only show when online is possible (SCHOOL_ONLINE).
+  const rows =
+    (learner.school ?? tutor.school)?.slots.filter((s) => (formats.includes("online") ? s.block !== "weekend" : SCHOOL_HOURS.includes(s.block))) ?? [];
 
   return {
     learner,
@@ -58,7 +65,8 @@ async function loadContext(client: Prisma.TransactionClient, learnerId: string, 
     formats,
     rows,
     bothFree: (weekday: number, minute: number) => tutorFree.has(key(weekday, minute)) && learnerFree.has(key(weekday, minute)),
-    spaces: formats.includes("in_person") ? (tutor.school?.approvedSpaces ?? []) : [],
+    // The tutor's own spaces at the shared school (rule 1).
+    spaces: formats.includes("in_person") ? offeredSpaces(learner.school?.approvedSpaces ?? [], tutor.schoolSpaces) : [],
   };
 }
 
@@ -113,6 +121,7 @@ export async function bookingGrid(learnerId: string, tutorId: string, weekParamR
     subjects: ctx.tutor.tutorSubjects.map((ts) => ({ id: ts.subjectId, name: ts.subject.name })),
     formats: ctx.formats,
     spaces: ctx.spaces,
+    schoolName: ctx.learner.school?.name ?? null,
     rows: ctx.rows.map((r) => ({ label: r.label, startMinute: r.startMinute })),
     days,
     cells,
@@ -159,15 +168,17 @@ export async function createBooking(learnerId: string, raw: z.input<typeof booki
     const subject = ctx.tutor.tutorSubjects.find((ts) => ts.subjectId === input.subjectId);
     if (!subject) throw new UserError("This tutor isn't approved for that subject.");
 
-    // Format and place (BACKEND.md › Cross-school / In person).
-    if (!ctx.formats.includes(input.format)) {
-      throw new UserError(input.format === "in_person" ? "In-person sessions need you both at the same school." : "Online isn't available with this tutor.");
-    }
-    let location: string | null = null;
-    if (input.format === "in_person") {
-      if (!input.location || !ctx.spaces.includes(input.location)) throw new UserError("Pick one of your school's approved spaces.");
-      location = input.location;
-    }
+    // Rule 1: an approved space the tutor meets in, school hours, same school, online only with SCHOOL_ONLINE.
+    const { location } = assertSchoolBooking({
+      learnerSchoolId: ctx.learner.schoolId,
+      tutorSchoolId: ctx.tutor.schoolId,
+      school: ctx.learner.school,
+      tutorSpaces: ctx.tutor.schoolSpaces,
+      format: input.format,
+      location: input.location,
+      startsAt,
+    });
+    if (!ctx.formats.includes(input.format)) throw new UserError("Online isn't available with this tutor.");
 
     // The time must be a real slot on the grid, open for both, within the booking window.
     const week = weekStart(startsAt);
@@ -222,6 +233,7 @@ export async function createBooking(learnerId: string, raw: z.input<typeof booki
         durationMin: SESSION_MINUTES,
         format: input.format,
         location,
+        locationKind: input.format === "online" ? "online" : "school_space",
         status: "confirmed",
       },
       include: {
@@ -299,25 +311,47 @@ export async function createBooking(learnerId: string, raw: z.input<typeof booki
   return { sessionId: session.id, threadId: session.threadId };
 }
 
-/** The confirmation screen for a participant. */
+/** The confirmation screen for a participant: a school space, a library, or an online session (SPEC §4). */
 export async function bookedView(userId: string, sessionId: string) {
   const s = await db.tutoringSession.findFirst({
     where: { id: sessionId, OR: [{ learnerId: userId }, { tutorId: userId }] },
-    include: { subject: true, tutor: true, learner: { include: { school: { include: { slots: true } } } } },
+    include: {
+      subject: true,
+      tutor: true,
+      learner: { include: { school: { include: { slots: true } } } },
+      publicPlace: true,
+    },
   });
   if (!s) return null;
-  const labels = new Map((s.learner.school?.slots ?? []).map((sl) => [sl.startMinute, sl.label]));
   const asLearner = s.learnerId === userId;
+  const me = asLearner ? s.learner : s.tutor;
+  const independent = s.path === "independent";
+  const labels = new Map((s.learner.school?.slots ?? []).map((sl) => [sl.startMinute, sl.label]));
+  const kind = s.format === "online" ? "online" : s.locationKind === "public_place" ? "library" : "school_space";
+  const total = (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0);
   return {
     id: s.id,
     threadId: s.threadId,
+    path: s.path,
+    asLearner,
+    tutorId: s.tutorId,
     otherName: displayName(asLearner ? s.tutor.name : s.learner.name),
+    tutorName: displayName(s.tutor.name),
     subjectName: s.subject.name,
-    when: sessionWhen(s.startsAt, labels),
+    when: independent ? whenText(s.startsAt, s.durationMin, me.timeZone ?? DEFAULT_TZ) : sessionWhen(s.startsAt, labels),
+    startsAt: s.startsAt,
     durationMin: s.durationMin,
-    format: s.format,
+    kind,
     location: s.location,
+    schoolName: s.learner.school?.name ?? null,
+    place: s.publicPlace ? { name: s.publicPlace.name, directionsUrl: directionsUrl(s.publicPlace) } : null,
     meetUrl: s.meetUrl,
     status: s.status,
-  };
+    /** Independent: still waiting for payment (the page sends the learner back to checkout). */
+    awaitingPayment: independent && s.paymentStatus === "pending",
+    paid: independent && ["held", "captured"].includes(s.paymentStatus) ? { totalCents: total, paymentRef: s.paymentRef } : null,
+    /** A parent pays for (and can see the check-ins of) an under-18 learner's session. */
+    parentSees: independent && !!s.payToken,
+    checkIn: s.status !== "cancelled" ? checkInState(s, userId, me.timeZone) : null,
+  } as const;
 }

@@ -4,16 +4,28 @@ import { ActionButton } from "@/components/staff/action-button";
 import { PartialRefund } from "@/components/safety/partial-refund";
 import { Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
-import { reviewQueue, safetyReports, safetySessionLog } from "@/server/services/trust-safety";
+import { idChecks, reviewQueue, safetyReports, safetySessionLog } from "@/server/services/trust-safety";
 import { timeAgo } from "@/lib/format";
-import { dismissReportAction, pauseAction, refundFullAction, releaseAction, unpauseAction, warnAction } from "./actions";
+import {
+  dismissReportAction,
+  hideProfileAction,
+  pauseAction,
+  refundFullAction,
+  rejectIdAction,
+  releaseAction,
+  unhideProfileAction,
+  unpauseAction,
+  verifyIdAction,
+  warnAction,
+} from "./actions";
 
 export const metadata: Metadata = { title: "Trust & Safety" };
 
-type Tab = "reviews" | "reports" | "log";
+type Tab = "reviews" | "reports" | "ids" | "log";
 const TABS: [Tab, string][] = [
   ["reviews", "Refund reviews"],
   ["reports", "Reports"],
+  ["ids", "ID checks"],
   ["log", "Sessions"],
 ];
 type Props = { searchParams: Promise<{ tab?: string }> };
@@ -25,7 +37,7 @@ const time = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", mi
 export default async function SafetyPage({ searchParams }: Props) {
   const actor = await requireOnboarded(["trust_safety"]);
   const raw = (await searchParams).tab;
-  const tab: Tab = raw === "reports" || raw === "log" ? raw : "reviews";
+  const tab: Tab = raw === "reports" || raw === "log" || raw === "ids" ? raw : "reviews";
   const [reviews, reports] = await Promise.all([reviewQueue(actor), safetyReports(actor)]);
   const openReports = reports.filter((r) => r.status === "new").length;
 
@@ -48,6 +60,7 @@ export default async function SafetyPage({ searchParams }: Props) {
       </div>
       {tab === "reviews" && <Reviews reviews={reviews} />}
       {tab === "reports" && <Reports reports={reports} />}
+      {tab === "ids" && <IdChecks actor={actor} />}
       {tab === "log" && <Log actor={actor} />}
     </div>
   );
@@ -152,6 +165,20 @@ function Reports({ reports }: { reports: Awaited<ReturnType<typeof safetyReports
                   Pause tutor
                 </ActionButton>
               ))}
+            {r.against?.tutor &&
+              r.against.hasProfile &&
+              (r.against.profileHidden ? (
+                <ActionButton action={unhideProfileAction.bind(null, r.id)} variant="ghost">
+                  Unhide profile
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  action={hideProfileAction.bind(null, r.id)}
+                  confirm={`Hide ${r.against.name}'s profile? Learners can't find or book them until you unhide it. Booked sessions stay on.`}
+                >
+                  Hide profile
+                </ActionButton>
+              ))}
             {r.threadId && (
               <Link href={`/sessions/${r.threadId}`} className="ml-auto text-[13px]">
                 Read the chat →
@@ -175,7 +202,7 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="text-left">
-            {["When (Eastern)", "Tutor → learner", "Subject", "Status", "Payment", "Meet", ""].map((h) => (
+            {["When (Eastern)", "Tutor → learner", "Subject", "Where", "Status", "Payment", "Meet or check-ins", ""].map((h) => (
               <th key={h} scope="col" className="py-2 pr-3 font-semibold">
                 {h}
               </th>
@@ -190,11 +217,26 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
                 {s.tutor} → {s.learner}
               </td>
               <td className="pr-3">{s.subject}</td>
+              <td className="pr-3">{s.where}</td>
               <td className="pr-3">{s.status}</td>
               <td className="pr-3">
                 {PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus} · {money(s.totalCents)}
               </td>
-              <td className="pr-3">{s.meetUrl ? `single-use${s.attended ? ` · ${s.attended} joins` : ""}` : "—"}</td>
+              <td className="pr-3 text-xs">
+                {s.meetUrl ? (
+                  <span className="font-mono">
+                    {s.meetUrl.replace(/^https?:\/\//, "")}
+                    {s.attended ? ` · ${s.attended} joins` : ""}
+                  </span>
+                ) : s.checkIn ? (
+                  <>
+                    {s.learner} {s.checkIn.learner ?? "—"} · {s.tutor} {s.checkIn.tutor ?? "—"}
+                    {s.checkIn.flagged ? " · possible no-show" : ""}
+                  </>
+                ) : (
+                  "—"
+                )}
+              </td>
               <td>
                 <Link href={`/sessions/${s.threadId}`}>Chat →</Link>
               </td>
@@ -202,6 +244,69 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const ID_TAG = { pending: ["Pending", "neutral"], failed: ["Rejected", "outline"], verified: ["Verified", "accent-2"] } as const;
+
+/** SPEC §6: ID checks. Tutor, area, rate, payout set, Google connected, status; Verify / Reject. */
+async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarded>> }) {
+  const rows = await idChecks(actor);
+  if (!rows.length) return <p className="muted m-0">No independent tutors yet.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] text-sm">
+        <thead>
+          <tr className="text-left">
+            {["Tutor", "Area", "Rate", "Payout set", "Google", "Status", ""].map((h) => (
+              <th key={h} scope="col" className="py-2 pr-3 font-semibold">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((t) => (
+            <tr key={t.id} className="border-t border-divider align-top">
+              <td className="py-2 pr-3">
+                <Link href={`/tutors/${t.id}?path=independent`}>{t.name}</Link>
+              </td>
+              <td className="py-2 pr-3">{t.area ?? "—"}</td>
+              <td className="py-2 pr-3">{t.rateCents ? `$${t.rateCents / 100}/hr` : "—"}</td>
+              <td className="py-2 pr-3">{t.payoutSet ? "✓ Yes" : "Not yet"}</td>
+              <td className="py-2 pr-3">{t.googleConnected ? "✓ Connected" : "Optional"}</td>
+              <td className="py-2 pr-3">
+                <Tag tone={ID_TAG[t.idStatus][1]}>{ID_TAG[t.idStatus][0]}</Tag>
+                <span className="muted mt-1 block text-xs">
+                  {t.idStatus !== "verified"
+                    ? t.idStarted
+                      ? "Stripe Identity check started"
+                      : "Hasn't started the ID check"
+                    : t.listed
+                      ? "Verified · listed"
+                      : `Verified · hidden until setup done (${t.missing.join(", ")})`}
+                </span>
+              </td>
+              <td className="py-2 text-right whitespace-nowrap">
+                {t.idStatus !== "verified" && (
+                  <ActionButton action={verifyIdAction.bind(null, t.id)} variant="primary" confirm={`Mark ${t.name}'s ID as verified?`}>
+                    Verify
+                  </ActionButton>
+                )}{" "}
+                {t.idStatus !== "failed" && (
+                  <ActionButton action={rejectIdAction.bind(null, t.id)} variant="ghost" confirm={`Reject ${t.name}'s ID check? They'll be asked to try again.`}>
+                    Reject
+                  </ActionButton>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted text-xs">
+        Stripe Identity sets most results on its own. Verify or reject by hand after reviewing a result in the Stripe Dashboard.
+      </p>
     </div>
   );
 }

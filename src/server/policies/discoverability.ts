@@ -64,7 +64,8 @@ export function discoverableIndependentTutor(now = new Date()): Prisma.UserWhere
     },
     AND: [
       { OR: [{ birthDate: { lte: adultCutoff(now) } }, { consent: { is: { status: "approved" } } }] },
-      { OR: [{ tutorStatus: { is: null } }, { tutorStatus: { is: { paused: false } } }] },
+      // Pauses are per path: only a Trust & Safety pause hides a tutor here.
+      { OR: [{ tutorStatus: { is: null } }, { tutorStatus: { is: { pausedIndependent: false } } }] },
     ],
   };
 }

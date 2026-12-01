@@ -27,6 +27,8 @@ export function CompletedSessions({ rows }: { rows: CompletedRow[] }) {
 
   const toggle = (row: CompletedRow) => {
     if (row.status === "approved" || row.status === "rejected") return flash(LOCKED_TOAST[row.status]);
+    // Rule 8: the learner's confirmation or both check-ins back the hours.
+    if (row.status === "unlogged" && !row.backing) return flash(`Waiting for ${row.learnerName} to confirm the session happened`);
     const logged = row.status === "unlogged";
     startTransition(async () => {
       setOptimistic({ id: row.sessionId, logged });
@@ -68,7 +70,8 @@ export function CompletedSessions({ rows }: { rows: CompletedRow[] }) {
               </b>
               <span className="muted text-xs">
                 {row.dateText}
-                {!row.learnerConfirmed && row.status !== "approved" && " · learner hasn't confirmed yet"}
+                {row.status !== "approved" &&
+                  (row.backing === "checked_in" ? " · you both checked in" : !row.backing ? " · learner hasn't confirmed yet" : "")}
               </span>
             </span>
             <span id={`hrs-${row.sessionId}`}>{statusTag(row)}</span>

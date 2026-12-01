@@ -22,7 +22,7 @@ const SAFETY = [
 /** The independent (paid) path: no school, so the safety story is different. */
 const INDEPENDENT_SAFETY = [
   "Independent tutors pass an ID check before anyone can book them.",
-  "Paid sessions happen only online, on a private, one-time Google Meet.",
+  "Paid sessions happen online, on a private, one-time Google Meet, or in person at a public library, never at someone's home. Both people check in when they arrive.",
   "TierUp's safety team can see every chat, and anyone can report a problem.",
   "Payment is held until the session happens, and refunds are reviewed by TierUp.",
 ];

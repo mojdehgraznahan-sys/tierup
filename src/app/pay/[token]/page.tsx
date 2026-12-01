@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicHeader } from "@/components/app/public-header";
 import { PaymentForm } from "@/components/checkout/payment-form";
-import { CHECKOUT_NOTES, CheckoutSummary, totalLabel } from "@/components/checkout/summary";
+import { checkoutNotes, CheckoutSummary, totalLabel } from "@/components/checkout/summary";
 import { Card, Tag } from "@/components/ui/primitives";
 import { checkoutView, clientSecretFor, syncPayment } from "@/server/services/independent-booking";
 
@@ -35,13 +35,32 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
         {paid && (
           <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
             <Tag tone="accent">✓ Paid · {totalLabel(v.totalCents)}</Tag>
-            Thank you. {v.learnerName} is booked, and the Google Meet link is on its way.
+            Thank you. {v.learnerName} is booked{v.online ? ", and the Google Meet link is on its way" : ` at ${v.where}`}.
           </p>
         )}
         {v.status === "cancelled" && (
           <p className="m-0 border border-divider bg-accent-100 px-3 py-2 text-sm">
             This request has expired or was cancelled.{v.paymentStatus === "refunded" ? " The payment was refunded." : " Nothing was charged."}
           </p>
+        )}
+        {paid && v.place && (
+          <Card className="gap-2 p-5">
+            <span className="kicker">Where they meet</span>
+            <span className="card-title">{v.place.name}</span>
+            <span className="card-meta">Public library · in the open study area or a booked study room</span>
+            {v.checkIn && (
+              <div className="flex flex-col gap-0.5 text-sm">
+                <span>{v.checkIn.learner ? `${v.learnerName} checked in at ${v.checkIn.learner}` : `${v.learnerName} hasn't checked in yet`}</span>
+                <span>{v.checkIn.tutor ? `${v.tutorName} checked in at ${v.checkIn.tutor}` : `${v.tutorName} hasn't checked in yet`}</span>
+                {!(v.checkIn.learner && v.checkIn.tutor) && (
+                  <span className="muted text-xs">Check-in opens 15 minutes before the start. Keep this link to see it.</span>
+                )}
+              </div>
+            )}
+            <a href={v.place.directionsUrl} target="_blank" rel="noreferrer" className="self-start text-[13px]">
+              Directions
+            </a>
+          </Card>
         )}
         <CheckoutSummary v={v} />
         {clientSecret && (
@@ -51,7 +70,7 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
           </Card>
         )}
         <div className="muted flex flex-col gap-1 text-[13px]">
-          {CHECKOUT_NOTES.map((n) => (
+          {checkoutNotes(v.online).map((n) => (
             <p key={n} className="m-0">
               {n}
             </p>

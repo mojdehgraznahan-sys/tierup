@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ProfileLinks } from "@/components/dashboard/profile-links";
+import { ProfileStrength } from "@/components/dashboard/profile-strength";
 import { RequestInbox } from "@/components/dashboard/request-inbox";
 import { tutorInbox } from "@/server/services/requests";
 import { timeAgo } from "@/lib/format";
@@ -8,7 +9,7 @@ import { Card, Tag } from "@/components/ui/primitives";
 import { db } from "@/server/db";
 import { dollars, independentSetup, isMinor, rateFor } from "@/server/policies/independent";
 import { earningsView } from "@/server/services/earnings";
-import { joinWindow } from "@/lib/format";
+import { SessionAction } from "@/components/sessions/session-action";
 import { firstName } from "@/lib/names";
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -21,7 +22,7 @@ const PAYOUT_TAG = {
 
 /** "School · 14.5 hrs | Independent" for tutors on both paths (screen 2j). */
 /**
- * Screen 2j: earnings take the place of service hours; today's sessions have Join Meet buttons.
+ * Screen 2j: earnings take the place of service hours; today's sessions have Join Meet (online) or Check in (library).
  * Until setup is done, the checklist comes first.
  */
 export async function IndependentDashboard({ userId }: { userId: string }) {
@@ -39,6 +40,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
     earningsView(userId),
     tutorInbox(userId, "independent"),
   ]);
+  const renderedAt = Date.now();
   const minor = isMinor(user.birthDate);
   const steps = independentSetup({
     profile: user.independentTutor,
@@ -70,7 +72,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
           <ConsentBanner status={user.consent.status} parentEmail={user.consent.parentEmail} blocked="tutor" />
         </div>
       )}
-      {user.tutorStatus?.paused && (
+      {user.tutorStatus?.pausedIndependent && (
         <p role="status" className="mt-0 mb-6 border border-accent-2-300 bg-accent-2-100 px-4 py-3 text-sm text-accent-2-800">
           Your tutoring is paused. You&apos;re hidden from learners until it&apos;s lifted.
         </p>
@@ -95,6 +97,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
         </Card>
       )}
 
+      <ProfileStrength tutorId={user.id} path="independent" />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
         <Card blueprint kicker={`Earnings · ${earnings.monthLabel}`} className="gap-2.5 p-5">
           <div className="flex items-baseline gap-2">
@@ -116,33 +119,33 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
 
         <Card kicker="Today" className="gap-0 p-5">
           {earnings.today.length === 0 && <span className="muted pt-1 text-[13px]">No sessions today.</span>}
-          {earnings.today.map((s) => {
-            const join = joinWindow(s.startsAt, s.durationMin);
-            return (
-              <div key={s.id} className="flex flex-col gap-1.5 border-t border-divider py-2.5 first:border-t-0">
-                <div className="flex justify-between gap-2 text-sm">
-                  <Link href={`/sessions/${s.threadId}`} className="font-semibold text-ink no-underline hover:text-accent-700">
-                    {s.time} {s.learner} · {s.subject}
-                  </Link>
-                  <span>{money(s.priceCents).replace(".00", "")}</span>
-                </div>
-                {s.meetUrl && (
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="muted truncate font-mono text-xs">{s.meetUrl.replace(/^https?:\/\//, "")}</code>
-                    {join.open ? (
-                      <a href={s.meetUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                        Join Meet
-                      </a>
-                    ) : (
-                      <span className="btn btn-primary" aria-disabled="true" title="The Meet link opens 10 minutes before the session">
-                        Join Meet
-                      </span>
-                    )}
-                  </div>
-                )}
+          {earnings.today.map((s) => (
+            <div key={s.id} className="flex flex-col gap-1.5 border-t border-divider py-2.5 first:border-t-0">
+              <div className="flex justify-between gap-2 text-sm">
+                <Link href={`/sessions/${s.threadId}`} className="font-semibold text-ink no-underline hover:text-accent-700">
+                  {s.time} {s.learner} · {s.subject}
+                </Link>
+                <span>{money(s.priceCents).replace(".00", "")}</span>
               </div>
-            );
-          })}
+              <div className="flex items-center justify-between gap-2">
+                <span className="muted truncate text-xs">
+                  {s.format === "online" ? (
+                    <code className="font-mono">{s.meetUrl ? s.meetUrl.replace(/^https?:\/\//, "") : "Google Meet (setting up)"}</code>
+                  ) : (
+                    <>📍 {s.location ?? "Library"}</>
+                  )}
+                </span>
+                <SessionAction
+                  sessionId={s.id}
+                  meetUrl={s.meetUrl}
+                  startsAt={s.startsAt.toISOString()}
+                  durationMin={s.durationMin}
+                  checkIn={s.checkIn}
+                  renderedAt={renderedAt}
+                />
+              </div>
+            </div>
+          ))}
         </Card>
       </div>
 

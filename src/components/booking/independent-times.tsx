@@ -7,8 +7,9 @@ import { startCheckoutAction } from "@/app/(app)/checkout/actions";
 type Day = { label: string; times: { iso: string; label: string }[] };
 
 /**
- * Independent booking: online only, 30 or 60 min, times both people are free (in the learner's
- * time zone). Picking a time holds it and opens checkout.
+ * Independent booking: 30 or 60 min, online (Google Meet) or at one of the tutor's libraries (whichever
+ * the tutor doesn't offer is disabled), and times both people are free in the learner's time zone.
+ * Picking a time holds it and opens checkout.
  */
 export function IndependentTimes(props: {
   tutorId: string;
@@ -17,7 +18,13 @@ export function IndependentTimes(props: {
   durationMin: 30 | 60;
   days: Day[];
   timeZoneLabel: string;
+  formats: ("online" | "in_person")[];
+  libraries: { id: string; name: string }[];
 }) {
+  const onlineOk = props.formats.includes("online");
+  const libraryOk = props.formats.includes("in_person") && props.libraries.length > 0;
+  const [format, setFormat] = useState<"online" | "in_person">(onlineOk ? "online" : "in_person");
+  const [placeId, setPlaceId] = useState(props.libraries[0]?.id ?? "");
   const [pending, startTransition] = useTransition();
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +35,14 @@ export function IndependentTimes(props: {
     setPicked(iso);
     setError(null);
     startTransition(async () => {
-      const result = await startCheckoutAction({ tutorId: props.tutorId, subjectId: props.subjectId, startsAt: iso, durationMin: props.durationMin });
+      const result = await startCheckoutAction({
+        tutorId: props.tutorId,
+        subjectId: props.subjectId,
+        startsAt: iso,
+        durationMin: props.durationMin,
+        format,
+        placeId: format === "in_person" ? placeId : undefined,
+      });
       if (result && !result.ok) {
         setError(result.error);
         setPicked(null);
@@ -60,7 +74,47 @@ export function IndependentTimes(props: {
           </nav>
         </div>
       </div>
-      <p className="muted m-0 text-[13px]">Online only, on Google Meet. Times are in your time zone ({props.timeZoneLabel}).</p>
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="field">
+          <span className="field-label" id="meet-label">
+            How you&apos;ll meet
+          </span>
+          <div className="seg" role="radiogroup" aria-labelledby="meet-label">
+            <label className="seg-opt" title={onlineOk ? undefined : "This tutor only meets at a library"}>
+              <input type="radio" name="meet" checked={format === "online"} disabled={!onlineOk} onChange={() => setFormat("online")} />
+              Online
+            </label>
+            <label className="seg-opt" title={libraryOk ? undefined : "This tutor only meets online"}>
+              <input type="radio" name="meet" checked={format === "in_person"} disabled={!libraryOk} onChange={() => setFormat("in_person")} />
+              Library
+            </label>
+          </div>
+        </div>
+        {format === "in_person" && (
+          <div className="field">
+            <label className="field-label" htmlFor="book-library">
+              Which library
+            </label>
+            <select id="book-library" className="input" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+              {props.libraries.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <p className="muted m-0 text-[13px]">
+        {format === "online" ? (
+          <>
+            We&apos;ll create a <b>one-time Google Meet</b> after you pay. It only works for this slot and expires when the session ends.
+          </>
+        ) : (
+          "Public libraries only. Meet in the open study area or a booked study room, and check in on the app when you arrive."
+        )}{" "}
+        Times are in your time zone ({props.timeZoneLabel}).
+      </p>
 
       {props.days.length === 0 ? (
         <p className="muted m-0 text-sm">No times you&apos;re both free in the next two weeks. Add more times in Settings, or message the tutor.</p>

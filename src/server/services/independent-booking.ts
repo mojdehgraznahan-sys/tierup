@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import type { Format } from "@prisma/client";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
@@ -10,9 +11,11 @@ import { discoverableIndependentTutor } from "@/server/policies/discoverability"
 import { SESSION_LENGTHS, dollars, isMinor, priceFor, rateFor, type SessionLength } from "@/server/policies/independent";
 import { independentOpenStarts, nextOpenStart } from "@/server/services/availability";
 import { ratings } from "@/server/services/discovery";
-import { ensureMeet } from "@/server/services/independent-sessions";
+import { afterPayment } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ, startLabel } from "@/lib/windows";
 import { displayName, gradeLabel } from "@/lib/names";
+import { directionsUrl } from "@/lib/places";
+import { checkInState } from "@/server/services/checkin";
 
 // The independent (paid) path for learners: browse (2g), profile (2k), times, checkout (2h).
 // Everything that matters (slot, rate, discoverability, who may book) is re-checked on the server
@@ -220,7 +223,10 @@ export async function matchIndependent(learnerId: string, subjectId: string, lim
 
 export async function independentProfile(learnerId: string, tutorId: string) {
   const learner = await loadLearner(learnerId);
-  const tutor = await db.user.findFirst({ where: { AND: [{ id: tutorId }, bookableWhere(learner)] }, include: tutorInclude });
+  const tutor = await db.user.findFirst({
+    where: { AND: [{ id: tutorId }, bookableWhere(learner)] },
+    include: { ...tutorInclude, places: { where: { place: { active: true } }, include: { place: true }, orderBy: { place: { name: "asc" } } } },
+  });
   if (!tutor) return null;
   const [rated, sessionCount, reviews, next] = await Promise.all([
     ratings([tutor.id], "independent"),
@@ -244,6 +250,9 @@ export async function independentProfile(learnerId: string, tutorId: string) {
     rating: rated.get(tutor.id) ?? null,
     subjects,
     fromCents: Math.min(...subjects.map((s) => s.rateCents)),
+    /** How they meet, and the libraries (active ones) for in-person sessions. */
+    formats: tutor.independentTutor!.formats,
+    libraries: tutor.independentTutor!.formats.includes("in_person") ? tutor.places.map((p) => ({ id: p.publicPlaceId, name: p.place.name })) : [],
     reviews: reviews.map((r) => ({ id: r.id, text: r.comment!, by: r.session.subject.name })),
     nextOpen: next ? startLabel(next, learner.timeZone ?? DEFAULT_TZ) : null,
     canBook: bookingProblem(learner, tutor),
@@ -275,7 +284,28 @@ export const checkoutSchema = z.object({
   subjectId: z.string().min(1),
   startsAt: z.string().datetime(),
   durationMin: z.union([z.literal(30), z.literal(60)]),
+  /** Online (Google Meet) or in person at one of the tutor's libraries. */
+  format: z.enum(["online", "in_person"]).default("online"),
+  /** In person: the library's PublicPlace ID. Never a free-text address (rule 3). */
+  placeId: z.string().optional(),
 });
+
+/**
+ * SPEC §8 rule 3: an independent session is online or in person, the tutor must offer that format, and in
+ * person must be at an active public place (a library) that the tutor lists. There's no address field at all.
+ */
+export function assertIndependentLocation(
+  tutor: { formats: Format[]; places: { publicPlaceId: string; place: { name: string; active: boolean } }[] },
+  input: { format: Format; placeId?: string },
+) {
+  if (!tutor.formats.includes(input.format)) {
+    throw new UserError(input.format === "online" ? "This tutor only meets at a library." : "This tutor only meets online.");
+  }
+  if (input.format === "online") return { format: "online" as const, locationKind: "online" as const, publicPlaceId: null, location: null };
+  const place = tutor.places.find((p) => p.publicPlaceId === input.placeId && p.place.active);
+  if (!place) throw new UserError("Pick one of the tutor's libraries.");
+  return { format: "in_person" as const, locationKind: "public_place" as const, publicPlaceId: place.publicPlaceId, location: place.place.name };
+}
 
 /**
  * Holds the slot and creates the charge. The session stays "requested" (payment pending) until
@@ -291,10 +321,14 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
     for (const id of [learnerId, input.tutorId].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
 
     const learner = await tx.user.findUniqueOrThrow({ where: { id: learnerId }, include: { paths: true, consent: true } });
-    const tutor = await tx.user.findFirst({ where: { id: input.tutorId, ...discoverableIndependentTutor(now) }, include: tutorInclude });
+    const tutor = await tx.user.findFirst({
+      where: { id: input.tutorId, ...discoverableIndependentTutor(now) },
+      include: { ...tutorInclude, places: { include: { place: true } } },
+    });
     if (!tutor) throw new UserError("This tutor isn't available for booking right now.");
     const problem = bookingProblem(learner, tutor);
     if (problem) throw new UserError(problem);
+    const where = assertIndependentLocation({ formats: tutor.independentTutor!.formats, places: tutor.places }, input);
     const subject = tutor.independentSubjects.find((s) => s.subjectId === input.subjectId);
     if (!subject) throw new UserError("This tutor doesn't teach that subject.");
 
@@ -322,7 +356,7 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
         subjectId: input.subjectId,
         startsAt,
         durationMin: input.durationMin,
-        format: "online",
+        ...where,
         path: "independent",
         status: "requested",
         paymentStatus: "pending",
@@ -387,9 +421,10 @@ export function sessionWhenText(startsAt: Date, durationMin: number, tz: string)
 export async function checkoutView(by: { learnerId: string; sessionId: string } | { payToken: string }) {
   const session = await db.tutoringSession.findFirst({
     where: "payToken" in by ? { payToken: by.payToken, path: "independent" } : { id: by.sessionId, learnerId: by.learnerId, path: "independent" },
-    include: { tutor: true, subject: true, learner: { include: { consent: true } } },
+    include: { tutor: true, subject: true, learner: { include: { consent: true } }, publicPlace: true },
   });
   if (!session) return null;
+  const tz = session.learner.timeZone ?? DEFAULT_TZ;
   return {
     id: session.id,
     status: session.status,
@@ -398,7 +433,7 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     tutorName: displayName(session.tutor.name),
     learnerName: displayName(session.learner.name),
     subjectName: session.subject.name,
-    when: sessionWhenText(session.startsAt, session.durationMin, session.learner.timeZone ?? DEFAULT_TZ),
+    when: sessionWhenText(session.startsAt, session.durationMin, tz),
     durationMin: session.durationMin,
     rateCents: session.rateCentsAtBooking!,
     priceCents: session.priceCents!,
@@ -406,7 +441,7 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     totalCents: session.priceCents! + session.serviceFeeCents!,
     holdExpiresAt: session.holdExpiresAt,
     holdUntil: session.holdExpiresAt
-      ? new Intl.DateTimeFormat("en-US", { timeZone: session.learner.timeZone ?? DEFAULT_TZ, weekday: "short", hour: "numeric", minute: "2-digit" }).format(session.holdExpiresAt)
+      ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(session.holdExpiresAt)
       : null,
     parentPays: !!session.payToken,
     parentEmail: session.learner.consent?.parentEmail ?? null,
@@ -414,6 +449,12 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     meetUrl: session.status === "confirmed" ? session.meetUrl : null,
     startsAt: session.startsAt,
     threadId: session.threadId,
+    /** "Google Meet", or the library's name. */
+    where: session.format === "online" ? "Google Meet" : (session.location ?? "A public library"),
+    online: session.format === "online",
+    place: session.publicPlace ? { name: session.publicPlace.name, directionsUrl: directionsUrl(session.publicPlace) } : null,
+    /** In person, once paid: who has checked in (the parent's page shows it, SPEC §5). */
+    checkIn: ["confirmed", "completed", "no_show"].includes(session.status) ? checkInState(session, null, tz) : null,
   };
 }
 
@@ -441,8 +482,8 @@ export async function syncPayment(sessionId: string) {
       where: { id: sessionId, status: "requested", paymentStatus: "pending" },
       data: { status: "confirmed", paymentStatus: "held", holdExpiresAt: null },
     });
-    // The Meet is created only now, after payment (the retry job picks up failures).
-    if (count) await ensureMeet(sessionId);
+    // Online: the Meet is created only now, after payment (the retry job picks up failures). Library: no Meet.
+    if (count) await afterPayment(sessionId);
     if (count === 0 && session.status === "cancelled" && session.paymentStatus !== "refunded") {
       await payments.refundCharge(session.paymentRef, { key: `late-${sessionId}` });
       await db.tutoringSession.update({ where: { id: sessionId }, data: { paymentStatus: "refunded" } });
@@ -464,7 +505,8 @@ export async function cancelCheckout(learnerId: string, sessionId: string) {
   return { tutorId: session.tutorId };
 }
 
-async function releaseHold(sessionId: string, chargeId: string | null, reason: string) {
+/** Releases an unpaid hold: cancels the charge (unless it just succeeded) and the session. */
+export async function releaseHold(sessionId: string, chargeId: string | null, reason: string) {
   const payments = await getPayments();
   if (chargeId) {
     const status = await payments.chargeStatus(chargeId);

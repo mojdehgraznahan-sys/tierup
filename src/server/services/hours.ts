@@ -17,6 +17,16 @@ export function schoolYear(now = new Date()) {
   };
 }
 
+/**
+ * SPEC §8 rule 8: a school session earns service hours only if the learner confirmed it happened, or both
+ * students checked in. Teachers see which one backs each log.
+ */
+export function hoursBacking(s: { learnerConfirmedAt: Date | null; learnerCheckInAt: Date | null; tutorCheckInAt: Date | null }) {
+  if (s.learnerConfirmedAt) return "confirmed" as const;
+  if (s.learnerCheckInAt && s.tutorCheckInAt) return "checked_in" as const;
+  return null;
+}
+
 /** hours = durationMin / 60 (BACKEND.md › Hours). */
 export const hoursFor = (durationMin: number) => Math.round((durationMin / 60) * 100) / 100;
 
@@ -40,6 +50,8 @@ export type CompletedRow = {
   hours: number;
   status: "unlogged" | "logged" | "approved" | "rejected";
   learnerConfirmed: boolean;
+  /** Rule 8: what lets this session's hours be logged, or null (nothing yet). */
+  backing: "confirmed" | "checked_in" | null;
 };
 
 /** The dashboard's Service hours card: approved total, pending, goal and the completed-sessions list. */
@@ -64,6 +76,7 @@ export async function tutorHours(tutorId: string, now = new Date()) {
     hours: hoursFor(s.durationMin),
     status: s.hourLog ? s.hourLog.status : "unlogged",
     learnerConfirmed: !!s.learnerConfirmedAt,
+    backing: hoursBacking(s),
   }));
 
   return {
@@ -90,6 +103,9 @@ async function ownLoggableSession(tutorId: string, sessionId: string, now: Date)
 export async function logHours(tutorId: string, sessionId: string, now = new Date()) {
   const s = await ownLoggableSession(tutorId, sessionId, now);
   if (s.hourLog) throw new UserError(lockedMessage(s.hourLog.status));
+  if (!hoursBacking(s)) {
+    throw new UserError("Hours can be logged once your learner confirms the session happened, or if you both checked in.");
+  }
   const hours = hoursFor(s.durationMin);
   try {
     await db.hourLog.create({ data: { sessionId, tutorId, hours, status: "logged" } });

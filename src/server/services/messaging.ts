@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Path, Role } from "@prisma/client";
 import { db } from "@/server/db";
 import { micWindow } from "@/server/services/transcripts";
+import { checkInState } from "@/server/services/checkin";
+import { directionsUrl } from "@/lib/places";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { tutorShareCents } from "@/server/policies/independent";
 import { FREE_CANCEL_HOURS, NOT_A_FIT_MINUTES, isFirstWithTutor } from "@/server/services/independent-sessions";
@@ -34,7 +36,7 @@ const threadInclude = {
   learner: { select: { id: true, name: true, schoolId: true, timeZone: true, school: { include: { slots: true } } } },
   tutor: { select: { id: true, name: true, schoolId: true, timeZone: true, tutorStatus: true } },
   subject: true,
-  session: { include: { review: true, summary: true, cancelledBy: { select: { id: true, name: true } } } },
+  session: { include: { review: true, summary: true, cancelledBy: { select: { id: true, name: true } }, publicPlace: true } },
 } as const;
 
 /**
@@ -174,8 +176,14 @@ export async function threadView(viewer: Viewer, threadId: string) {
           durationMin: s.durationMin,
           format: s.format,
           location: s.location,
+          locationKind: s.locationKind,
+          place: s.publicPlace ? { name: s.publicPlace.name, directionsUrl: directionsUrl(s.publicPlace) } : null,
+          checkIn: s.status !== "cancelled" ? checkInState(s, viewer.id, (role === "tutor" ? thread.tutor.timeZone : thread.learner.timeZone) ?? null) : null,
           meetUrl: s.meetUrl,
           started: s.startsAt.getTime() <= Date.now(),
+          renderedAt: Date.now(),
+          /** An under-18 learner's parent paid, and can see the check-ins from their payment link. */
+          parentSees: !!s.payToken,
           tutorNotes: role === "learner" ? null : s.tutorNotes,
           tutorWrappedUp: !!s.tutorWrappedUpAt,
           learnerShowedUp: s.learnerShowedUp,
@@ -229,7 +237,9 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
 
   const me = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, include: { consent: true, tutorStatus: true } });
   if (!MESSAGING_BEFORE_CONSENT && !hasParentConsent(me)) throw new UserError("You can message once your parent approves.");
-  if (role === "tutor" && me.tutorStatus?.paused) throw new UserError("Your tutoring is paused, so you can't send messages.");
+  // Pauses are per path: a tutor paused on one path can still message on the other.
+  const paused = thread.path === "independent" ? me.tutorStatus?.pausedIndependent : me.tutorStatus?.paused;
+  if (role === "tutor" && paused) throw new UserError("Your tutoring is paused, so you can't send messages.");
 
   const recent = await db.message.count({ where: { senderId: viewer.id, createdAt: { gt: new Date(Date.now() - 60000) } } });
   if (recent >= RATE_LIMIT_PER_MINUTE) throw new UserError("You're sending messages too fast. Wait a minute and try again.");

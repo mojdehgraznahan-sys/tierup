@@ -33,3 +33,15 @@ export async function pauseAction(id: string) {
 export async function unpauseAction(id: string) {
   return run((a) => ts.unpauseFromSafety(a, id));
 }
+export async function hideProfileAction(id: string) {
+  return run((a) => ts.hideProfileFromSafety(a, id));
+}
+export async function unhideProfileAction(id: string) {
+  return run((a) => ts.unhideProfileFromSafety(a, id));
+}
+export async function verifyIdAction(tutorId: string) {
+  return run((a) => ts.decideIdCheck(a, tutorId, "verify"));
+}
+export async function rejectIdAction(tutorId: string) {
+  return run((a) => ts.decideIdCheck(a, tutorId, "reject"));
+}

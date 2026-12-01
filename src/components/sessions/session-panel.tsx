@@ -1,5 +1,6 @@
 import { ReportButton } from "@/components/discovery/report-button";
 import { CancelSessionButton } from "@/components/sessions/cancel-session-button";
+import { CheckInBox } from "@/components/sessions/check-in-box";
 import { ReviewButton } from "@/components/sessions/review-button";
 import { TutorNotes } from "@/components/sessions/tutor-notes";
 import { TutorWrapUpButton } from "@/components/sessions/tutor-wrap-up-button";
@@ -10,7 +11,7 @@ import { parentConsentEnabled } from "@/server/policies/rules";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
 import type { threadView } from "@/server/services/messaging";
-import { joinWindow, sessionFormatLabel } from "@/lib/format";
+import { joinWindow, sessionPlaceTag } from "@/lib/format";
 
 type View = NonNullable<Awaited<ReturnType<typeof threadView>>>;
 
@@ -60,7 +61,7 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
             {s.when} · {s.durationMin} min
           </span>
           <div className="flex flex-wrap gap-1.5">
-            <Tag tone="neutral">{sessionFormatLabel(s.format)}</Tag>
+            <Tag tone="neutral">{sessionPlaceTag(s)}</Tag>
             {s.status !== "confirmed" && <Tag tone="outline">{s.statusLabel}</Tag>}
           </div>
           {s.independent && <PaidLine paid={s.independent} role={view.role} tutorName={view.tutor.name} />}
@@ -75,7 +76,7 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
             </ActionButton>
           )}
           {s.format === "online" && s.meetUrl && s.status === "confirmed" && <MeetBox url={s.meetUrl} startsAt={s.startsAt} durationMin={s.durationMin} />}
-          {s.format === "in_person" && <span className="text-sm">📍 {s.location ?? "School"}</span>}
+          {s.format === "in_person" && <PlaceBox view={view} session={s} />}
           {s.status === "confirmed" && s.started && !s.review && (
             view.role === "learner" ? (
               <ReviewButton sessionId={s.id} subjectName={view.subject.name} tutorName={view.tutor.name} defaultOpen={openWrapUp} independent={!!s.independent} />
@@ -135,7 +136,7 @@ function PaidLine({ paid, role, tutorName }: { paid: NonNullable<NonNullable<Vie
   const tutor = role === "tutor";
   return (
     <p className="m-0 flex flex-wrap items-center gap-2 text-[13px]">
-      <Tag tone="accent-2">{money(tutor ? paid.tutorCents : paid.totalCents)}</Tag>
+      <Tag tone="accent-2">{tutor || !["held", "captured"].includes(paid.paymentStatus) ? money(tutor ? paid.tutorCents : paid.totalCents) : `Paid ${money(paid.totalCents)}`}</Tag>
       {tutor ? text.tutor : text.learner}
       {!tutor && paid.paymentStatus === "captured" && paid.confirmation === "auto" && <span className="muted">· confirmed automatically for {tutorName}</span>}
     </p>
@@ -248,8 +249,7 @@ function SummaryCard({ summary, staff }: { summary: { topics: string[]; nextStep
   );
 }
 
-const HAPPENED_LABEL ={ yes: "It happened", cut_short: "Cut short", no_show: "Tutor didn't show" } as const;
-const PAID_HAPPENED_LABEL = { yes: "It happened", cut_short: "Problem reported", no_show: "No-show reported" } as const;
+const HAPPENED_LABEL = { yes: "It happened", cut_short: "Problem reported", no_show: "No-show reported" } as const;
 
 /** Read-only wrap-up: cancellation, the learner's review, the tutor's wrap-up and notes. */
 function Outcome({ view, session: s }: { view: View; session: NonNullable<View["session"]> }) {
@@ -267,7 +267,7 @@ function Outcome({ view, session: s }: { view: View; session: NonNullable<View["
           <span className="card-meta">{role === "learner" ? "Your review" : "Learner's review"}</span>
           <span className="text-sm">
             {s.review.stars ? `${"★".repeat(s.review.stars)}${"☆".repeat(5 - s.review.stars)} · ` : ""}
-            {(s.independent ? PAID_HAPPENED_LABEL : HAPPENED_LABEL)[s.review.happened]}
+            {HAPPENED_LABEL[s.review.happened]}
           </span>
           {s.review.tags.length > 0 && <span className="muted text-xs">{s.review.tags.join(" · ")}</span>}
           {s.review.comment && <span className="text-[13px]">&ldquo;{s.review.comment}&rdquo;</span>}
@@ -295,6 +295,35 @@ function Outcome({ view, session: s }: { view: View; session: NonNullable<View["
         </Card>
       )}
     </>
+  );
+}
+
+/** In person: where (a school space or a library, with directions) and check-in (SPEC §5). */
+function PlaceBox({ view, session: s }: { view: View; session: NonNullable<View["session"]> }) {
+  const library = s.locationKind === "public_place";
+  return (
+    <Card className="gap-1.5 p-3">
+      <span className="text-sm">📍 {s.location ?? "School"}</span>
+      <span className="muted text-[11px]">
+        {library
+          ? `Public library: the open study area or a booked study room. Check in when you both arrive.${s.parentSees ? " A parent can see it." : ""}`
+          : "Approved school space. Both of you check in on the app."}
+      </span>
+      {s.place && (
+        <a href={s.place.directionsUrl} target="_blank" rel="noreferrer" className="text-xs">
+          Directions
+        </a>
+      )}
+      {s.checkIn && (
+        <CheckInBox
+          sessionId={s.id}
+          state={s.checkIn}
+          learnerName={view.role === "learner" ? "You" : view.learner.name}
+          tutorName={view.role === "tutor" ? "You" : view.tutor.name}
+          renderedAt={s.renderedAt}
+        />
+      )}
+    </Card>
   );
 }
 

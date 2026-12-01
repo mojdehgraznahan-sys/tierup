@@ -417,6 +417,9 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
 
 ## 10. Progress
 
+**Next session: start from `NEXT-STEPS.md`** (handoff for M4–M7, written 2026-12-01).
+
+
 - **M1 done (2026-11-30, not committed):** migrations `two_paths_v2` and `school_spaces`, Fairfax libraries in the catalog,
   demo seed rewritten, the active path (`src/lib/active-path.ts`, `src/server/scope.ts`, the `/path` route), the header
   Path switch with a dot for unread chats on the other path, the banner, and Home / Find / Sessions / Dashboard scoped
@@ -462,6 +465,91 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
   - **Tests:** 323 pass (new: `tests/integration/discovery-v2.test.ts`). Clicked through as a learner on both paths,
     a tutor viewing their own profile, an independent tutor's dashboard, and a teacher's approval queue.
   - **Not done:** the optional profile-strength meter (wireframe 1ag).
+- **M6 done (2026-12-01, not committed):** staff and Trust & Safety.
+  - **Pauses are per path** (decided 2026-12-01). Migration `tutor_pause_per_path` adds `TutorStatus.pausedIndependent`, and
+    `paused` is now the school pause.
+    - **School staff pause:** hides the tutor on the school path and cancels school sessions only. Before this, it also
+      cancelled the tutor's paid independent sessions with no refund (a bug, now fixed).
+    - **Trust & Safety pause:** hides the tutor on the independent path and cancels and refunds paid sessions there. It now
+      also releases unpaid holds and emails each learner, not just the payer.
+    - Messaging checks the pause for the chat's own path.
+  - **Reports can hide a profile:** "Hide profile" and "Unhide profile" on report cards. School staff act on the school
+    profile, and Trust & Safety on the independent one. The tutor is emailed both ways (`profileHiddenEmail`), and booked
+    sessions stay on.
+  - **Staff session log:** Where (the school space) and Check-ins (both times, and "Possible no-show"). The Meet column is
+    gone.
+  - **Trust & Safety:**
+    - A new "ID checks" tab: tutor, area, rate, payout set, Google (optional), and status. Status reads "Verified · listed"
+      or "Verified · hidden until setup done (what's missing)". Verify and Reject work by hand, and a rejection emails the
+      tutor to retry.
+    - The session log has a Where column (library or Google Meet), and shows the Meet link or the check-ins.
+  - **Auto-flags** (decided 2026-12-01): profile text with contact details is still refused. The 3rd refused save within
+    24 hours, in Edit profile or onboarding, files one automatic report to that path's team, at most one a day. The report
+    quotes the refused text.
+  - **Tests:** 352 pass, and the 17 Playwright tests pass. New tests cover both pauses staying on their own path,
+    hide/unhide on both paths, both session logs, ID checks, and the repeated-refusal report.
+    - **Demo, in a browser:** Trust & Safety hid Arun's profile from report #32. He vanished from learners' Browse, and
+      came back when unhidden. The ID checks and both session logs read correctly, and Ms. Ortiz saw the spaces and
+      check-ins.
+  - **Production:** the new migration runs on the next production deploy (Vercel runs `prisma migrate deploy`).
+- **M5 done (2026-12-01, not committed):** sessions, confirmation, dashboards.
+  - **"Confirm it happened & review"** on both paths: It happened / No-show / Problem (stored as `cut_short`), then stars,
+    tags and a comment, with the prototype's notes and toasts.
+    - **School:** "It happened" confirms the session and sends the tutor's hours (`durationMin/60`) to the teacher
+      straight away. "Problem" and "No-show" earn no hours here and go privately to staff, as do low ratings.
+    - **Independent:** unchanged. It releases the payment, and No-show or Problem holds it for a Trust & Safety review.
+  - **Rule 8** in `logHours()`: hours need the learner's confirmation or both check-ins (`hoursBacking()`). The tutor's
+    checkbox now covers the case where both checked in. The teacher's hours queue shows "Backed by": "✓ Learner
+    confirmed", "✓ Both checked in" or "Not yet". "Approve all confirmed" still only takes learner-confirmed rows.
+  - **Session panel:** the format tag ("In person at school", "In person · library", "Online · Google Meet"), "Paid $X",
+    and the prototype's place notes. Check-ins stay visible after the session, reading "didn't check in" once it's over.
+  - **Dashboards:**
+    - Learner Home and the school tutor dashboard share `UpcomingRow` (At school / Library / Online, "Library, at school",
+      the price on the independent path).
+    - `SessionAction` gives every row a Join Meet (online) or Check in (in person) button.
+    - The independent Today card shows library sessions with the library and Check in.
+    - The profile-strength meter (1ag, `ProfileStrength`) is on both tutor dashboards and hides once the profile is
+      complete and has a first review.
+  - **Tests:** 344 pass, and the 17 Playwright tests pass. Existing tests were updated for the new toasts, the hours sent on
+    confirmation, and rule 8. New tests cover school "Problem", rule 8 (no backing, one check-in, both check-ins) and
+    check-in data on upcoming rows.
+    - **Demo, in a browser:** Alex confirmed a school session and Maya's 0.75h reached Ms. Ortiz's queue as "Learner
+      confirmed". Taylor confirmed a library session and its payment was released. Home and the dashboards showed
+      Check in, Join Meet and the paid price.
+- **M4 done (2026-12-01, not committed):** booking, payment, Meet and check-in.
+  - **School booking (rule 1):** `assertSchoolBooking()` in `src/server/policies/school-booking.ts` (re-exported from
+    `session.ts`, which loads auth, so services import it directly). It allows in person only, at one of the school's
+    approved spaces that the tutor meets in (`offeredSpaces()`), in school hours (before school, lunch, after school;
+    evening slots only with `SCHOOL_ONLINE`), with both students at the same school. Direct bookings and bookings from a request both go through it. The app has no
+    reschedule feature, so there was nothing else to cover. New bookings set `locationKind: "school_space"`. The form says
+    "Where at school", shows the prototype's in-person note, and hides the Format switch unless `SCHOOL_ONLINE` is on.
+  - **Independent booking (rule 3):** "How you'll meet" is Online or Library, with whichever the tutor doesn't offer disabled, plus
+    "Which library" from the tutor's active `TutorPlace` rows. `assertIndependentLocation()` refuses a format the tutor
+    doesn't offer and any place that isn't one of their active libraries. There's no address field anywhere. Sessions store
+    `locationKind`, `publicPlaceId` and `location` (the library's name).
+  - **Meet (rule 5):** `afterPayment()` runs once when payment lands. Online creates the Meet, and library sessions send
+    the booked emails (with the library and a Google Maps link) and never call Meet. `ensureMeet()` and `retryMeets()` also
+    skip anything that isn't online.
+  - **Confirmation:** `/booked/[sessionId]` covers all three cases (school space, library with Directions, check-in and Receipt,
+    and online with the Meet and Receipt). A paid checkout now redirects there, so `BookedMeet` was removed.
+  - **Check-in:** `src/server/policies/checkin.ts` (pure rules) and `src/server/services/checkin.ts`. It opens 15 minutes
+    before the start and closes at the end, only participants of a confirmed in-person session can check in, and a second
+    tap keeps the first time. The `CheckInBox` is on the confirmation page and in the session panel (which now has a place
+    box with Directions).
+    - **Watchdog:** `checkin-watchdog` runs in `/api/cron/all`. 15 minutes after the start, if exactly one side has checked
+      in, it sets `noShowFlaggedAt` and emails the other side once. If neither side checked in, nothing is flagged.
+  - **Parents:** an under-18 learner's parent sees the library, Directions and both check-ins on their `/pay/<token>`
+    page (parents have no account).
+  - **Copy:** "online only" is gone from booking, Settings, the parent consent page and the consent email.
+  - **Tests:** 342 pass (new: `tests/unit/checkin.test.ts`, `tests/integration/checkin.test.ts`, rule 1 in
+    `booking.test.ts`, and rules 3, 5 and 7 plus webhook idempotency for library sessions in `independent-sessions.test.ts`).
+    The 17 Playwright tests pass.
+    - **Demo, in a browser:** a school booking, a library and an online booking (the parent paid with Stripe's test card),
+      and a check-in from two browsers that the parent's page showed.
+  - **Differences from the prototype, on purpose:**
+    - independent booking keeps two steps: pick a time, then checkout with Stripe's Payment Element (card, Google Pay,
+      Apple Pay). The prototype has a "Pay with" select in the booking panel, including PayPal, which we don't offer.
+    - the parent sees check-ins on the payment link's page, not in an account.
 - **M2 done (2026-12-01, not committed):** onboarding by role × path.
   - **Built:**
     - `src/lib/onboarding-steps.ts`; the "Your profile" builder (`ProfileBuilder`, live preview with the shared card,

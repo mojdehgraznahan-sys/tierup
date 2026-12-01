@@ -9,6 +9,7 @@ import { getPayments } from "@/server/integrations/payments";
 import { dollars, isMinor, tutorShareCents } from "@/server/policies/independent";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
+import { directionsUrl } from "@/lib/places";
 
 // After an independent session is paid (screens 2i, 2l): the Meet, confirmation and money release,
 // cancellations and refunds. Money moves like this (separate charges and transfers):
@@ -27,7 +28,7 @@ export const NOT_A_FIT_MINUTES = 15;
 export const AUTO_CONFIRM_HOURS = 48;
 export const MAX_MEET_ATTEMPTS = 3;
 
-const include = { subject: true, tutor: { include: { independentTutor: true } }, learner: { include: { consent: true } } } as const;
+const include = { subject: true, tutor: { include: { independentTutor: true } }, learner: { include: { consent: true } }, publicPlace: true } as const;
 type Session = Prisma.TutoringSessionGetPayload<{ include: typeof include }>;
 
 const total = (s: { priceCents: number | null; serviceFeeCents: number | null }) => (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0);
@@ -68,7 +69,18 @@ async function cancelMeet(s: Session) {
   }
 }
 
-// ─── Meet after payment ─────────────────────────────────────────────────────
+// ─── After payment ──────────────────────────────────────────────────────────
+
+/**
+ * Runs once, when a payment first lands (syncPayment's compare-and-set). Online: create the Meet, which
+ * sends the booked emails. Library: there's no Meet (rule 5), so the booked emails go out now.
+ */
+export async function afterPayment(sessionId: string) {
+  const s = await db.tutoringSession.findUnique({ where: { id: sessionId }, include });
+  if (!s || s.path !== "independent" || s.status !== "confirmed") return;
+  if (s.format === "online") await ensureMeet(sessionId);
+  else await sendBookedEmails(s, null);
+}
 
 /**
  * Creates the one-time Meet once payment succeeded (never before). requestId = session ID, so a
@@ -77,7 +89,8 @@ async function cancelMeet(s: Session) {
 export async function ensureMeet(sessionId: string, now = new Date()) {
   const s = await db.tutoringSession.findUnique({ where: { id: sessionId }, include });
   if (!s || s.path !== "independent" || s.status !== "confirmed" || s.meetUrl) return s?.meetUrl ?? null;
-  if (s.paymentStatus !== "held") return null;
+  // Rule 5: only paid, online sessions get a Meet. Library sessions never do.
+  if (s.paymentStatus !== "held" || s.format !== "online") return null;
 
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
@@ -121,11 +134,12 @@ export async function ensureMeet(sessionId: string, now = new Date()) {
   }
 }
 
-async function sendBookedEmails(s: Session, meetUrl: string) {
+async function sendBookedEmails(s: Session, meetUrl: string | null) {
   const url = `${appUrl()}/sessions/${s.threadId}`;
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
-  const base = { subject: s.subject.name, durationMin: s.durationMin, meetUrl, url };
+  const place = s.publicPlace ? { name: s.publicPlace.name, directionsUrl: directionsUrl(s.publicPlace) } : null;
+  const base = { subject: s.subject.name, durationMin: s.durationMin, meetUrl, place, url };
   const learnerWhen = whenText(s.startsAt, s.durationMin, s.learner.timeZone ?? DEFAULT_TZ);
   await sendEmailSafely(paidBookingEmail({ ...base, to: s.learner.email, audience: "learner", otherName: tutorName, when: learnerWhen, amount: dollars(total(s)) }));
   await sendEmailSafely(
@@ -140,7 +154,7 @@ async function sendBookedEmails(s: Session, meetUrl: string) {
 /** Job: paid sessions still waiting for their Meet (a failed first try) get another attempt. */
 export async function retryMeets(now = new Date()) {
   const waiting = await db.tutoringSession.findMany({
-    where: { path: "independent", status: "confirmed", paymentStatus: "held", meetUrl: null, startsAt: { gt: now } },
+    where: { path: "independent", format: "online", status: "confirmed", paymentStatus: "held", meetUrl: null, startsAt: { gt: now } },
     select: { id: true },
   });
   for (const w of waiting) await ensureMeet(w.id, now);

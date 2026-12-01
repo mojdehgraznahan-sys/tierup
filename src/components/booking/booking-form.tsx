@@ -15,6 +15,7 @@ type Props = {
   subjects: { id: string; name: string }[];
   formats: Format[];
   spaces: string[];
+  schoolName: string | null;
   rows: { label: string; startMinute: number }[];
   days: { weekday: number; label: string; date: string }[];
   cells: Cell[];
@@ -165,29 +166,41 @@ export function BookingForm(props: Props) {
             ))}
           </select>
         </Field>
-        <div className="field">
-          <span className="field-label">Format</span>
-          <div className="seg" role="radiogroup" aria-label="Format">
-            <label className="seg-opt" title={inPersonOk ? undefined : "In person only works with tutors at your school"}>
-              <input type="radio" name="format" checked={format === "in_person"} disabled={!inPersonOk} onChange={() => setFormat("in_person")} />
-              In person
-            </label>
-            <label className="seg-opt">
-              <input type="radio" name="format" checked={format === "online"} disabled={!props.formats.includes("online")} onChange={() => setFormat("online")} />
-              Online
-            </label>
+        {/* School sessions are in person only unless SCHOOL_ONLINE is on. */}
+        {props.formats.includes("online") && (
+          <div className="field">
+            <span className="field-label">Format</span>
+            <div className="seg" role="radiogroup" aria-label="Format">
+              <label className="seg-opt" title={inPersonOk ? undefined : "In person only works with tutors at your school"}>
+                <input type="radio" name="format" checked={format === "in_person"} disabled={!inPersonOk} onChange={() => setFormat("in_person")} />
+                In person
+              </label>
+              <label className="seg-opt">
+                <input type="radio" name="format" checked={format === "online"} onChange={() => setFormat("online")} />
+                Online
+              </label>
+            </div>
           </div>
-        </div>
+        )}
         {format === "in_person" ? (
-          <Field label="Where" htmlFor="book-where">
-            <select id="book-where" className="input" value={location} onChange={(e) => setLocation(e.target.value)}>
-              {props.spaces.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <>
+            <Field label="Where at school" htmlFor="book-where">
+              <select id="book-where" className="input" value={location} onChange={(e) => setLocation(e.target.value)}>
+                {props.spaces.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="flex gap-2 bg-accent-100 p-2.5 text-xs leading-[1.45] text-accent-800">
+              <span aria-hidden>📍</span>
+              <span>
+                In person at {props.schoolName ?? "school"} · 45 min · Free. Check in on the app when you arrive. {props.tutor.name}&apos;s hours go
+                to their teacher for sign-off.
+              </span>
+            </div>
+          </>
         ) : (
           <div className="flex gap-2 bg-accent-100 p-2.5 text-xs leading-[1.45] text-accent-800">
             <span aria-hidden>●</span>

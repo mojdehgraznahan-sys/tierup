@@ -11,6 +11,9 @@ export type CheckoutSummaryData = {
   priceCents: number;
   serviceFeeCents: number;
   totalCents: number;
+  /** "Google Meet" or the library's name. */
+  where: string;
+  online: boolean;
 };
 
 /** Screen 2h: the slot and the price breakdown. */
@@ -21,7 +24,7 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
         <div className="flex flex-col gap-0.5">
           <b className="h text-lg">{v.when}</b>
           <span className="muted text-sm">
-            {v.subjectName} with {v.tutorName} · Google Meet
+            {v.subjectName} with {v.tutorName} · {v.where}
           </span>
         </div>
         {change}
@@ -43,15 +46,20 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
         </div>
       </dl>
       <Tag tone="accent-2" className="self-start">
-        Online · Google Meet
+        {v.online ? "Online · Google Meet" : "In person · public library"}
       </Tag>
     </Card>
   );
 }
 
-export const CHECKOUT_NOTES = [
-  "Free cancellation up to 24h before. Payment is held until the session ends.",
-  "After payment a private Google Meet link is created and sent to both of you. The tutor is paid out after the session is confirmed.",
-];
+/** The small print under checkout: a Meet is created only for online sessions (rule 5). */
+export function checkoutNotes(online: boolean) {
+  return [
+    "Free cancellation up to 24h before. Payment is held until the session ends.",
+    online
+      ? "After payment a private Google Meet link is created and sent to both of you. The tutor is paid out after the session is confirmed."
+      : "After payment you both get the library and directions by email. Check in on the app when you arrive. The tutor is paid out after the session is confirmed.",
+  ];
+}
 
 export const totalLabel = (cents: number) => money(cents);

@@ -10,7 +10,6 @@ vi.mock("@/server/email/send", () => ({
 import { setMeetProvider } from "@/server/integrations/meet";
 import { FakeMeetProvider } from "@/server/integrations/meet/fake";
 import { createBooking } from "@/server/services/booking";
-import { logHours } from "@/server/services/hours";
 import { cancelSession, completeAndReview, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
 import { awaitingReview, awaitingTutorWrapUp } from "@/server/services/sessions";
 import { db, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
@@ -45,10 +44,12 @@ async function bookedWorld(format: "online" | "in_person" = "online") {
 }
 
 describe("complete & review", () => {
-  it("confirms the session for hours, records the review and notifies tutor and parent", async () => {
+  it("'It happened' confirms the session, sends the hours to the teacher, and notifies tutor and parent", async () => {
     const w = await bookedWorld();
     const { toast } = await completeAndReview(w.learner.id, w.sessionId, { happened: "yes", stars: 5, tags: ["Patient", "On time"], comment: "Great!" }, AFTER);
-    expect(toast).toBe("Thanks! Tom T. can now log their 0.75 hrs for teacher sign-off");
+    expect(toast).toBe("Thanks! Tom T.'s 0.75 hrs went to their teacher for sign-off");
+    expect(await db.hourLog.findUniqueOrThrow({ where: { sessionId: w.sessionId } })).toMatchObject({ tutorId: w.tutor.id, status: "logged" });
+    expect(Number((await db.hourLog.findFirstOrThrow()).hours)).toBe(0.75);
 
     const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: w.sessionId }, include: { review: true } });
     expect(s.status).toBe("completed");
@@ -81,17 +82,28 @@ describe("complete & review", () => {
 
   it("routes low ratings privately to staff", async () => {
     const w = await bookedWorld();
-    await completeAndReview(w.learner.id, w.sessionId, { happened: "cut_short", stars: 2, comment: "Left early" }, AFTER);
+    await completeAndReview(w.learner.id, w.sessionId, { happened: "yes", stars: 2, comment: "Rushed" }, AFTER);
     const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: w.sessionId } });
     expect(s.status).toBe("completed");
     const report = await db.report.findFirstOrThrow();
-    expect(report).toMatchObject({ automatic: true, againstUserId: w.tutor.id, sessionId: w.sessionId, reason: "Low rating (2★): Left early" });
+    expect(report).toMatchObject({ automatic: true, againstUserId: w.tutor.id, sessionId: w.sessionId, reason: "Low rating (2★): Rushed" });
+  });
+
+  it("'Problem' at school isn't a confirmation: no hours, and staff follow up", async () => {
+    const w = await bookedWorld();
+    const { toast } = await completeAndReview(w.learner.id, w.sessionId, { happened: "cut_short", stars: 4, comment: "Left early" }, AFTER);
+    expect(toast).toBe("Thanks. School staff will follow up.");
+    const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: w.sessionId } });
+    expect(s).toMatchObject({ status: "completed", learnerConfirmedAt: null });
+    expect(await db.hourLog.count()).toBe(0);
+    expect((await db.report.findFirstOrThrow()).reason).toBe("Learner reported a problem with the session: Left early");
   });
 
   it("records a no-show without stars or hour confirmation, and tells staff", async () => {
     const w = await bookedWorld();
     const { toast } = await completeAndReview(w.learner.id, w.sessionId, { happened: "no_show", stars: 5, tags: ["Patient"] }, AFTER);
-    expect(toast).toMatch(/School staff have been told/);
+    expect(toast).toBe("Thanks. School staff will follow up.");
+    expect(await db.hourLog.count()).toBe(0);
     const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: w.sessionId }, include: { review: true } });
     expect(s.status).toBe("no_show");
     expect(s.learnerConfirmedAt).toBeNull();
@@ -165,7 +177,8 @@ describe("tutor wrap-up", () => {
 
   it("ends a session the learner skipped: no hours, staff told, no review prompt", async () => {
     const w = await bookedWorld();
-    await logHours(w.tutor.id, w.sessionId, AFTER);
+    // An hour log waiting for sign-off is withdrawn when the session didn't happen.
+    await db.hourLog.create({ data: { sessionId: w.sessionId, tutorId: w.tutor.id, hours: 0.75, status: "logged" } });
     const { toast } = await tutorWrapUp(w.tutor.id, w.sessionId, { learnerShowedUp: false, feedback: "Waited 20 min" }, AFTER);
     expect(toast).toMatch(/School staff have been told/);
 

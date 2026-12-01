@@ -5,7 +5,7 @@ import { db } from "@/server/db";
 import { demoSchoolsEnabled, staffDomainsRelaxed } from "@/server/demo";
 import { independentPathEnabled, parentConsentEnabled, schoolFormats } from "@/server/policies/rules";
 import { independentAgeProblem, isMinor, rateProblem } from "@/server/policies/independent";
-import { checkTutorProfile, saveTutorProfile } from "@/server/services/tutor-profile";
+import { checkTutorProfileFor, saveTutorProfile } from "@/server/services/tutor-profile";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentConsentEmail } from "@/server/email/templates";
@@ -97,7 +97,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
   }
 
   // Tutors: the profile is checked before anything is written (contact details are refused, not cleaned).
-  if (input.role === "tutor") checkTutorProfile(input.profile!, input.path);
+  if (input.role === "tutor") await checkTutorProfileFor(userId, input.profile!, input.path);
 
   // School tutors meet only in spaces their school approves.
   const schoolSpaces = input.role === "tutor" && school ? input.schoolSpaces.filter((s) => school.approvedSpaces.includes(s)) : [];

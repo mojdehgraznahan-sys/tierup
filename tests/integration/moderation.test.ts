@@ -159,3 +159,57 @@ describe("session log", () => {
     expect(await m.sessionLog(w.outsider)).toEqual([]);
   });
 });
+
+describe("M6: per-path pause, hiding a profile, the in-person session log", () => {
+  it("a school pause cancels school sessions only, never the tutor's paid independent ones", async () => {
+    const w = await world();
+    const school = await w.session(new Date(Date.now() + 2 * 86400000), "confirmed");
+    const thread = await db.thread.create({ data: { learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, path: "independent" } });
+    const paid = await db.tutoringSession.create({
+      data: {
+        threadId: thread.id, learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, path: "independent", format: "online",
+        startsAt: new Date(Date.now() + 3 * 86400000), status: "confirmed", paymentStatus: "held",
+      },
+    });
+    const report = await db.report.create({ data: { reporterId: w.learner.id, againstUserId: w.tutor.id, reason: "Rude" } });
+    await m.pauseReportedTutor(w.staff, report.id);
+    expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: school.id } })).status).toBe("cancelled");
+    expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: paid.id } })).toMatchObject({ status: "confirmed", paymentStatus: "held" });
+    expect(await db.tutorStatus.findUniqueOrThrow({ where: { tutorId: w.tutor.id } })).toMatchObject({ paused: true, pausedIndependent: false });
+  });
+
+  it("hides and unhides a reported tutor's school profile, and tells the tutor; booked sessions stay on", async () => {
+    const w = await world();
+    const booked = await w.session(new Date(Date.now() + 2 * 86400000), "confirmed");
+    const report = await db.report.create({ data: { reporterId: w.learner.id, againstUserId: w.tutor.id, reason: "Odd profile" } });
+    await expect(m.hideReportedProfile(w.outsider, report.id)).rejects.toThrow(/isn't at your school/);
+
+    expect((await m.hideReportedProfile(w.staff, report.id)).toast).toBe("Tom T.'s profile is hidden");
+    expect((await db.tutorProfile.findFirstOrThrow({ where: { userId: w.tutor.id, path: "school" } })).hiddenAt).not.toBeNull();
+    expect(await browseTutors({ id: w.learner.id, schoolId: w.home.id }, { inPerson: true, online: true, sameSchoolOnly: false })).toEqual([]);
+    expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: booked.id } })).status).toBe("confirmed");
+    expect(sent.map((e) => [e.to, e.subject])).toEqual([["tom@home.test", "Your tutor profile is hidden for now"]]);
+    const [row] = await m.reportsQueue(w.staff);
+    expect(row).toMatchObject({ againstHasProfile: true, againstProfileHidden: true, actions: ["profile_hidden"] });
+    await expect(m.hideReportedProfile(w.staff, report.id)).rejects.toThrow(/already hidden/);
+
+    await m.unhideReportedProfile(w.staff, report.id);
+    expect((await db.tutorProfile.findFirstOrThrow({ where: { userId: w.tutor.id, path: "school" } })).hiddenAt).toBeNull();
+    expect(sent.at(-1)!.subject).toBe("Your tutor profile is visible again");
+  });
+
+  it("the session log shows the space and both check-ins (with a possible no-show), and no Meet column", async () => {
+    const w = await world();
+    const thread = await db.thread.create({ data: { learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id } });
+    const start = new Date("2026-11-30T20:30:00Z");
+    await db.tutoringSession.create({
+      data: {
+        threadId: thread.id, learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, startsAt: start, format: "in_person",
+        locationKind: "school_space", location: "Library", status: "completed", tutorCheckInAt: start, noShowFlaggedAt: new Date(start.getTime() + 15 * 60000),
+      },
+    });
+    const [row] = await m.sessionLog(w.staff);
+    expect(row).toMatchObject({ where: "Library", format: "In person", checkIn: { learner: null, tutor: "3:30 PM", flagged: true } });
+    expect(row).not.toHaveProperty("meetUrl");
+  });
+});

@@ -90,6 +90,7 @@ export default async function BookPage({ params, searchParams }: Props) {
         subjects={grid.subjects}
         formats={grid.formats}
         spaces={grid.spaces}
+        schoolName={grid.schoolName}
         rows={grid.rows}
         days={grid.days}
         cells={grid.cells}
@@ -126,6 +127,8 @@ async function IndependentBook(props: { learnerId: string; tutorId: string; subj
           durationMin={props.durationMin}
           days={times.days}
           timeZoneLabel={tzLabel}
+          formats={tutor.formats}
+          libraries={tutor.libraries}
         />
       )}
     </div>

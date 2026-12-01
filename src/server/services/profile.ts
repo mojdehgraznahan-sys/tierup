@@ -87,10 +87,11 @@ export async function updateBasics(userId: string, raw: z.input<typeof basicsSch
   const input = basicsSchema.parse(raw);
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, include: { paths: true } });
   const student = user.roles.includes("learner") || user.roles.includes("tutor");
-  // Independent-only accounts meet online only and may be past high school.
+  // Independent-only accounts may be past high school. Their formats come from "Where & when" (online and/or a
+  // library), so Settings › Basics leaves them alone.
   const independentOnly = user.paths.length > 0 && !user.paths.some((p) => p.path === "school");
   const formats: Format[] | undefined = independentOnly
-    ? ["online"]
+    ? undefined
     : student && input.format
       ? schoolFormats<Format>(input.format === "both" ? ["in_person", "online"] : [input.format])
       : undefined;

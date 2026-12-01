@@ -4,11 +4,22 @@ import { z } from "zod";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
-import { disputeDecisionEmail, paymentRefundedEmail, safetyPausedEmail, safetyReportAlertEmail, safetyWarningEmail } from "@/server/email/templates";
+import {
+  disputeDecisionEmail,
+  paymentRefundedEmail,
+  profileHiddenEmail,
+  safetyPausedEmail,
+  safetyReportAlertEmail,
+  safetyWarningEmail,
+  sessionCancelledEmail,
+  setupProblemEmail,
+} from "@/server/email/templates";
+import { releaseHold } from "@/server/services/independent-booking";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
 import { isAdminEmail } from "@/server/policies/admin";
-import { dollars, isMinor, tutorShareCents } from "@/server/policies/independent";
+import { dollars, isIndependentDiscoverable, isMinor, tutorShareCents } from "@/server/policies/independent";
+import { checkInState } from "@/server/services/checkin";
 import { whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
@@ -173,7 +184,7 @@ export async function safetyReports(actor: Actor) {
     where: { path: "independent" },
     include: {
       reporter: { select: { name: true } },
-      againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true } },
+      againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true, tutorProfiles: { where: { path: "independent" } } } },
       message: true,
       session: { include: { subject: true } },
     },
@@ -190,7 +201,16 @@ export async function safetyReports(actor: Actor) {
       status: r.status,
       actions: r.actions,
       reporter: r.reporter ? displayName(r.reporter.name) : null,
-      against: r.againstUser ? { id: r.againstUser.id, name: displayName(r.againstUser.name), tutor: r.againstUser.roles.includes("tutor"), paused: !!r.againstUser.tutorStatus?.paused } : null,
+      against: r.againstUser
+        ? {
+            id: r.againstUser.id,
+            name: displayName(r.againstUser.name),
+            tutor: r.againstUser.roles.includes("tutor"),
+            paused: !!r.againstUser.tutorStatus?.pausedIndependent,
+            hasProfile: r.againstUser.tutorProfiles.length > 0,
+            profileHidden: !!r.againstUser.tutorProfiles[0]?.hiddenAt,
+          }
+        : null,
       // What was actually sent, including any removed contact details.
       message: r.message ? (r.message.originalBody ?? r.message.body) : null,
       threadId: r.threadId,
@@ -221,15 +241,23 @@ export async function warnFromSafety(actor: Actor, id: string) {
 }
 
 /**
- * Pauses the reported tutor: hidden from learners, and their upcoming independent sessions are
- * cancelled with full refunds.
+ * Pauses the reported tutor on the independent path only (pauses are per path): hidden from learners
+ * there, unpaid holds released, upcoming paid sessions cancelled with full refunds, and everyone told:
+ * the tutor, each learner, and the parent who paid.
  */
 export async function pauseFromSafety(actor: Actor, id: string, now = new Date()) {
   const report = await ownReport(actor, id);
   const tutor = report.againstUser;
   if (!tutor?.roles.includes("tutor")) throw new UserError("Only tutors can be paused.");
-  await db.tutorStatus.upsert({ where: { tutorId: tutor.id }, create: { tutorId: tutor.id, paused: true }, update: { paused: true } });
+  await db.tutorStatus.upsert({ where: { tutorId: tutor.id }, create: { tutorId: tutor.id, pausedIndependent: true }, update: { pausedIndependent: true } });
   await db.report.update({ where: { id }, data: { status: "paused", handledById: actor.id, actions: { push: "paused" } } });
+
+  // Bookings still waiting for payment: release them so nobody pays a paused tutor.
+  const holds = await db.tutoringSession.findMany({
+    where: { tutorId: tutor.id, path: "independent", status: "requested" },
+    select: { id: true, paymentRef: true },
+  });
+  for (const h of holds) await releaseHold(h.id, h.paymentRef, "Tutor paused by TierUp");
 
   const upcoming = await db.tutoringSession.findMany({
     where: { tutorId: tutor.id, path: "independent", status: "confirmed", startsAt: { gt: now } },
@@ -258,6 +286,17 @@ export async function pauseFromSafety(actor: Actor, id: string, now = new Date()
     if (s.calendarEventId || s.meetSpaceName) {
       await (await getMeetProvider()).cancelMeeting({ calendarEventId: s.calendarEventId, spaceName: s.meetSpaceName }).catch(() => {});
     }
+    await sendEmailSafely(
+      sessionCancelledEmail({
+        to: s.learner.email,
+        byName: "TierUp",
+        subject: s.subject.name,
+        when: whenText(s.startsAt, s.durationMin, s.learner.timeZone ?? DEFAULT_TZ),
+        reason: "The tutor is no longer available",
+        url: `${appUrl()}/find?path=independent`,
+        ...(s.paymentStatus === "held" ? { moneyNote: "The payment is refunded in full." } : {}),
+      }),
+    );
   }
   await sendEmailSafely(safetyPausedEmail({ to: tutor.email, name: displayName(tutor.name), cancelled: upcoming.length }));
   return { toast: `${displayName(tutor.name)} paused${upcoming.length ? ` · ${upcoming.length} session(s) cancelled and refunded` : ""}` };
@@ -266,9 +305,94 @@ export async function pauseFromSafety(actor: Actor, id: string, now = new Date()
 export async function unpauseFromSafety(actor: Actor, id: string) {
   const report = await ownReport(actor, id);
   if (!report.againstUserId) throw new UserError("Nobody to unpause.");
-  await db.tutorStatus.updateMany({ where: { tutorId: report.againstUserId }, data: { paused: false } });
+  await db.tutorStatus.updateMany({ where: { tutorId: report.againstUserId }, data: { pausedIndependent: false } });
   await db.report.update({ where: { id }, data: { actions: { push: "unpaused" } } });
   return { toast: "Tutor unpaused" };
+}
+
+// ─── Hide a profile (SPEC §3: a report can hide a profile) ────────────────────
+
+/** Hides the reported tutor's independent profile: unlisted until unhidden. Booked sessions stay on. */
+export async function hideProfileFromSafety(actor: Actor, id: string, now = new Date()) {
+  const report = await ownReport(actor, id);
+  const tutor = report.againstUser;
+  if (!tutor?.roles.includes("tutor")) throw new UserError("Only a tutor's profile can be hidden.");
+  const { count } = await db.tutorProfile.updateMany({ where: { userId: tutor.id, path: "independent", hiddenAt: null }, data: { hiddenAt: now } });
+  if (!count) throw new UserError("That profile is already hidden, or there isn't one.");
+  await db.report.update({ where: { id }, data: { handledById: actor.id, actions: { push: "profile_hidden" } } });
+  await sendEmailSafely(profileHiddenEmail({ to: tutor.email, name: displayName(tutor.name), hidden: true, by: "safety", url: `${appUrl()}/dashboard` }));
+  return { toast: `${displayName(tutor.name)}'s profile is hidden` };
+}
+
+export async function unhideProfileFromSafety(actor: Actor, id: string) {
+  const report = await ownReport(actor, id);
+  const tutor = report.againstUser;
+  if (!tutor) throw new UserError("Nobody to unhide.");
+  const { count } = await db.tutorProfile.updateMany({ where: { userId: tutor.id, path: "independent", hiddenAt: { not: null } }, data: { hiddenAt: null } });
+  if (!count) throw new UserError("That profile isn't hidden.");
+  await db.report.update({ where: { id }, data: { actions: { push: "profile_unhidden" } } });
+  await sendEmailSafely(profileHiddenEmail({ to: tutor.email, name: displayName(tutor.name), hidden: false, by: "safety", url: `${appUrl()}/dashboard` }));
+  return { toast: `${displayName(tutor.name)}'s profile is visible again` };
+}
+
+// ─── ID checks (SPEC §6) ────────────────────────────────────────────────────
+
+/**
+ * Every independent tutor with their ID check and what else stands between them and being listed:
+ * area, rate, payout set, Google connected (optional), and the status ("Verified · listed" or
+ * "Verified · hidden until setup done", with what's missing).
+ */
+export async function idChecks(actor: Actor, now = new Date()) {
+  assertSafety(actor);
+  const tutors = await db.user.findMany({
+    where: { roles: { has: "tutor" }, paths: { some: { role: "tutor", path: "independent" } } },
+    include: { paths: true, independentTutor: true, consent: true, tutorStatus: true, tutorProfiles: true },
+    orderBy: { createdAt: "desc" },
+  });
+  const rank = { pending: 0, failed: 1, verified: 2 } as const;
+  return tutors
+    .map((t) => {
+      const p = t.independentTutor;
+      const profile = t.tutorProfiles.find((x) => x.path === "independent");
+      const missing = [
+        !profile || profile.completeness < 100 ? "profile" : null,
+        profile?.hiddenAt ? "profile hidden" : null,
+        !p?.baseRateCents ? "rate" : null,
+        !p?.payoutAccountRef || !p.payoutsEnabled ? "payout" : null,
+        isMinor(t.birthDate, now) && t.consent?.status !== "approved" ? "parent consent" : null,
+        t.tutorStatus?.pausedIndependent ? "paused" : null,
+      ].filter((x): x is string => !!x);
+      const status = p?.idVerificationStatus ?? "pending";
+      return {
+        id: t.id,
+        name: profile?.displayName ?? displayName(t.name),
+        area: profile?.locationText ?? null,
+        rateCents: p?.baseRateCents ?? null,
+        payoutSet: !!p?.payoutAccountRef && !!p.payoutsEnabled,
+        googleConnected: !!p?.googleConnected || !!p?.googleAccountEmail,
+        idStatus: status,
+        idStarted: !!p?.idVerificationRef,
+        listed: isIndependentDiscoverable(t, now),
+        missing,
+      };
+    })
+    .sort((a, b) => rank[a.idStatus] - rank[b.idStatus] || a.name.localeCompare(b.name));
+}
+
+/** Verify or reject a tutor's ID by hand (for example after reviewing a Stripe Identity result). */
+export async function decideIdCheck(actor: Actor, tutorId: string, decision: "verify" | "reject") {
+  assertSafety(actor);
+  const profile = await db.independentTutorProfile.findUnique({ where: { tutorId }, include: { tutor: true } });
+  if (!profile) throw new UserError("That tutor hasn't set up the independent path.");
+  const status = decision === "verify" ? "verified" : "failed";
+  if (profile.idVerificationStatus === status) throw new UserError(decision === "verify" ? "Already verified." : "Already rejected.");
+  await db.independentTutorProfile.update({ where: { tutorId }, data: { idVerificationStatus: status } });
+  const name = displayName(profile.tutor.name);
+  if (decision === "reject") {
+    await sendEmailSafely(setupProblemEmail({ to: profile.tutor.email, problem: "id", url: `${appUrl()}/dashboard/setup` }));
+    return { toast: `${name}'s ID check was rejected. They've been asked to try again.` };
+  }
+  return { toast: `${name} is ID-verified` };
 }
 
 // ─── Session log ────────────────────────────────────────────────────────────
@@ -282,6 +406,9 @@ export async function safetySessionLog(actor: Actor, limit = 100) {
     take: limit,
   });
   return sessions.map((s) => ({
+    /** The library, or the Meet (SPEC §6: "Session log, with Meet link or library"). */
+    where: s.format === "online" ? "Google Meet" : (s.location ?? "Library"),
+    checkIn: checkInState(s, null, DEFAULT_TZ),
     id: s.id,
     threadId: s.threadId,
     when: whenText(s.startsAt, s.durationMin, DEFAULT_TZ),

@@ -24,6 +24,14 @@ export async function revokeSubjectAction(id: string) {
   return run((s) => m.revokeTutorSubject(s, id));
 }
 
+export async function hideProfileAction(id: string) {
+  return run((s) => m.hideReportedProfile(s, id));
+}
+
+export async function unhideProfileAction(id: string) {
+  return run((s) => m.unhideReportedProfile(s, id));
+}
+
 export async function approveHoursAction(id: string) {
   return run((s) => m.approveHours(s, id));
 }

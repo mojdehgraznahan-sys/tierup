@@ -1,4 +1,6 @@
 import "server-only";
+import { checkInState } from "@/server/services/checkin";
+import { hoursBacking } from "@/server/services/hours";
 import type { Role } from "@prisma/client";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
@@ -6,6 +8,7 @@ import { sendEmailSafely } from "@/server/email/send";
 import {
   hoursDecisionEmail,
   pausedEmail,
+  profileHiddenEmail,
   reportParentEmail,
   sessionCancelledEmail,
   subjectDecisionEmail,
@@ -125,6 +128,8 @@ export async function hoursQueue(staff: Staff) {
       session: `${shortDay(l.session.startsAt)} · ${l.session.durationMin} min`,
       hours: Number(l.hours),
       learnerConfirmed: !!l.session.learnerConfirmedAt,
+      /** Rule 8: the learner confirmed, or both students checked in. */
+      backing: hoursBacking(l.session),
       status: l.status,
     }));
   const waiting = rows.filter((r) => r.status === "logged");
@@ -207,7 +212,7 @@ export async function reportsQueue(staff: Staff) {
     where: { path: "school", OR: [{ againstUser: { schoolId } }, { reporter: { schoolId } }] },
     include: {
       reporter: { select: { name: true, roles: true } },
-      againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true } },
+      againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true, tutorProfiles: { where: { path: "school" } } } },
       message: true,
       session: { include: { subject: true } },
     },
@@ -256,6 +261,8 @@ export async function reportsQueue(staff: Staff) {
           against: r.againstUser ? displayName(r.againstUser.name) : null,
           againstIsTutor: !!r.againstUser?.roles.includes("tutor"),
           againstPaused: !!r.againstUser?.tutorStatus?.paused,
+          againstHasProfile: !!r.againstUser?.tutorProfiles.length,
+          againstProfileHidden: !!r.againstUser?.tutorProfiles[0]?.hiddenAt,
           createdAt: r.createdAt,
           threadId: r.threadId,
           sessionLabel: r.session ? `${r.session.subject.name} · ${shortDay(r.session.startsAt)}` : null,
@@ -297,8 +304,9 @@ export async function warnReported(staff: Staff, id: string) {
 }
 
 /**
- * Pauses the reported tutor: hidden everywhere (discoverability checks the pause) and all future
- * sessions are cancelled, with their Meets removed and everyone notified (BACKEND.md › Moderation).
+ * Pauses the reported tutor on the school path only (pauses are per path): hidden from learners there,
+ * and their future school sessions cancelled, with any Meets removed and everyone notified. Their
+ * independent (paid) sessions are Trust & Safety's to handle and are never touched here.
  */
 export async function pauseReportedTutor(staff: Staff, id: string) {
   const { report, schoolId } = await ownReport(staff, id);
@@ -308,7 +316,7 @@ export async function pauseReportedTutor(staff: Staff, id: string) {
 
   const now = new Date();
   const future = await db.tutoringSession.findMany({
-    where: { tutorId: tutor.id, status: "confirmed", startsAt: { gt: now } },
+    where: { tutorId: tutor.id, path: "school", status: "confirmed", startsAt: { gt: now } },
     include: { subject: true, learner: { include: { consent: true, school: { include: { slots: true } } } } },
   });
   await db.$transaction([
@@ -334,6 +342,30 @@ export async function pauseReportedTutor(staff: Staff, id: string) {
   }
   await sendEmailSafely(pausedEmail({ to: tutor.email, name: displayName(tutor.name), schoolName: await schoolName(schoolId), cancelled: future.length }));
   return { toast: `${displayName(tutor.name)} is paused from tutoring${future.length ? `; ${future.length} session${future.length === 1 ? "" : "s"} cancelled` : ""}` };
+}
+
+/** Hides the reported tutor's school profile: unlisted until unhidden. Booked sessions stay on. */
+export async function hideReportedProfile(staff: Staff, id: string, now = new Date()) {
+  const { report, schoolId } = await ownReport(staff, id);
+  const tutor = report.againstUser;
+  if (!tutor?.roles.includes("tutor")) throw new UserError("Only a tutor's profile can be hidden.");
+  if (tutor.schoolId !== schoolId) throw new UserError("You can only hide tutors at your school.");
+  const { count } = await db.tutorProfile.updateMany({ where: { userId: tutor.id, path: "school", hiddenAt: null }, data: { hiddenAt: now } });
+  if (!count) throw new UserError("That profile is already hidden, or there isn't one.");
+  await db.report.update({ where: { id }, data: { handledById: staff.id, actions: addAction(report.actions, "profile_hidden") } });
+  await sendEmailSafely(profileHiddenEmail({ to: tutor.email, name: displayName(tutor.name), hidden: true, by: "school", url: `${appUrl()}/dashboard` }));
+  return { toast: `${displayName(tutor.name)}'s profile is hidden` };
+}
+
+export async function unhideReportedProfile(staff: Staff, id: string) {
+  const { report, schoolId } = await ownReport(staff, id);
+  const tutor = report.againstUser;
+  if (!tutor || tutor.schoolId !== schoolId) throw new UserError("You can only unhide tutors at your school.");
+  const { count } = await db.tutorProfile.updateMany({ where: { userId: tutor.id, path: "school", hiddenAt: { not: null } }, data: { hiddenAt: null } });
+  if (!count) throw new UserError("That profile isn't hidden.");
+  await db.report.update({ where: { id }, data: { actions: addAction(report.actions, "profile_unhidden") } });
+  await sendEmailSafely(profileHiddenEmail({ to: tutor.email, name: displayName(tutor.name), hidden: false, by: "school", url: `${appUrl()}/dashboard` }));
+  return { toast: `${displayName(tutor.name)}'s profile is visible again` };
 }
 
 /** Lifts a pause (the report keeps its history). */
@@ -390,8 +422,10 @@ export async function sessionLog(staff: Staff, limit = 100) {
     learner: displayName(s.learner.name),
     subject: s.subject.name,
     format: s.format === "online" ? "Online" : "In person",
-    location: s.location,
-    meetUrl: s.meetUrl,
+    /** The school space (in person) or Google Meet (only with SCHOOL_ONLINE). */
+    where: s.format === "online" ? "Google Meet" : (s.location ?? "School"),
+    /** In person: both check-in times, and a possible no-show flag. */
+    checkIn: checkInState(s, null, "America/New_York"),
     status: STATUS_LABEL[s.status],
     hasSummary: !!s.summary?.generatedAt,
     attendance: s.attendance.map((a) => ({

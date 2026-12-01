@@ -101,7 +101,10 @@ describe("discoverability (rule 3)", () => {
     expect(await discoverable(t.id)).toBe(false);
     await finishEverything(t.id);
     expect(await discoverable(t.id)).toBe(true);
+    // Pauses are per path: a school staff pause doesn't hide them here, a Trust & Safety pause does.
     await db.tutorStatus.update({ where: { tutorId: t.id }, data: { paused: true } });
+    expect(await discoverable(t.id)).toBe(true);
+    await db.tutorStatus.update({ where: { tutorId: t.id }, data: { paused: false, pausedIndependent: true } });
     expect(await discoverable(t.id)).toBe(false);
   });
 

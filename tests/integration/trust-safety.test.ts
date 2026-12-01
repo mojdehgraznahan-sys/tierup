@@ -198,3 +198,78 @@ describe("notifications", () => {
     expect(sent.map((e) => e.subject)).toEqual(["Your ID check didn't go through"]);
   });
 });
+
+describe("M6: per-path pause, hiding a profile, ID checks, the session log", () => {
+  it("a Trust & Safety pause stays on the independent path, releases unpaid holds and tells the learner", async () => {
+    const w = await world();
+    const school = await makeSchool("Home High", ["home.test"]);
+    await db.user.update({ where: { id: w.tutor.id }, data: { schoolId: school.id } });
+    const upcoming = await w.session(new Date(NOW.getTime() + 48 * HOUR), "held", "confirmed");
+    // A booking still waiting for payment (its charge isn't paid).
+    const holdThread = await db.thread.create({ data: { learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, path: "independent" } });
+    const unpaid = await pay.createCharge({ sessionId: holdThread.id, amountCents: 2650, receiptEmail: w.learner.email });
+    const hold = await db.tutoringSession.create({
+      data: {
+        threadId: holdThread.id, learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, path: "independent", format: "online",
+        startsAt: new Date(NOW.getTime() + 72 * HOUR), status: "requested", paymentStatus: "pending", paymentRef: unpaid.id,
+      },
+    });
+    const schoolThread = await db.thread.create({ data: { learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id } });
+    const schoolSession = await db.tutoringSession.create({
+      data: { threadId: schoolThread.id, learnerId: w.learner.id, tutorId: w.tutor.id, subjectId: w.algebra.id, startsAt: new Date(NOW.getTime() + 24 * HOUR), format: "in_person", status: "confirmed" },
+    });
+    const r = await db.report.create({ data: { reporterId: w.learner.id, againstUserId: w.tutor.id, path: "independent", reason: "Asked to pay off TierUp" } });
+
+    await ts.pauseFromSafety(w.safety, r.id, NOW);
+    expect(await db.tutorStatus.findUniqueOrThrow({ where: { tutorId: w.tutor.id } })).toMatchObject({ paused: false, pausedIndependent: true });
+    expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: upcoming.id } })).status).toBe("cancelled");
+    expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: hold.id } })).status).toBe("cancelled");
+    expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: schoolSession.id } })).status).toBe("confirmed");
+    expect(pay.charges.get(unpaid.id)!.status).toBe("canceled");
+    expect(sent.some((e) => e.to === w.learner.email && e.subject.startsWith("Cancelled: Algebra II"))).toBe(true);
+  });
+
+  it("hides and unhides the tutor's independent profile from a report, and only that one", async () => {
+    const w = await world();
+    await db.tutorProfile.create({ data: { ...profileCreate("school"), userId: w.tutor.id } });
+    const r = await db.report.create({ data: { reporterId: w.learner.id, againstUserId: w.tutor.id, path: "independent", reason: "Odd profile" } });
+    await ts.hideProfileFromSafety(w.safety, r.id, NOW);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(0);
+    expect((await db.tutorProfile.findFirstOrThrow({ where: { userId: w.tutor.id, path: "school" } })).hiddenAt).toBeNull();
+    expect((await ts.safetyReports(w.safety))[0]!.against).toMatchObject({ hasProfile: true, profileHidden: true });
+    expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "Your tutor profile is hidden for now" });
+    await ts.unhideProfileFromSafety(w.safety, r.id);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(1);
+  });
+
+  it("lists ID checks with area, rate, payout, Google and whether they're listed; Verify and Reject work", async () => {
+    const w = await world();
+    const [row] = await ts.idChecks(w.safety, NOW);
+    expect(row).toMatchObject({ name: "Tia T.", area: "Austin, TX", rateCents: 2500, payoutSet: true, googleConnected: false, idStatus: "verified", listed: true, missing: [] });
+
+    await ts.decideIdCheck(w.safety, w.tutor.id, "reject");
+    expect((await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: w.tutor.id } })).idVerificationStatus).toBe("failed");
+    expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "Your ID check didn't go through" });
+    expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "failed", listed: false });
+
+    await ts.decideIdCheck(w.safety, w.tutor.id, "verify");
+    await db.independentTutorProfile.update({ where: { tutorId: w.tutor.id }, data: { payoutsEnabled: false } });
+    expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "verified", listed: false, missing: ["payout"] });
+    await expect(ts.decideIdCheck(w.safety, w.tutor.id, "verify")).rejects.toThrow(/Already verified/);
+    await expect(ts.idChecks({ id: w.learner.id, roles: ["learner"] })).rejects.toThrow(/Trust & Safety only/);
+  });
+
+  it("the session log shows the library or Google Meet, with check-ins for library sessions", async () => {
+    const w = await world();
+    const online = await w.session(new Date(NOW.getTime() - 48 * HOUR), "captured");
+    const library = await w.session(new Date(NOW.getTime() - 24 * HOUR), "captured");
+    await db.tutoringSession.update({
+      where: { id: library.id },
+      data: { format: "in_person", locationKind: "public_place", location: "Oakton Library", meetUrl: null, learnerCheckInAt: library.startsAt },
+    });
+    const log = await ts.safetySessionLog(w.safety);
+    expect(log.find((s) => s.id === online.id)).toMatchObject({ where: "Google Meet", checkIn: null });
+    expect(log.find((s) => s.id === library.id)).toMatchObject({ where: "Oakton Library", meetUrl: null, checkIn: { tutor: null } });
+    expect(log.find((s) => s.id === library.id)!.checkIn!.learner).toBeTruthy();
+  });
+});

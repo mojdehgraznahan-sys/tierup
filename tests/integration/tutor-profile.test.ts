@@ -133,3 +133,20 @@ describe("Edit profile", () => {
     expect(draft).toMatchObject({ exists: false, headline: "Precalc too", displayName: TEST_PROFILE.displayName });
   });
 });
+
+describe("repeated contact details (auto-flag, decided 2026-12-01)", () => {
+  it("the 3rd refused save in 24 hours files one automatic report to that path's team", async () => {
+    const u = await db.user.create({ data: { email: "flag@gmail.test", name: "Flo Flag", roles: ["tutor"] } });
+    const bad = { ...TEST_PROFILE, locationText: "Austin, TX", bio: "Text me at 571-555-0123 and we can skip the fees, I tutor a lot." };
+    for (let i = 0; i < 2; i++) await expect(saveTutorProfile(u.id, "independent", bad)).rejects.toThrow(/phone number/);
+    expect(await db.report.count()).toBe(0);
+    await expect(saveTutorProfile(u.id, "independent", bad)).rejects.toThrow(/phone number/);
+    const [report] = await db.report.findMany();
+    expect(report).toMatchObject({ automatic: true, againstUserId: u.id, path: "independent", reporterId: null });
+    expect(report!.reason).toMatch(/^Repeated contact details in their tutor profile/);
+    expect(report!.reason).toContain("571-555-0123");
+    // More tries the same day don't pile up reports.
+    await expect(saveTutorProfile(u.id, "independent", bad)).rejects.toThrow(/phone number/);
+    expect(await db.report.count()).toBe(1);
+  });
+});

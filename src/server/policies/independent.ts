@@ -133,7 +133,8 @@ export function independentSetup(p: {
 
 /**
  * Rule 4: an independent tutor is discoverable only with a complete, unhidden profile, a rate, a payout
- * account Stripe can pay out to, a passed ID check, an approved parent consent if under 18, and not paused.
+ * account Stripe can pay out to, a passed ID check, an approved parent consent if under 18, and not paused by
+ * Trust & Safety (pauses are per path).
  * (Google is optional: TierUp's organizer hosts the Meets.)
  */
 export function isIndependentDiscoverable(
@@ -143,7 +144,7 @@ export function isIndependentDiscoverable(
     paths: { role: string; path: string }[];
     independentTutor: { baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
     consent: { status: string } | null;
-    tutorStatus: { paused: boolean } | null;
+    tutorStatus: { pausedIndependent: boolean } | null;
     tutorProfiles: { path: string; completeness: number; hiddenAt: Date | null }[];
   },
   now = new Date(),
@@ -158,7 +159,7 @@ export function isIndependentDiscoverable(
     p.payoutsEnabled &&
     p.idVerificationStatus === "verified" &&
     (!isMinor(t.birthDate, now) || t.consent?.status === "approved") &&
-    !t.tutorStatus?.paused
+    !t.tutorStatus?.pausedIndependent
   );
 }
 

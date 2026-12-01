@@ -3,6 +3,7 @@ import type { Path } from "@prisma/client";
 import { db } from "@/server/db";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
+import { checkInState } from "@/server/services/checkin";
 import { minuteLabel, minuteOfDay, shortDay, slotInstant, weekStart } from "@/lib/time";
 
 /** "Tue Oct 20 · 3:30 pm" (uses the school's slot label, e.g. "Lunch", when the time matches one). */
@@ -29,6 +30,21 @@ function whereFor(s: { locationKind: string | null; format: string; location: st
   return s.location ?? (s.locationKind === "public_place" ? "Library" : "School");
 }
 
+/** What an upcoming-session row shows: the place, the price on the independent path, and check-in. */
+function rowExtras(
+  s: Parameters<typeof checkInState>[0] & { locationKind: string | null; path: Path; priceCents: number | null; serviceFeeCents: number | null },
+  viewerId: string,
+  tz: string | null,
+) {
+  const learner = viewerId === s.learnerId;
+  const cents = learner ? (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0) : (s.priceCents ?? 0);
+  return {
+    locationKind: s.locationKind,
+    priceText: s.path === "independent" && s.priceCents ? `${learner ? "paid " : ""}$${(cents / 100).toFixed(2).replace(".00", "")}` : null,
+    checkIn: checkInState(s, viewerId, tz),
+  };
+}
+
 /** Learner's confirmed sessions on one path that haven't ended yet, soonest first (pre-booking chats excluded). */
 export async function upcomingForLearner(learnerId: string, path: Path) {
   const now = Date.now();
@@ -50,6 +66,7 @@ export async function upcomingForLearner(learnerId: string, path: Path) {
       format: s.format,
       where: whereFor(s),
       meetUrl: s.meetUrl,
+      ...rowExtras(s, learnerId, s.learner.timeZone),
     }));
 }
 
@@ -120,8 +137,11 @@ export async function upcomingForTutor(tutorId: string, path: Path, now = new Da
       format: s.format,
       where: whereFor(s),
       meetUrl: s.meetUrl,
+      ...rowExtras(s, tutorId, s.tutor.timeZone),
     }));
 }
+
+export type UpcomingSession = Awaited<ReturnType<typeof upcomingForTutor>>[number];
 
 /** Tutor's confirmed school-path sessions in the current school week (the weekly cap is a school rule). */
 export async function tutorWeekCount(tutorId: string, now = new Date()) {

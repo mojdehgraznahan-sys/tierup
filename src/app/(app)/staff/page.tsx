@@ -5,10 +5,12 @@ import {
   approveHoursAction,
   approveSubjectAction,
   dismissReportAction,
+  hideProfileAction,
   notifyParentsAction,
   pauseTutorAction,
   rejectHoursAction,
   revokeSubjectAction,
+  unhideProfileAction,
   unpauseTutorAction,
   warnReportAction,
 } from "./actions";
@@ -184,7 +186,7 @@ async function Hours({ staff }: { staff: StaffUser }) {
                 <th>Subject</th>
                 <th>Session</th>
                 <th>Hours</th>
-                <th>Learner confirmed</th>
+                <th>Backed by</th>
                 <th />
               </tr>
             </thead>
@@ -197,7 +199,9 @@ async function Hours({ staff }: { staff: StaffUser }) {
                   <td>{h.session}</td>
                   <td>{h.hours}h</td>
                   <td>
-                    <Tag tone={h.learnerConfirmed ? "accent" : "neutral"}>{h.learnerConfirmed ? "✓ Yes" : "Not yet"}</Tag>
+                    <Tag tone={h.backing ? "accent" : "neutral"}>
+                      {h.backing === "confirmed" ? "✓ Learner confirmed" : h.backing === "checked_in" ? "✓ Both checked in" : "Not yet"}
+                    </Tag>
                   </td>
                   <td className="text-right">
                     {h.status === "logged" ? (
@@ -277,6 +281,18 @@ async function Reports({ staff }: { staff: StaffUser }) {
                   Pause tutor
                 </ActionButton>
               ))}
+            {r.againstIsTutor &&
+              r.againstHasProfile &&
+              (r.againstProfileHidden ? (
+                <ActionButton action={unhideProfileAction.bind(null, r.id)}>Unhide profile</ActionButton>
+              ) : (
+                <ActionButton
+                  action={hideProfileAction.bind(null, r.id)}
+                  confirm={`Hide ${r.against}'s profile? Learners can't find or book them until you unhide it. Booked sessions stay on.`}
+                >
+                  Hide profile
+                </ActionButton>
+              ))}
             {parentConsentEnabled() && (
               <ActionButton action={notifyParentsAction.bind(null, r.id)} variant="ghost" confirm="Email both families about this report?">
                 Notify parents
@@ -308,8 +324,8 @@ async function SessionLog({ staff }: { staff: StaffUser }) {
                 <th>When</th>
                 <th>Tutor → Learner</th>
                 <th>Subject</th>
-                <th>Format</th>
-                <th>Meet link</th>
+                <th>Where</th>
+                <th>Check-ins</th>
                 <th>Status</th>
                 <th>Summary</th>
               </tr>
@@ -326,17 +342,25 @@ async function SessionLog({ staff }: { staff: StaffUser }) {
                     {s.tutor} → {s.learner}
                   </td>
                   <td>{s.subject}</td>
-                  <td>
-                    {s.format}
-                    {s.location ? ` · ${s.location}` : ""}
-                  </td>
-                  <td className="font-mono text-xs">
-                    {s.meetUrl ? `${s.meetUrl.replace(/^https?:\/\//, "")} · single-use` : "—"}
-                    {s.attendance.map((a) => (
-                      <span key={a.who + a.text} className="block font-sans text-neutral-600">
-                        {a.who}: {a.text}
-                      </span>
-                    ))}
+                  <td>{s.where}</td>
+                  <td className="text-xs whitespace-nowrap">
+                    {s.checkIn ? (
+                      <>
+                        <span className="block">
+                          {s.learner}: {s.checkIn.learner ?? "—"}
+                        </span>
+                        <span className="block">
+                          {s.tutor}: {s.checkIn.tutor ?? "—"}
+                        </span>
+                        {s.checkIn.flagged && <Tag tone="outline">Possible no-show</Tag>}
+                      </>
+                    ) : (
+                      s.attendance.map((a) => (
+                        <span key={a.who + a.text} className="block text-neutral-600">
+                          {a.who}: {a.text}
+                        </span>
+                      ))
+                    )}
                   </td>
                   <td>
                     <Tag tone="neutral">{s.status}</Tag>
@@ -357,8 +381,8 @@ async function SessionLog({ staff }: { staff: StaffUser }) {
         </TableWrap>
       )}
       <p className="muted text-xs">
-        Every Meet link is created for a single session and expires when it ends. Join and leave times are attached to the log when
-        Google provides them.
+        Sessions happen in person in your school&apos;s approved spaces. Both students tap &ldquo;I&apos;m here&rdquo; when they
+        arrive; if only one does, the session is flagged as a possible no-show.
       </p>
     </>
   );

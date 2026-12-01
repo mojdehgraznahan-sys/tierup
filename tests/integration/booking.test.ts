@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Email } from "@/server/email/send";
 
 const sent: Email[] = [];
@@ -145,5 +145,66 @@ describe("createBooking", () => {
     const { sessionId } = await book(w, { requestId: request.id });
     expect((await db.tutoringSession.findUniqueOrThrow({ where: { id: sessionId } })).source).toBe("request");
     expect((await db.helpRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("matched");
+  });
+});
+
+describe("rule 1: school sessions are in person at school (SCHOOL_ONLINE off)", () => {
+  beforeEach(() => {
+    process.env.SCHOOL_ONLINE = "false";
+  });
+  afterEach(() => {
+    process.env.SCHOOL_ONLINE = "true";
+  });
+
+  it("offers only in person, in school hours, at the tutor's own approved spaces", async () => {
+    const w = await world();
+    await db.school.update({ where: { id: w.home.id }, data: { approvedSpaces: ["Library", "Room 204"] } });
+    await db.user.update({ where: { id: w.tutor.id }, data: { schoolSpaces: ["Room 204", "Old gym"] } });
+    const grid = await bookingGrid(w.learner.id, w.tutor.id, undefined, NOW);
+    expect(grid!.formats).toEqual(["in_person"]);
+    expect(grid!.spaces).toEqual(["Room 204"]); // "Old gym" isn't approved any more
+    expect(grid!.rows.map((r) => r.label)).toEqual(["Lunch", "3:30 pm", "4:30 pm"]); // no 7:00 pm
+    expect(grid!.schoolName).toBe("Home High");
+  });
+
+  it("books a school space and stores where it is", async () => {
+    const w = await world();
+    const { sessionId } = await book(w, { format: "in_person", location: "Library" });
+    const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: sessionId } });
+    expect(s).toMatchObject({ format: "in_person", locationKind: "school_space", location: "Library", meetUrl: null, durationMin: 45 });
+    expect(fake.created).toHaveLength(0);
+    // The parent hears about it.
+    expect(sent.map((e) => e.to)).toContain("parent+lea@home.test");
+  });
+
+  it("rejects online, an unknown or unlisted space, a time outside school hours, and another school", async () => {
+    const w = await world();
+    await expect(book(w, { format: "online" })).rejects.toThrow(/in person at school only/);
+    await expect(book(w, { format: "in_person", location: "Parking lot" })).rejects.toThrow(/approved spaces/);
+    await expect(book(w, { format: "in_person" })).rejects.toThrow(/approved spaces/);
+    await db.school.update({ where: { id: w.home.id }, data: { approvedSpaces: ["Library", "Room 204"] } });
+    await db.user.update({ where: { id: w.tutor.id }, data: { schoolSpaces: ["Room 204"] } });
+    await expect(book(w, { format: "in_person", location: "Library" })).rejects.toThrow(/approved spaces/);
+
+    // Both free on Monday at 7 pm, but that's not school hours.
+    const evening = await db.schoolSlot.findFirstOrThrow({ where: { schoolId: w.home.id, startMinute: 1140 } });
+    await db.availabilitySlot.create({ data: { userId: w.tutor.id, weekday: 1, slotId: evening.id } });
+    await expect(book(w, { format: "in_person", location: "Room 204", startsAt: "2026-10-19T23:00:00.000Z" })).rejects.toThrow(/school hours/);
+
+    await expect(
+      createBooking(w.learner.id, { tutorId: w.remote.id, subjectId: w.algebra.id, startsAt: THU_LUNCH, format: "in_person", location: "Library" }, NOW),
+    ).rejects.toThrow(/isn't available|same school/);
+    expect(await db.tutoringSession.count()).toBe(0);
+  });
+
+  it("applies the same rule when booking from a request", async () => {
+    const w = await world();
+    const request = await db.helpRequest.create({
+      data: { learnerId: w.learner.id, subjectId: w.algebra.id, description: "Factoring", formats: ["in_person"], expiresAt: new Date(NOW.getTime() + 48 * 3600000) },
+    });
+    await expect(book(w, { requestId: request.id, format: "online" })).rejects.toThrow(/in person at school only/);
+    expect((await db.helpRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("open");
+    const { sessionId } = await book(w, { requestId: request.id, format: "in_person", location: "Library" });
+    expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: sessionId } })).toMatchObject({ source: "request", locationKind: "school_space" });
   });
 });

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PaymentForm } from "@/components/checkout/payment-form";
-import { CHECKOUT_NOTES, CheckoutSummary, totalLabel } from "@/components/checkout/summary";
+import { checkoutNotes, CheckoutSummary, totalLabel } from "@/components/checkout/summary";
 import { Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { checkoutView, clientSecretFor, syncPayment } from "@/server/services/independent-booking";
 import { cancelCheckoutAction } from "../actions";
-import { BookedMeet } from "@/components/checkout/booked-meet";
-import { receiptUrl } from "@/server/services/independent-sessions";
 
 export const metadata: Metadata = { title: "Pay for your session" };
 
@@ -26,6 +24,8 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   if (!v) notFound();
 
   const paid = v.paymentStatus === "held" || v.paymentStatus === "captured";
+  // Paid: the confirmation page (the Meet, or the library with directions and check-in).
+  if (paid && v.status === "confirmed") redirect(`/booked/${v.id}`);
   const change = v.awaitingPayment ? (
     <form action={cancelCheckoutAction.bind(null, v.id)}>
       <button type="submit" className="btn btn-ghost px-0 text-[13px]">
@@ -47,17 +47,6 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
         )}
       </div>
 
-      {paid && v.status === "confirmed" && (
-        <BookedMeet
-          meetUrl={v.meetUrl}
-          startsAt={v.startsAt}
-          durationMin={v.durationMin}
-          title={`${v.subjectName} with ${v.tutorName} (TierUp)`}
-          receiptUrl={await receiptUrl(v.id)}
-          threadId={v.threadId}
-          tutorId={v.tutorId}
-        />
-      )}
       {v.status === "cancelled" && (
         <p className="m-0 border border-divider bg-accent-100 px-3 py-2 text-sm">
           This booking was released{v.paymentStatus === "refunded" ? " and your payment refunded" : ""}.{" "}
@@ -79,7 +68,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
       )}
 
       <div className="muted flex flex-col gap-1 text-[13px]">
-        {CHECKOUT_NOTES.map((n) => (
+        {checkoutNotes(v.online).map((n) => (
           <p key={n} className="m-0">
             {n}
           </p>

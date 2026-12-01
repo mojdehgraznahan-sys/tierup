@@ -69,7 +69,7 @@ export function parentConsentEmail(opts: {
       title: `Approve ${opts.studentName} for TierUp`,
       paragraphs: [
         what,
-        "Independent sessions are paid and happen only online, on a private one-time Google Meet. Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem.",
+        "Independent sessions are paid and happen online, on a private one-time Google Meet, or in person at a public library (never at someone's home). Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem.",
         opts.role === "tutor"
           ? "Payouts for tutors under 18 go to an account a parent or guardian holds, which you'll confirm."
           : "You'll approve and pay for each session before it's booked.",
@@ -226,7 +226,7 @@ export function parentBookingEmail(opts: { to: string; studentName: string; tuto
   });
 }
 
-/** Independent: a paid booking is confirmed and its Meet is ready (learner, tutor, or parent). */
+/** Independent: a paid booking is confirmed, with its Meet or its library (learner, tutor, or parent). */
 export function paidBookingEmail(opts: {
   to: string;
   audience: "learner" | "tutor" | "parent";
@@ -236,7 +236,10 @@ export function paidBookingEmail(opts: {
   when: string;
   durationMin: number;
   amount: string;
-  meetUrl: string;
+  /** Online sessions: the one-time Meet. Library sessions have none. */
+  meetUrl: string | null;
+  /** Library sessions: the library's name and a Google Maps link. */
+  place?: { name: string; directionsUrl: string } | null;
   url: string;
 }): Email {
   const head = {
@@ -248,9 +251,17 @@ export function paidBookingEmail(opts: {
     kicker: "Booked",
     title: head.title,
     paragraphs: [
-      `${opts.subject} · ${opts.when} · ${opts.durationMin} min · Google Meet`,
-      `Private Google Meet: ${opts.meetUrl}`,
-      "It opens 10 minutes before the start, only works for this session, and expires when it ends.",
+      `${opts.subject} · ${opts.when} · ${opts.durationMin} min · ${opts.place ? opts.place.name : "Google Meet"}`,
+      ...(opts.place
+        ? [
+            `Meet at ${opts.place.name}, in the open study area or a booked study room. Directions: ${opts.place.directionsUrl}`,
+            opts.audience === "parent"
+              ? "Both of them check in on the app when they arrive, and you can see the check-ins from your payment link."
+              : "Check in on the app when you arrive.",
+          ]
+        : opts.meetUrl
+          ? [`Private Google Meet: ${opts.meetUrl}`, "It opens 10 minutes before the start, only works for this session, and expires when it ends."]
+          : []),
       head.money,
       "Free cancellation up to 24 hours before the start.",
     ],
@@ -323,7 +334,7 @@ export function confirmSessionEmail(opts: { to: string; tutorName: string; subje
       `Let us know if your session with ${opts.tutorName} happened. Confirming pays ${opts.tutorName}; "No-show" or "Problem" puts the payment on hold for a review.`,
       "With no answer, it confirms on its own 48 hours after the session.",
     ],
-    cta: { label: "Confirm & rate", url: opts.url },
+    cta: { label: "Confirm it happened", url: opts.url },
   });
 }
 
@@ -348,6 +359,23 @@ export function payoutFailedEmail(opts: { to: string; amount: string; url: strin
 }
 
 /** ID check failed, or payouts stopped working: the tutor is hidden until it's fixed. */
+/** A report hid the tutor's profile on one path (SPEC §3 › Moderation), or it's visible again. */
+export function profileHiddenEmail(opts: { to: string; name: string; hidden: boolean; by: "school" | "safety"; url: string }): Email {
+  const team = opts.by === "school" ? "your school's staff" : "TierUp's Trust & Safety team";
+  return build(opts.to, opts.hidden ? "Your tutor profile is hidden for now" : "Your tutor profile is visible again", {
+    kicker: "Your profile",
+    title: opts.hidden ? "Your profile is hidden while a report is reviewed" : "Your profile is visible again",
+    paragraphs: opts.hidden
+      ? [
+          `Hi ${opts.name}, ${team} hid your tutor profile after a report. Learners can't find or book you until it's reviewed.`,
+          "Sessions you already have booked stay on. If you think this is a mistake, reply to this email.",
+        ]
+      : [`Hi ${opts.name}, ${team} reviewed the report and your profile is visible to learners again.`],
+    cta: { label: "Go to your dashboard", url: opts.url },
+    footer: "You're receiving this because you tutor on TierUp.",
+  });
+}
+
 export function setupProblemEmail(opts: { to: string; problem: "id" | "payout"; url: string }): Email {
   const id = opts.problem === "id";
   return build(opts.to, id ? "Your ID check didn't go through" : "Your TierUp payouts need attention", {
@@ -366,12 +394,12 @@ export function setupProblemEmail(opts: { to: string; problem: "id" | "payout"; 
 export function sessionConfirmedEmail(opts: { to: string; learnerName: string; subject: string; when: string; hours: string; url: string }): Email {
   return build(opts.to, `${opts.learnerName} confirmed your ${opts.subject} session`, {
     kicker: "Session done",
-    title: "Nice work! Log your service hours",
+    title: "Nice work! Your hours went to your teacher",
     paragraphs: [
       `${opts.learnerName} confirmed your ${opts.subject} session on ${opts.when}.`,
-      `Check it off on your dashboard to send ${opts.hours} h to your teacher for sign-off.`,
+      `${opts.hours} h went to your teacher for sign-off. You'll see them on your dashboard once they're approved.`,
     ],
-    cta: { label: "Log my hours", url: opts.url },
+    cta: { label: "See my hours", url: opts.url },
     footer: "You're receiving this because you tutor on TierUp.",
   });
 }
@@ -527,6 +555,19 @@ export function reminderEmail(opts: { to: string; otherName: string; subject: st
       opts.meetUrl ? `Join from TierUp; the one-time Meet opens 10 minutes before the start.` : "Meet at the spot above. Check in on the app when you arrive.",
     ],
     cta: { label: "Go to session", url: opts.url },
+  });
+}
+
+/** In person: the other person checked in 15 minutes ago and this one hasn't (a possible no-show). */
+export function checkInNudgeEmail(opts: { to: string; otherName: string; subject: string; where: string; url: string }): Email {
+  return build(opts.to, `${opts.otherName} is waiting at ${opts.where}`, {
+    kicker: "Check in",
+    title: `${opts.otherName} checked in and is waiting`,
+    paragraphs: [
+      `Your ${opts.subject} session at ${opts.where} started 15 minutes ago, and you haven't checked in.`,
+      "If you're there, check in on the app. If you can't make it, message them so they're not left waiting.",
+    ],
+    cta: { label: "Check in", url: opts.url },
   });
 }
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
+import { checkInWatchdog } from "@/server/services/checkin";
 import { autoConfirm, confirmNudges, retryMeets, whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { alertSafetyTeam } from "@/server/services/trust-safety";
@@ -198,6 +199,8 @@ export async function cleanupRateLimits(now = new Date()) {
 export const JOBS = {
   "expire-requests": expireRequests,
   reminders: sendReminders,
+  /** In person: 15 min after the start with only one side checked in, nudge the other and flag a possible no-show. */
+  "checkin-watchdog": () => checkInWatchdog(),
   "end-meetings": endMeetings,
   "report-alerts": alertStaffOfReports,
   "unread-messages": emailUnreadMessages,
@@ -224,4 +227,4 @@ export const JOBS = {
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];

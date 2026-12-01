@@ -8,6 +8,8 @@ import { isAdminEmail } from "./admin";
 import { homePathFor } from "./rules";
 
 export { hasParentConsent, homePathFor, safeCallbackPath } from "./rules";
+// Rule 1 lives in its own file so services can use it without loading auth.
+export { assertSchoolBooking } from "./school-booking";
 
 /** The signed-in user with their school and consent, or null. Cached per request. */
 export const getCurrentUser = cache(async () => {

@@ -7,6 +7,7 @@ import { sessionCancelledEmail, sessionConfirmedEmail, sessionSummaryEmail } fro
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getSummarizer } from "@/server/integrations/summarizer";
 import { sessionWhen } from "@/server/services/sessions";
+import { hoursFor } from "@/server/services/hours";
 import { parentEmailFor } from "@/server/policies/rules";
 import { displayName } from "@/lib/names";
 import { LOW_RATING, REVIEW_TAGS } from "@/lib/review";
@@ -40,9 +41,11 @@ function when(s: NonNullable<Awaited<ReturnType<typeof loadSession>>>) {
 }
 
 /**
- * "Mark complete & review" (learner only, once the session has started). A review that says the
- * session happened counts as learner confirmation for service hours. No-shows and low ratings are
- * also sent privately to staff.
+ * "Confirm it happened & review" (learner only, once the session has started): It happened / No-show /
+ * Problem (stored as cut_short), then stars, tags and a comment.
+ * - School: "It happened" confirms the session and sends the tutor's hours (durationMin/60) to their teacher.
+ *   "Problem" and "No-show" earn no hours here and go privately to staff, as do low ratings.
+ * - Independent: "It happened" releases the payment; "No-show" or "Problem" holds it for a Trust & Safety review.
  */
 export async function completeAndReview(learnerId: string, sessionId: string, raw: z.input<typeof reviewSchema>, now = new Date()) {
   const input = reviewSchema.parse(raw);
@@ -53,8 +56,10 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
 
   const happened = input.happened !== "no_show";
   const independent = s.path === "independent";
-  // Independent: "Problem" (stored as cut_short) pauses the payout and opens a refund review.
-  const problem = independent && input.happened === "cut_short";
+  // "Problem" (stored as cut_short): on the independent path it pauses the payout and opens a refund review;
+  // at school it isn't a confirmation, so no hours go to the teacher and staff follow up.
+  const problem = input.happened === "cut_short";
+  const confirmed = input.happened === "yes";
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
 
@@ -62,7 +67,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
     // Conditional, so a double submit (two tabs, double click) gets a clear error instead of a crash.
     const { count } = await tx.tutoringSession.updateMany({
       where: { id: s.id, status: "confirmed" },
-      data: { status: happened ? "completed" : "no_show", learnerConfirmedAt: happened ? now : null },
+      data: { status: happened ? "completed" : "no_show", learnerConfirmedAt: confirmed ? now : null },
     });
     if (count === 0) throw new UserError("This session has already been wrapped up.");
     await tx.review.create({
@@ -76,6 +81,14 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
       },
     });
     if (independent) await settleIndependentReview(tx, s.id, input.happened, now);
+    // School "It happened": the hours go straight to the teacher for sign-off (unless already logged).
+    if (!independent && confirmed) {
+      await tx.hourLog.upsert({
+        where: { sessionId: s.id },
+        create: { sessionId: s.id, tutorId: s.tutorId, hours: hoursFor(s.durationMin), status: "logged" },
+        update: {},
+      });
+    }
     const lowRating = happened && input.stars! <= LOW_RATING;
     if (!happened || lowRating || problem) {
       await tx.report.create({
@@ -87,7 +100,9 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           threadId: s.threadId,
           path: s.path,
           reason: problem
-            ? `Learner reported a problem with a paid session (refund review)${input.comment ? `: ${input.comment}` : ""}`
+            ? independent
+              ? `Learner reported a problem with a paid session (refund review)${input.comment ? `: ${input.comment}` : ""}`
+              : `Learner reported a problem with the session${input.comment ? `: ${input.comment}` : ""}`
             : happened
               ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
               : `Learner says the tutor didn't show up${input.comment ? `: ${input.comment}` : ""}`,
@@ -96,15 +111,13 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
     }
   });
 
-  const hours = (s.durationMin / 60).toString();
+  const hours = hoursFor(s.durationMin).toString();
   if (independent) {
     return {
-      toast: happened && !problem
-        ? `Thanks! ${tutorName} gets paid for this session`
-        : "Thanks for letting us know. The payout is on hold while TierUp's safety team reviews it.",
+      toast: confirmed ? `Thanks! Your payment was released to ${tutorName}` : "Payment on hold. Trust & Safety will review it within 24h.",
     };
   }
-  if (happened) {
+  if (confirmed) {
     await sendEmailSafely(
       sessionConfirmedEmail({ to: s.tutor.email, learnerName, subject: s.subject.name, when: when(s), hours, url: `${appUrl()}/dashboard` }),
     );
@@ -119,16 +132,18 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
         tutorName,
         subject: s.subject.name,
         when: when(s),
-        happened: { yes: "The session happened as planned.", cut_short: "The session was cut short.", no_show: "The tutor didn't show up; school staff have been told." }[input.happened],
+        happened: {
+          yes: "The session happened as planned.",
+          cut_short: "Your student reported a problem with the session; school staff have been told.",
+          no_show: "The tutor didn't show up; school staff have been told.",
+        }[input.happened],
         notes: s.tutorNotes,
       }),
     );
   }
 
   return {
-    toast: happened
-      ? `Thanks! ${tutorName} can now log their ${hours} hrs for teacher sign-off`
-      : "Thanks for letting us know. School staff have been told.",
+    toast: confirmed ? `Thanks! ${tutorName}'s ${hours} hrs went to their teacher for sign-off` : "Thanks. School staff will follow up.",
   };
 }
 
