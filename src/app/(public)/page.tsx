@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
-import { PathTutorCard, type PathTutorCardData } from "@/components/discovery/path-tutor-card";
 import { HowItWorksColumn, OG_IMAGES, PathCard, PlusList, SITE_HREF, SiteShell, SubjectStrip } from "@/components/site/site";
-import { dollars, feeConfig } from "@/server/policies/independent";
 import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
 import "./site.css";
 
@@ -11,7 +9,7 @@ import "./site.css";
 // One page: INDEPENDENT_PATH=on shows both paths (A); off, only the school path (B), with the layout closed up.
 
 const DESCRIPTION =
-  "Peer tutoring for high schoolers in the DMV. Free through your school, or independent tutors (free volunteers or paid) online or at a public library.";
+  "Peer tutoring for high schoolers in the DMV, by students who just took the class. Through your school, or with an independent student tutor online or at a public library.";
 
 export function generateMetadata(): Metadata {
   const description = independentPathEnabled() ? DESCRIPTION : "Peer tutoring for high schoolers in the DMV. Free through your school, in person at school.";
@@ -23,29 +21,9 @@ export function generateMetadata(): Metadata {
   };
 }
 
-const EXAMPLES: Record<"maya" | "arun" | "rosa" | "priya", PathTutorCardData> = {
-  maya: {
-    path: "school", name: "Maya R.", meta: "12th grade · Lincoln HS", price: "Free", headline: "I'll make Algebra make sense.",
-    subjects: ["Algebra II", "Precalculus", "Physics"], format: "At school",
-  },
-  arun: {
-    path: "independent", name: "Arun K.", meta: "College freshman · Oakton, VA", price: "$18/hr", headline: "Physics and calc, explained like a friend would.",
-    subjects: ["Physics", "Calculus", "Algebra II"], format: "Online + library",
-  },
-  rosa: {
-    path: "independent", name: "Rosa L.", meta: "12th grade · Fairfax, VA", price: "Free", headline: "Conversación first, grammar second.",
-    subjects: ["Spanish", "Biology"], format: "Online", offerTag: "Volunteer",
-  },
-  priya: {
-    path: "school", name: "Priya S.", meta: "12th grade · Lincoln HS", price: "Free", headline: "AP Bio, one diagram at a time.",
-    subjects: ["Biology", "AP Bio", "Spanish"], format: "At school",
-  },
-};
-
 export default function LandingPage() {
   const independent = independentPathEnabled();
   const schoolConsent = parentConsentEnabled();
-  const examples = independent ? [EXAMPLES.maya, EXAMPLES.arun, EXAMPLES.rosa] : [EXAMPLES.maya, EXAMPLES.priya];
 
   // Decision P1: consent is required on the independent path; on the school path only while PARENT_CONSENT is on.
   const parents = independent
@@ -59,10 +37,8 @@ export default function LandingPage() {
           text: "School staff on the school path, TierUp's Trust & Safety team on the independent path. Chats filter out phone numbers and social handles, and there's a Report button everywhere.",
         },
         {
-          lead: "You approve payments.",
-          text: `On the independent path, a parent approves each paid booking for learners under 18. Paid tutors are paid through TierUp, or directly between families${
-            feeConfig().bookingFeeCents ? ` with a ${dollars(feeConfig().bookingFeeCents)} TierUp booking fee` : ""
-          }. Sessions with volunteer tutors are free.`,
+          lead: "You're in the loop.",
+          text: "Sessions with volunteer tutors are free. If a tutor charges, a parent approves each booking first for learners under 18.",
         },
       ]
     : [
@@ -125,32 +101,22 @@ export default function LandingPage() {
           {independent && (
             <PathCard
               path="independent"
-              tag="Independent path · Free or paid"
+              tag="Independent path · Online or library"
               title="On your own"
-              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Tutors are ID-checked. Some volunteer for free, others set their own rate."
+              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Every tutor is ID-checked."
               primary={{ href: SITE_HREF.findTutor, label: "Find a tutor" }}
               secondary={{ href: SITE_HREF.tutorForPay, label: "Become a tutor" }}
-              note={`Volunteer tutors are free. Paid tutors from ${dollars(feeConfig().minRateCents)}/hr.`}
+              note={
+                <>
+                  Volunteer tutors are free. Some tutors charge; see <Link href="/pricing">Pricing</Link>.
+                </>
+              }
             />
           )}
         </div>
       </section>
 
       <SubjectStrip />
-
-      <section className="sec" aria-labelledby="ex">
-        <div className="ex-head">
-          <h2 className="sec-h" id="ex">
-            See who you&apos;d meet
-          </h2>
-          <span className="cap">Example tutors</span>
-        </div>
-        <div className={clsx("tgrid", !independent && "two")}>
-          {examples.map((t) => (
-            <PathTutorCard key={t.name} tutor={t} label="Example tutor card" />
-          ))}
-        </div>
-      </section>
 
       <section className="sec" id="how" aria-labelledby="hw">
         <h2 className="sec-h" id="hw">
@@ -165,8 +131,8 @@ export default function LandingPage() {
           {independent && (
             <HowItWorksColumn
               path="independent"
-              steps={["Tell us what you need help with", "Pick a volunteer, or a paid tutor and pay when you book", "Meet on Google Meet or at your local library"]}
-              tutoring="Verify your ID and start as a volunteer. Want a summer tutoring job? Add an hourly rate, paid directly or through Stripe."
+              steps={["Tell us what you need help with", "Pick a student tutor who gets the class", "Meet on Google Meet or at your local library"]}
+              tutoring="Verify your ID and volunteer to help other students. You can add an hourly rate later if you want to."
             />
           )}
         </div>

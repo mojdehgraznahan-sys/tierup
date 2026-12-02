@@ -10,7 +10,6 @@ test("variant B mentions nothing from the independent path", async ({ page }) =>
   expect(body).not.toContain("go independent");
   await expect(page.locator(".pcard")).toHaveCount(1);
   await expect(page.locator(".pgrid")).toHaveClass(/one/);
-  await expect(page.locator(".tgrid")).toHaveClass(/two/);
   await expect(page.locator(".cols")).toHaveClass(/one/);
 });
 

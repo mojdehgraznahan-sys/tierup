@@ -14,9 +14,9 @@ export const metadata: Metadata = {
 const STAFF_SIGNUP = "/login?callbackUrl=/onboarding/staff";
 
 const LOG = [
-  { when: "Tue · 3:30", what: "Maya R. → Alex P. · Algebra II · Library", status: "Both checked in", done: true },
-  { when: "Wed · Lunch", what: "Dev P. → Riley S. · Calculus · Learning commons", status: "Both checked in", done: true },
-  { when: "Thu · 3:30", what: "Lena T. → Sam W. · Chemistry · Room 112", status: "Booked", done: false },
+  { when: "Tue · 3:30", what: "Algebra II · Library", status: "Both checked in", done: true },
+  { when: "Wed · Lunch", what: "Calculus · Learning commons", status: "Both checked in", done: true },
+  { when: "Thu · 3:30", what: "Chemistry · Room 112", status: "Booked", done: false },
 ];
 
 function Step({ n }: { n: number }) {

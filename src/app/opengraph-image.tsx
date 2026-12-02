@@ -24,7 +24,7 @@ export default function OpengraphImage() {
         <div style={{ display: "flex", gap: 16, fontSize: 28 }}>
           <span style={{ background: "#DDA15E", padding: "8px 16px", borderRadius: 4 }}>School path · Free</span>
           {independentPathEnabled() && (
-            <span style={{ background: "#9B2D75", color: "#FDFBF7", padding: "8px 16px", borderRadius: 4 }}>Independent path · Free or paid</span>
+            <span style={{ background: "#9B2D75", color: "#FDFBF7", padding: "8px 16px", borderRadius: 4 }}>Independent path · Online or library</span>
           )}
         </div>
       </div>
