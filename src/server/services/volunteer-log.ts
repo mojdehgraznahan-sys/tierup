@@ -44,7 +44,7 @@ export async function volunteerLogView(tutorId: string, now = new Date()) {
     where: {
       tutorId,
       path: "independent",
-      pricingMode: "volunteer",
+      sessionType: "volunteer",
       startsAt: { gte: year.start, lt: now },
       status: { in: ["confirmed", "completed", "no_show"] },
     },
@@ -98,7 +98,7 @@ export async function exportVolunteerLog(tutorId: string, period?: { from: Date;
   for (let attempt = 0; ; attempt++) {
     try {
       exp = await db.volunteerLogExport.create({
-        data: { tutorId, periodStart: from, periodEnd: to, totalMinutes, sessionCount: entries.length, verifyCode: newVerifyCode() },
+        data: { tutorId, periodStart: from, periodEnd: to, totalMinutes, sessionCount: entries.length, verifyCode: newVerifyCode(), createdAt: now },
       });
       break;
     } catch (err) {

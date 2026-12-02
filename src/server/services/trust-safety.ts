@@ -18,9 +18,10 @@ import { releaseHold } from "@/server/services/independent-booking";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
 import { isAdminEmail } from "@/server/policies/admin";
-import { dollars, isIndependentListed, isMinor, tutorShareCents } from "@/server/policies/independent";
+import { dollars, isIndependentListed, isMinor, stripeStatus, tutorShareCents } from "@/server/policies/independent";
 import { checkInState } from "@/server/services/checkin";
-import { addVolunteerHours, notifyVolunteerHours, whenText } from "@/server/services/independent-sessions";
+import { addVolunteerHours, notifyVolunteerHours, refundBookingFee, whenText } from "@/server/services/independent-sessions";
+import { removePayInstructions } from "@/server/services/pay-instructions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
 
@@ -93,9 +94,10 @@ export async function learnerReliability(learnerIds: string[], now = new Date())
     where: {
       learnerId: { in: learnerIds },
       path: "independent",
-      pricingMode: "volunteer",
+      // Sessions with no money at stake: volunteer, and paid directly between families.
+      OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }],
       startsAt: { gte: since },
-      OR: [{ status: "cancelled", cancelledById: { in: learnerIds } }, { learnerShowedUp: false }],
+      AND: [{ OR: [{ status: "cancelled", cancelledById: { in: learnerIds } }, { learnerShowedUp: false }] }],
     },
     select: { learnerId: true, startsAt: true, cancelledAt: true, cancelledById: true, learnerShowedUp: true },
   });
@@ -111,8 +113,11 @@ export async function learnerReliability(learnerIds: string[], now = new Date())
 const isLateCancel = (s: { startsAt: Date; cancelledAt: Date | null }) => !!s.cancelledAt && s.startsAt.getTime() - s.cancelledAt.getTime() < 24 * 3600000;
 
 /**
- * The review queue, oldest first: paid sessions on hold after "No-show" or "Problem" (refund decisions), and
- * volunteer sessions the learner marked "No-show" or "Problem" (no money: count the hours, or not).
+ * The review queue, oldest first:
+ * - Stripe-paid sessions on hold after "No-show" or "Problem" (refund decisions);
+ * - volunteer sessions the learner marked "No-show" or "Problem" (count the hours, or not);
+ * - directly paid sessions the learner marked "No-show" or "Problem" (confirm a no-show, which refunds the $1
+ *   booking fee, or close it; TierUp can't refund the direct payment).
  */
 export async function reviewQueue(actor: Actor) {
   assertSafety(actor);
@@ -121,7 +126,8 @@ export async function reviewQueue(actor: Actor) {
       path: "independent",
       OR: [
         { paymentStatus: "disputed" },
-        { pricingMode: "volunteer", confirmation: { in: ["no_show", "problem"] }, caseDecidedAt: null, volunteerHour: { is: null } },
+        { sessionType: "volunteer", confirmation: { in: ["no_show", "problem"] }, caseDecidedAt: null, volunteerHour: { is: null } },
+        { payMethod: "direct", confirmation: { in: ["no_show", "problem"] }, caseDecidedAt: null },
       ],
     },
     include: reviewInclude,
@@ -130,7 +136,9 @@ export async function reviewQueue(actor: Actor) {
   const reliability = await learnerReliability([...new Set(sessions.map((s) => s.learnerId))]);
   return sessions.map((s) => ({
     id: s.id,
-    volunteer: s.pricingMode === "volunteer",
+    volunteer: s.sessionType === "volunteer",
+    /** Paid directly between families: the price and TierUp's booking fee (and whether it can still be refunded). */
+    direct: s.payMethod === "direct" ? { priceCents: s.priceCents ?? 0, feeCents: s.bookingFeeCents ?? 0, feeRefundable: s.bookingFeeStatus === "paid" } : null,
     learnerReliability: reliability.get(s.learnerId)!,
     threadId: s.threadId,
     learner: displayName(s.learner.name),
@@ -216,6 +224,37 @@ export async function decideReview(actor: Actor, sessionId: string, raw: z.input
 }
 
 export const volunteerDecisionSchema = z.enum(["count_hours", "no_hours"]);
+export const directDecisionSchema = z.enum(["confirm_no_show", "close"]);
+
+/**
+ * Decides a directly paid No-show/Problem case. "Confirm no-show" refunds TierUp's $1 booking fee (FEATURE_SPEC §8
+ * rule 6); "Close" ends the case. TierUp never handles the direct payment itself.
+ */
+export async function decideDirectCase(actor: Actor, sessionId: string, raw: z.input<typeof directDecisionSchema>, now = new Date()) {
+  assertSafety(actor);
+  const decision = directDecisionSchema.parse(raw);
+  const s = await db.tutoringSession.findUnique({ where: { id: sessionId } });
+  if (!s || s.path !== "independent" || s.payMethod !== "direct") throw new UserError("That isn't a directly paid session.");
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.tutoringSession.updateMany({ where: { id: s.id, caseDecidedAt: null }, data: { caseDecidedAt: now } });
+    if (count === 0) throw new UserError("This case was already decided.");
+    await tx.report.updateMany({
+      where: { sessionId: s.id, path: "independent", status: "new" },
+      data: { status: "dismissed", handledById: actor.id, actions: { push: decision } },
+    });
+  });
+  const refunded = decision === "confirm_no_show" && (await refundBookingFee(s, "no-show"));
+  return { toast: decision === "confirm_no_show" ? (refunded ? "No-show confirmed. The $1 booking fee is being refunded." : "No-show confirmed.") : "Case closed" };
+}
+
+/** Trust & Safety refunds a direct booking's $1 fee (for example after a "Payment details shared in chat" report). */
+export async function refundFeeFromSafety(actor: Actor, sessionId: string) {
+  assertSafety(actor);
+  const s = await db.tutoringSession.findUnique({ where: { id: sessionId } });
+  if (!s || s.path !== "independent" || s.payMethod !== "direct") throw new UserError("That isn't a directly paid session.");
+  if (!(await refundBookingFee(s, "safety"))) throw new UserError("There's no booking fee left to refund.");
+  return { toast: "The $1 booking fee is being refunded." };
+}
 
 /**
  * Decides a volunteer No-show/Problem case. "Count the hours" (for example, the learner tapped No-show by
@@ -225,7 +264,7 @@ export async function decideVolunteerCase(actor: Actor, sessionId: string, raw: 
   assertSafety(actor);
   const decision = volunteerDecisionSchema.parse(raw);
   const s = await db.tutoringSession.findUnique({ where: { id: sessionId } });
-  if (!s || s.path !== "independent" || s.pricingMode !== "volunteer") throw new UserError("That isn't a volunteer session.");
+  if (!s || s.path !== "independent" || s.sessionType !== "volunteer") throw new UserError("That isn't a volunteer session.");
   const counted = await db.$transaction(async (tx) => {
     const { count } = await tx.tutoringSession.updateMany({
       where: { id: s.id, caseDecidedAt: null },
@@ -251,7 +290,9 @@ export async function safetyReports(actor: Actor) {
     where: { path: "independent" },
     include: {
       reporter: { select: { name: true } },
-      againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true, tutorProfiles: { where: { path: "independent" } } } },
+      againstUser: {
+        select: { id: true, name: true, roles: true, tutorStatus: true, tutorProfiles: { where: { path: "independent" } }, payInstructions: { select: { removedAt: true } } },
+      },
       message: true,
       session: { include: { subject: true } },
     },
@@ -276,14 +317,27 @@ export async function safetyReports(actor: Actor) {
             paused: !!r.againstUser.tutorStatus?.pausedIndependent,
             hasProfile: r.againstUser.tutorProfiles.length > 0,
             profileHidden: !!r.againstUser.tutorProfiles[0]?.hiddenAt,
+            /** Direct-payment instructions on file that T&S can remove. */
+            hasInstructions: !!r.againstUser.payInstructions && !r.againstUser.payInstructions.removedAt,
           }
         : null,
+      /** The reported session's $1 booking fee can still be refunded (a direct booking). */
+      feeRefundable: r.session?.payMethod === "direct" && r.session.bookingFeeStatus === "paid" ? r.session.id : null,
       // What was actually sent, including any removed contact details.
       message: r.message ? (r.message.originalBody ?? r.message.body) : null,
       threadId: r.threadId,
       subject: r.session?.subject.name ?? null,
       createdAt: r.createdAt,
     }));
+}
+
+/** Removes the reported tutor's payment instructions (direct payment stops for new bookings until new ones are added). */
+export async function removeInstructionsFromSafety(actor: Actor, id: string) {
+  const report = await ownReport(actor, id);
+  if (!report.againstUserId) throw new UserError("This report isn't about a tutor.");
+  const r = await removePayInstructions(actor, report.againstUserId);
+  await db.report.update({ where: { id }, data: { actions: { push: "remove_instructions" }, handledById: actor.id } });
+  return r;
 }
 
 async function ownReport(actor: Actor, id: string) {
@@ -424,9 +478,7 @@ export async function idChecks(actor: Actor, now = new Date()) {
       const missing = [
         !profile || profile.completeness < 100 ? "profile" : null,
         profile?.hiddenAt ? "profile hidden" : null,
-        // Volunteers need no rate and no Stripe payout.
-        p?.mode !== "volunteer" && !p?.baseRateCents ? "rate" : null,
-        p?.mode !== "volunteer" && (!p?.payoutAccountRef || !p.payoutsEnabled) ? "payout" : null,
+
         isMinor(t.birthDate, now) && t.consent?.status !== "approved" ? "parent consent" : null,
         t.tutorStatus?.pausedIndependent ? "paused" : null,
       ].filter((x): x is string => !!x);
@@ -435,9 +487,11 @@ export async function idChecks(actor: Actor, now = new Date()) {
         id: t.id,
         name: profile?.displayName ?? displayName(t.name),
         area: profile?.locationText ?? null,
-        mode: p?.mode ?? "paid",
-        rateCents: p?.baseRateCents ?? null,
-        payoutSet: !!p?.payoutAccountRef && !!p.payoutsEnabled,
+        /** FEATURE_SPEC §5 "Offers": "Volunteer", "Volunteer + paid (direct)", "Paid (direct + Stripe)"… */
+        offers: offersText(p),
+        rateCents: p?.paidOn ? (p.baseRateCents ?? null) : null,
+        /** "Stripe (optional)": not used, setting up, or ready. Never affects listing. */
+        stripe: !p?.paidOn || !p.payStripeOn ? ("not_used" as const) : stripeStatus(p) === "ready" ? ("ready" as const) : ("setting_up" as const),
         googleConnected: !!p?.googleConnected || !!p?.googleAccountEmail,
         idStatus: status,
         idStarted: !!p?.idVerificationRef,
@@ -487,13 +541,24 @@ export async function safetySessionLog(actor: Actor, limit = 100) {
     status: s.status,
     paymentStatus: s.paymentStatus,
     /** "Free · volunteer" in place of the payment. */
-    volunteer: s.pricingMode === "volunteer",
-    /** A volunteer session the learner cancelled under 24 h before (counts against their reliability). */
-    lateCancelByLearner: s.pricingMode === "volunteer" && s.status === "cancelled" && s.cancelledById === s.learnerId && isLateCancel(s),
+    volunteer: s.sessionType === "volunteer",
+    /** "Direct $18.00 · $1 fee". */
+    direct: s.payMethod === "direct" ? { priceCents: s.priceCents ?? 0, feeCents: s.bookingFeeCents ?? 0, feeStatus: s.bookingFeeStatus } : null,
+    /** A free or direct session the learner cancelled under 24 h before (counts against their reliability). */
+    lateCancelByLearner:
+      (s.sessionType === "volunteer" || s.payMethod === "direct") && s.status === "cancelled" && s.cancelledById === s.learnerId && isLateCancel(s),
     totalCents: (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0),
     meetUrl: s.meetUrl,
     attended: s.attendance.length,
   }));
+}
+
+/** "Volunteer", "Volunteer + paid (direct)", "Paid (direct + Stripe)", … */
+function offersText(p: { volunteerOn: boolean; paidOn: boolean; payDirectOn: boolean; payStripeOn: boolean } | null): string {
+  if (!p) return "—";
+  const ways = [p.payDirectOn ? "direct" : null, p.payStripeOn ? "Stripe" : null].filter(Boolean).join(" + ");
+  if (!p.paidOn) return "Volunteer";
+  return `${p.volunteerOn ? "Volunteer + paid" : "Paid"} (${ways})`;
 }
 
 // ─── Alerts ─────────────────────────────────────────────────────────────────

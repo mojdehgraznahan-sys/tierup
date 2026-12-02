@@ -42,11 +42,18 @@ Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` a
 
 **M1–M8 are done.** What's left is under "Smaller leftovers" and "Waiting on the user" below, plus QA.md › Not compared.
 
-**Paid or volunteer (volunteer handoff, 2026-12-01):** built in four milestones; the plan and progress are in `PLAN.md`
-(the v2 plan moved to `PLAN-v2.md`). Built to the recommendations in PLAN.md §9; the free-session cap is 1 per learner.
+**Offerings (handoff 2026-12-02):** replaces paid-or-volunteer. Every independent tutor starts as a volunteer; paid
+tutoring is optional, paid directly between families ($1 TierUp booking fee per session) and/or through TierUp with
+Stripe. Plan and progress: `PLAN.md` (earlier plans: `PLAN-v2.md`, `PLAN-volunteer.md`). Decisions are in PLAN.md
+§15 and memory. Production has two switches (`INDEPENDENT_PATH`, `STRIPE_CONNECT`; DEPLOY.md §13). Before launch:
+confirm with Stripe that a parent-held payout account may receive a minor's pay, and add a direct-payments section
+to the Terms.
+
+**Paid or volunteer (volunteer handoff, 2026-12-01):** built in four milestones; the plan and progress are in `PLAN-volunteer.md`
+(the v2 plan moved to `PLAN-v2.md`). Built to the recommendations in PLAN-volunteer.md §9; the free-session cap is 1 per learner.
 Not committed yet. Before production: run the migrations `20261202015000_volunteer_mode` and
 `20261202030000_meet_attendance_synced`, and check one real Meet that participant IDs match Google sign-in IDs
-(PLAN.md §8), or volunteer online sessions only auto-confirm from learner answers.
+(PLAN-volunteer.md §8), or volunteer online sessions only auto-confirm from learner answers.
 
 ## Decisions already made (don't re-ask)
 

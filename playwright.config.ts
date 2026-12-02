@@ -17,6 +17,7 @@ const server = (port: number, independent: boolean) => ({
   // Empty strings win over .env (Next only fills in variables that aren't set).
   env: {
     INDEPENDENT_PATH: independent ? "on" : "off",
+    STRIPE_CONNECT: independent ? "on" : "",
     SCHOOL_ONLINE: "",
     PARENT_CONSENT: "",
     NEXT_TELEMETRY_DISABLED: "1",

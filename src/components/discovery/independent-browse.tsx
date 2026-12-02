@@ -79,7 +79,7 @@ export function IndependentFilters({ subjects, f }: { subjects: { id: string; na
 
 const perHour = (cents: number) => `$${cents / 100}/hr`;
 
-/** Screen 2g's card, drawn with the shared card: pink, the rate ("Free" for volunteers), "ID-verified" and how they meet. */
+/** Screen 2g's card, drawn with the shared card: pink, "Free", "$X/hr" or "Free or $X/hr", "ID-verified" and how they meet. */
 export function IndependentTutorCard({ tutor, subjectId }: { tutor: IndependentCard; subjectId?: string }) {
   return (
     <PathTutorCard
@@ -87,8 +87,8 @@ export function IndependentTutorCard({ tutor, subjectId }: { tutor: IndependentC
         path: "independent",
         name: tutor.name,
         meta: [tutor.level, tutor.place].filter(Boolean).join(" · "),
-        price: tutor.volunteer ? "Free" : perHour(tutor.rateCents),
-        volunteer: tutor.volunteer,
+        price: tutor.priceText,
+        offerTag: tutor.volunteer ? (tutor.paidRateCents !== null ? "Volunteer + paid" : "Volunteer") : undefined,
         headline: tutor.headline,
         subjects: tutor.subjects.map((s) => s.name),
         format: independentFormatLabel(tutor.formats),

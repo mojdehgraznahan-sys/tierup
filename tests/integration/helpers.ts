@@ -148,6 +148,11 @@ export async function signUp(userId: string, input: OnboardingInput, now?: Date)
     userId,
     {
       ...input,
+      // Tests that don't say which offerings they want get the pre-2026-12-02 default: tutoring for pay through
+      // TierUp (Stripe), at $20/hr unless they pass a rate.
+      ...(independent && tutor && input.paidOn === undefined && input.volunteerOn === undefined
+        ? { volunteerOn: false, paidOn: true, payDirectOn: false, payStripeOn: true }
+        : {}),
       ...(tutor && !input.profile ? { profile: { ...TEST_PROFILE, ...(independent ? { locationText: "Austin, TX" } : {}) } } : {}),
       // Every test school has a "Library" space.
       ...(tutor && !independent && !input.schoolSpaces?.length ? { schoolSpaces: ["Library"] } : {}),

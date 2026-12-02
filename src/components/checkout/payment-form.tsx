@@ -17,10 +17,13 @@ export function PaymentForm(props: {
   clientSecret: string;
   returnUrl: string;
   totalLabel: string;
+  /** The button's words, e.g. "Pay $1.00 booking fee & book" (default "Pay $X"). */
+  payLabel?: string;
   /** Payments run on the in-memory fake (no Stripe key, never production): a one-click test payment. */
   testPay?: { sessionId: string } | { payToken: string };
 }) {
-  if (props.testPay) return <TestPay by={props.testPay} returnUrl={props.returnUrl} totalLabel={props.totalLabel} />;
+  const label = props.payLabel ?? `Pay ${props.totalLabel}`;
+  if (props.testPay) return <TestPay by={props.testPay} returnUrl={props.returnUrl} label={label} />;
   if (!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
     return <p className="muted m-0 text-sm">Payments aren&apos;t set up on this server (NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing).</p>;
   }
@@ -35,12 +38,12 @@ export function PaymentForm(props: {
         },
       }}
     >
-      <Inner returnUrl={props.returnUrl} totalLabel={props.totalLabel} />
+      <Inner returnUrl={props.returnUrl} label={label} />
     </Elements>
   );
 }
 
-function Inner({ returnUrl, totalLabel }: { returnUrl: string; totalLabel: string }) {
+function Inner({ returnUrl, label }: { returnUrl: string; label: string }) {
   const stripe = useStripe();
   const elements = useElements();
   const [pending, setPending] = useState(false);
@@ -70,14 +73,14 @@ function Inner({ returnUrl, totalLabel }: { returnUrl: string; totalLabel: strin
         </p>
       )}
       <Button variant="primary" className="w-full py-3 text-base" disabled={!stripe || pending} onClick={pay}>
-        {pending ? "Paying…" : `Pay ${totalLabel}`}
+        {pending ? "Paying…" : label}
       </Button>
     </div>
   );
 }
 
 /** Test mode (no Stripe): pays the fake charge in one click, then returns like Stripe would. */
-function TestPay({ by, returnUrl, totalLabel }: { by: { sessionId: string } | { payToken: string }; returnUrl: string; totalLabel: string }) {
+function TestPay({ by, returnUrl, label }: { by: { sessionId: string } | { payToken: string }; returnUrl: string; label: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -103,7 +106,7 @@ function TestPay({ by, returnUrl, totalLabel }: { by: { sessionId: string } | { 
           window.location.href = returnUrl;
         }}
       >
-        {pending ? "Paying…" : `Pay ${totalLabel} (test mode)`}
+        {pending ? "Paying…" : `${label} (test mode)`}
       </Button>
     </div>
   );

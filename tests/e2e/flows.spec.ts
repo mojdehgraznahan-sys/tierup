@@ -34,6 +34,9 @@ async function confirmSession(page: Page, threadId: string, happened: "It happen
 /** Picks a time on the independent booking page, holds it, and has the parent pay from their link. */
 async function bookIndependent(browser: Browser, baseURL: string | undefined, learner: Page, format: "Online" | "Library", nth: number) {
   await learner.goto(`/tutors/${await idOf(USERS.arun)}/book?path=independent`);
+  // Arun offers free sessions too (the panel's default); this flow is a paid one, through TierUp.
+  await learner.locator("label.seg-opt", { hasText: /^Paid · / }).click();
+  await learner.locator("label.seg-opt", { hasText: "Through TierUp" }).click();
   await learner.locator("label.seg-opt", { hasText: format }).click();
   await learner.locator("button.chip").nth(nth).click();
   await learner.waitForURL(/\/checkout\//);

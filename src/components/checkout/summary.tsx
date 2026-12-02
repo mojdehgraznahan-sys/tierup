@@ -14,6 +14,9 @@ export type CheckoutSummaryData = {
   /** "Google Meet" or the library's name. */
   where: string;
   online: boolean;
+  /** "direct": the price goes to the tutor's family; only TierUp's booking fee is paid by card. */
+  payMethod?: "stripe" | "direct";
+  bookingFeeCents?: number;
 };
 
 /** Screen 2h: the slot and the price breakdown. */
@@ -29,6 +32,24 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
         </div>
         {change}
       </div>
+      {v.payMethod === "direct" ? (
+        <dl className="m-0 flex flex-col gap-1.5 border-t border-divider pt-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <dt>
+              {v.durationMin} min × ${v.rateCents / 100}/hr, paid to {v.tutorName}&apos;s family
+            </dt>
+            <dd className="m-0">{money(v.priceCents)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt>TierUp booking fee (card, now)</dt>
+            <dd className="m-0">{money(v.bookingFeeCents ?? v.totalCents)}</dd>
+          </div>
+          <div className="flex justify-between border-t border-divider pt-1.5 font-semibold">
+            <dt>Pay now</dt>
+            <dd className="m-0">{money(v.totalCents)}</dd>
+          </div>
+        </dl>
+      ) : (
       <dl className="m-0 flex flex-col gap-1.5 border-t border-divider pt-3 text-sm">
         <div className="flex justify-between">
           <dt>
@@ -45,6 +66,7 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
           <dd className="m-0">{money(v.totalCents)}</dd>
         </div>
       </dl>
+      )}
       <Tag tone="accent-2" className="self-start">
         {v.online ? "Online · Google Meet" : "In person · public library"}
       </Tag>
@@ -53,7 +75,15 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
 }
 
 /** The small print under checkout: a Meet is created only for online sessions (rule 5). */
-export function checkoutNotes(online: boolean) {
+export function checkoutNotes(online: boolean, direct = false) {
+  if (direct) {
+    return [
+      "Free cancellation up to 24h before, and the $1 booking fee is refunded. TierUp doesn't handle or refund the direct payment.",
+      online
+        ? "Once the booking fee is paid, a private Google Meet link is created and sent to both of you."
+        : "Once the booking fee is paid, you both get the library and directions by email. Check in on the app when you arrive.",
+    ];
+  }
   return [
     "Free cancellation up to 24h before. Payment is held until the session ends.",
     online

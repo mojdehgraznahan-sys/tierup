@@ -6,12 +6,33 @@ const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export function breakdownLines(rateCents: number, minutes: SessionLength, fees: FeeConfig = feeConfig()) {
   const p = priceFor(rateCents, minutes, fees);
   return {
-    heading: `Example: ${minutes} minutes at ${dollars(rateCents)}/hr`,
+    heading: `Example: ${minutes} minutes at ${dollars(rateCents)}/hr, through TierUp`,
     price: money(p.priceCents),
     serviceFee: money(p.serviceFeeCents),
     total: money(p.totalCents),
-    note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid to their bank or debit card through Stripe.`,
+    note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid out through Stripe.`,
+    /** The same session paid directly between families, plus TierUp's booking fee. */
+    direct: { price: money(p.priceCents), bookingFee: money(fees.bookingFeeCents) },
   };
+}
+
+/** "Or pay the tutor's family directly": the same example, paid between families, plus TierUp's booking fee. */
+export function DirectBreakdown({ rateCents, minutes, fees }: { rateCents: number; minutes: SessionLength; fees?: FeeConfig }) {
+  const b = breakdownLines(rateCents, minutes, fees);
+  return (
+    <div className="bk">
+      <div className="bk-h">Or pay the tutor&apos;s family directly</div>
+      <div className="prow">
+        <span>To the tutor&apos;s family (Venmo, Zelle or cash)</span>
+        <span>{b.direct.price}</span>
+      </div>
+      <div className="prow">
+        <span>TierUp booking fee (card, at booking)</span>
+        <span>{b.direct.bookingFee}</span>
+      </div>
+      <p className="small">Payment instructions go to your parent after you book. TierUp doesn&apos;t handle or refund direct payments.</p>
+    </div>
+  );
 }
 
 export function PriceBreakdown({ rateCents, minutes, fees }: { rateCents: number; minutes: SessionLength; fees?: FeeConfig }) {

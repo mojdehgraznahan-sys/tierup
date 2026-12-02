@@ -13,6 +13,10 @@ export type InboxItem = {
   formatText: string;
   postedText: string;
   expiresText: string;
+  /** Independent: "Free (volunteer)", "$18/hr" or both. */
+  typeText?: string;
+  /** Independent: why this tutor can't accept it (their offerings don't fit the request's type). */
+  blocked?: string | null;
 };
 
 /**
@@ -26,7 +30,8 @@ export function RequestInbox({ items }: { items: InboxItem[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const open = (id: string, subject: string) => {
+  const open = (id: string, subject: string, blocked?: string | null) => {
+    if (blocked) return flash(blocked);
     setReplying(id);
     setError(null);
     setMessage(`I can help with ${subject}! `);
@@ -63,10 +68,11 @@ export function RequestInbox({ items }: { items: InboxItem[] }) {
               </span>
             </div>
             <span className="text-[13px]">
-              {r.formatText} · {r.expiresText}
+              {r.formatText}
+              {r.typeText ? ` · ${r.typeText}` : ""} · {r.expiresText}
             </span>
             <div className="flex gap-2">
-              <Button variant="primary" disabled={pending} onClick={() => open(r.id, r.subjectName)}>
+              <Button variant="primary" disabled={pending} onClick={() => open(r.id, r.subjectName, r.blocked)} title={r.blocked ?? undefined}>
                 Accept
               </Button>
               <Button variant="ghost" disabled={pending} onClick={() => pass(r.id)}>

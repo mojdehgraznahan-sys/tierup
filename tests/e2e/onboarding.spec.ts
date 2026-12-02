@@ -21,6 +21,8 @@ const CASES: (Answers & { steps: string[] })[] = [
   {
     role: "tutor",
     path: "independent",
+    // Volunteer (the default) plus paid tutoring, paid directly between families.
+    paid: "direct",
     steps: [
       "How will you use TierUp?",
       "How do you want to tutor?",
@@ -28,7 +30,7 @@ const CASES: (Answers & { steps: string[] })[] = [
       "What can you teach?",
       "Create your tutor profile",
       "Where and when do you want to meet?",
-      "Tutor for pay, or volunteer?",
+      "How you'll tutor",
       "Parent or guardian consent",
     ],
   },
@@ -49,7 +51,7 @@ for (const c of CASES) {
     if (c.role === "tutor" && c.path === "school") expect(user.schoolSpaces).toEqual(["Library"]);
     if (c.path === "independent") expect(user.places.length).toBe(1);
     if (c.role === "tutor" && c.path === "independent") {
-      expect(user.independentTutor).toMatchObject({ baseRateCents: 2000, formats: ["online", "in_person"] });
+      expect(user.independentTutor).toMatchObject({ volunteerOn: true, paidOn: true, payDirectOn: true, payStripeOn: false, baseRateCents: 2000, formats: ["online", "in_person"] });
     }
   });
 }

@@ -85,11 +85,17 @@ test("for schools: Talk to us emails info@tieruplearning.org", async ({ page }) 
 
 test("pricing: the example is worked out from the fee settings", async ({ page }) => {
   await page.goto("/pricing");
-  const card = page.locator(".bk");
-  await expect(card).toContainText("Example: 60 minutes at $20/hr");
+  // Two examples: through TierUp (price + service fee) and paid directly (+ the $1 booking fee).
+  const card = page.locator(".bk").first();
+  await expect(card).toContainText("Example: 60 minutes at $20/hr, through TierUp");
   await expect(card).toContainText("$20.00");
   await expect(card).toContainText("$1.50");
   await expect(card).toContainText("$21.50");
-  await expect(card).toContainText("The tutor receives $18.00 after TierUp's 10% fee");
+  await expect(card).toContainText("The tutor receives $18.00 after TierUp's 10% fee, paid out through Stripe.");
+  const direct = page.locator(".bk").nth(1);
+  await expect(direct).toContainText("Or pay the tutor's family directly");
+  await expect(direct).toContainText("$20.00");
+  await expect(direct).toContainText("TierUp booking fee (card, at booking)");
+  await expect(direct).toContainText("$1.00");
   await expect(page.locator(".pc-p")).toContainText("from $10/hr");
 });

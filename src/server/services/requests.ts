@@ -6,7 +6,7 @@ import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { newRequestEmail, requestResponseEmail } from "@/server/email/templates";
 import { independentListedWhere, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
-import { rateFor } from "@/server/policies/independent";
+import { dollars, rateFor } from "@/server/policies/independent";
 import { displayName, gradeLabel } from "@/lib/names";
 import { redactContactInfo } from "@/lib/moderation";
 import { independentPathEnabled, parentConsentEnabled, schoolFormats } from "@/server/policies/rules";
@@ -22,7 +22,22 @@ export const createRequestSchema = z.object({
   path: z.enum(["school", "independent"]).default("school"),
   /** Independent only: Online / Library / Either (SPEC §4). */
   meetPref: z.enum(["online", "library", "either"]).optional(),
+  /** Independent only: a free (volunteer) session, a paid one, or either (decided 2026-12-02). */
+  wants: z.enum(["free", "paid", "either"]).default("either"),
 });
+
+type Wants = "free" | "paid" | "either";
+
+/** A tutor's offerings that can serve this request: free needs volunteering on, paid needs paid on. */
+const offersFor = (wants: Wants): Prisma.IndependentTutorProfileWhereInput =>
+  wants === "free" ? { volunteerOn: true } : wants === "paid" ? { paidOn: true } : {};
+
+/** Why this tutor can't take a request of this type, or null (the prototype's hints). */
+export function requestTypeProblem(wants: Wants, t: { volunteerOn: boolean; paidOn: boolean }): string | null {
+  if (wants === "free" && !t.volunteerOn) return "Turn on volunteer sessions to accept free requests.";
+  if (wants === "paid" && !t.paidOn) return "Turn on paid sessions to accept paid requests.";
+  return null;
+}
 
 /** The formats an independent request accepts. */
 const prefFormats = (pref: MeetPreference | null | undefined): Format[] =>
@@ -32,12 +47,17 @@ const prefFormats = (pref: MeetPreference | null | undefined): Format[] =>
  * Independent tutors a request reaches: listed on the independent path, teaching the subject, able to meet the
  * way the learner asked, and never at the learner's own school (they tutor for free on the school path).
  */
-function independentTutorsFor(learner: { id: string; schoolId: string | null }, subjectId: string, pref: MeetPreference | null | undefined): Prisma.UserWhereInput {
+function independentTutorsFor(
+  learner: { id: string; schoolId: string | null },
+  subjectId: string,
+  pref: MeetPreference | null | undefined,
+  wants: Wants = "either",
+): Prisma.UserWhereInput {
   return {
     AND: [
       independentListedWhere(),
       { id: { not: learner.id }, independentSubjects: { some: { subjectId } } },
-      { independentTutor: { is: { formats: { hasSome: prefFormats(pref) } } } },
+      { independentTutor: { is: { formats: { hasSome: prefFormats(pref) }, ...offersFor(wants) } } },
       ...(learner.schoolId ? [{ OR: [{ schoolId: null }, { schoolId: { not: learner.schoolId } }] }] : []),
     ],
   };
@@ -77,13 +97,14 @@ export async function createRequest(learnerId: string, raw: z.input<typeof creat
       description,
       path: input.path,
       meetPref,
+      wants: independent ? input.wants : "either",
       formats: independent ? prefFormats(meetPref) : schoolFormats(learner.formats),
       expiresAt: new Date(Date.now() + REQUEST_TTL_MS),
     },
   });
 
   const tutors = independent
-    ? await db.user.findMany({ where: independentTutorsFor(learner, subject.id, meetPref), select: { id: true, email: true } })
+    ? await db.user.findMany({ where: independentTutorsFor(learner, subject.id, meetPref, input.wants), select: { id: true, email: true } })
     : await eligibleTutorsFor(learner.id, learner.schoolId, subject.id);
   const learnerLabel = learner.grade ? `${gradeLabel(learner.grade)} grader` : "student";
   for (const t of tutors) {
@@ -115,7 +136,7 @@ export async function myOpenRequests(learnerId: string, path: Path) {
             select: {
               id: true,
               name: true,
-              independentTutor: { select: { baseRateCents: true, mode: true } },
+              independentTutor: { select: { baseRateCents: true, volunteerOn: true, paidOn: true } },
               independentSubjects: { select: { subjectId: true, rateCents: true } },
             },
           },
@@ -129,6 +150,7 @@ export async function myOpenRequests(learnerId: string, path: Path) {
     id: r.id,
     path: r.path,
     meetText: r.meetPref ? MEET_TEXT[r.meetPref] : null,
+    wants: r.wants,
     subjectId: r.subjectId,
     subjectName: r.subject.name,
     description: r.description,
@@ -138,15 +160,13 @@ export async function myOpenRequests(learnerId: string, path: Path) {
       id: x.id,
       tutorId: x.tutor.id,
       tutorName: displayName(x.tutor.name),
-      // Independent: the rate for this subject (the per-subject rate, or the base rate); 0 for volunteers.
+      // Independent: the paid rate for this subject when the tutor offers paid sessions (and the learner may want one).
       rateCents:
-        r.path === "independent"
-          ? x.tutor.independentTutor?.mode === "volunteer"
-            ? 0
-            : rateFor(x.tutor.independentTutor?.baseRateCents ?? null, x.tutor.independentSubjects.find((s) => s.subjectId === r.subjectId)?.rateCents)
+        r.path === "independent" && x.tutor.independentTutor?.paidOn && r.wants !== "free"
+          ? rateFor(x.tutor.independentTutor.baseRateCents, x.tutor.independentSubjects.find((s) => s.subjectId === r.subjectId)?.rateCents)
           : null,
-      /** Shown as " · Volunteer" in place of the rate. */
-      volunteer: r.path === "independent" && x.tutor.independentTutor?.mode === "volunteer",
+      /** Free (volunteer) sessions are on offer for this request: " · Volunteer" (or " · Free or $X/hr"). */
+      volunteer: r.path === "independent" && !!x.tutor.independentTutor?.volunteerOn && r.wants !== "paid",
       message: x.message,
       createdAt: x.createdAt,
     })),
@@ -174,8 +194,13 @@ export async function respondToRequest(tutorId: string, requestId: string, messa
   if (request.learnerId === tutorId) throw new UserError("You can't reply to your own request.");
 
   if (request.path === "independent") {
-    const indep = await db.user.findFirst({ where: { AND: [{ id: tutorId }, independentTutorsFor(request.learner, request.subjectId, request.meetPref)] } });
+    const indep = await db.user.findFirst({
+      where: { AND: [{ id: tutorId }, independentTutorsFor(request.learner, request.subjectId, request.meetPref)] },
+      include: { independentTutor: true },
+    });
     if (!indep) throw new UserError(`You can reply once you're listed on the independent path, teach ${request.subject.name}, and can meet the way they asked.`);
+    const typeProblem = requestTypeProblem(request.wants, indep.independentTutor!);
+    if (typeProblem) throw new UserError(typeProblem);
     return saveResponse(request, indep, tutorId, body);
   }
 
@@ -274,6 +299,7 @@ async function independentInbox(tutorId: string) {
   });
   if (!tutor) return { eligible: false as const, requests: [] };
   const formats = tutor.independentTutor?.formats ?? [];
+  const p = tutor.independentTutor!;
   const requests = await db.helpRequest.findMany({
     where: {
       ...isOpen(),
@@ -298,8 +324,20 @@ async function independentInbox(tutorId: string) {
         description: r.description,
         learnerLabel: `${displayName(r.learner.name)}${r.learner.grade ? ` (${gradeLabel(r.learner.grade)})` : ""}`,
         formatText: r.meetPref ? MEET_TEXT[r.meetPref] : "Online or at a library",
+        /** "Free (volunteer)", "$18" (for an hour), or both when the learner takes either. */
+        typeText: typeText(r.wants, p, tutor.independentSubjects.find((s) => s.subjectId === r.subjectId)?.rateCents),
+        /** Set when the tutor's offerings don't fit this request (replying is refused with this hint). */
+        blocked: requestTypeProblem(r.wants, p),
         createdAt: r.createdAt,
         expiresAt: r.expiresAt,
       })),
   };
+}
+
+function typeText(wants: Wants, p: { paidOn: boolean; volunteerOn: boolean; baseRateCents: number | null }, subjectRate: number | null | undefined) {
+  const rate = rateFor(p.baseRateCents, subjectRate);
+  const paid = rate ? `${dollars(rate)}/hr` : "Paid";
+  if (wants === "free") return "Free (volunteer)";
+  if (wants === "paid") return paid;
+  return p.volunteerOn && p.paidOn ? `Free (volunteer) or ${paid}` : p.paidOn ? paid : "Free (volunteer)";
 }

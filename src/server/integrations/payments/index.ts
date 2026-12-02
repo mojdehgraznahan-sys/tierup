@@ -7,12 +7,17 @@ export type { ChargeStatus, IdCheckStatus, PaymentsEvent, PaymentsProvider, Payo
 let provider: PaymentsProvider | null = null;
 const shared = globalThis as unknown as { __tierupFakePayments?: FakePaymentsProvider };
 
-/** Stripe when STRIPE_SECRET_KEY is set; otherwise the in-memory fake (dev without keys, tests). */
+/**
+ * Stripe when STRIPE_SECRET_KEY is set; otherwise the in-memory fake (dev without keys, tests). Production never
+ * falls back to the fake: a missing key is an error, not test payments.
+ */
 export async function getPayments(): Promise<PaymentsProvider> {
   if (provider) return provider;
   if (process.env.STRIPE_SECRET_KEY) {
     const { StripePaymentsProvider } = await import("./stripe");
     provider = new StripePaymentsProvider();
+  } else if (process.env.NODE_ENV === "production" && process.env.ALLOW_FAKE_PAYMENTS !== "true") {
+    throw new Error("Payments need STRIPE_SECRET_KEY in production.");
   } else {
     // One fake per server process (the dev server loads this module in more than one bundle).
     provider = shared.__tierupFakePayments ??= new FakePaymentsProvider();

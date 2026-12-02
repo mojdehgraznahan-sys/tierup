@@ -14,7 +14,7 @@ import { profileChecklist } from "@/lib/tutor-profile";
 import { Button, Field } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import type { SchoolGroup, SubjectGroup } from "@/server/services/catalog";
-import { US_STATES, dollars, independentAgeProblem, isMinor, priceFor, rateProblem, type FeeConfig } from "@/server/policies/independent";
+import { US_STATES, dollars, independentAgeProblem, isMinor, offeringsPriceText, priceFor, rateProblem, type FeeConfig } from "@/server/policies/independent";
 import { STEP_LABELS, nextLabel, onboardingSteps, type StepKey } from "@/lib/onboarding-steps";
 import { tutorProfileSchema } from "@/lib/validation/tutor-profile";
 import { firstIssue } from "@/lib/validation/onboarding";
@@ -80,8 +80,10 @@ type Props = {
   subjectGroups: SubjectGroup[];
   /** Active public libraries, for "Where & when" (independent). */
   libraries: LibraryOption[];
-  /** Fee settings, for the live breakdown on "Paid or volunteer". */
+  /** Fee settings, for the rate and the booking fee on "How you'll tutor". */
   fees: FeeConfig;
+  /** STRIPE_CONNECT=on: "Through TierUp, with Stripe" can be offered. */
+  stripeConnect: boolean;
   /** The account's linked Gmail Google login: the independent path needs one (PLAN.md §5b). */
   googleGmail: string | null;
 };
@@ -114,7 +116,11 @@ type Draft = {
   meet: Meet;
   libraryIds: string[];
   /** Independent tutors: tutor for pay, or volunteer (free, no Stripe). */
-  mode: "paid" | "volunteer";
+  /** "How you'll tutor": volunteering is on by default; paid tutoring is optional (paid directly and/or with Stripe). */
+  volunteerOn: boolean;
+  paidOn: boolean;
+  payDirectOn: boolean;
+  payStripeOn: boolean;
   rate: string;
   payoutProvider: "stripe_bank" | "debit_instant";
   payoutSchedule: "weekly" | "biweekly" | "monthly";
@@ -156,7 +162,10 @@ export function OnboardingWizard(props: Props) {
     schoolSpaces: [],
     meet: "both",
     libraryIds: [],
-    mode: "paid",
+    volunteerOn: true,
+    paidOn: false,
+    payDirectOn: true,
+    payStripeOn: false,
     rate: "20",
     payoutProvider: "stripe_bank",
     payoutSchedule: "weekly",
@@ -201,6 +210,8 @@ export function OnboardingWizard(props: Props) {
   const birth = /^\d{4}-\d{2}-\d{2}$/.test(d.birthDate) ? new Date(`${d.birthDate}T00:00:00Z`) : null;
   // Independent under-18s always need consent; the school path only while PARENT_CONSENT is on.
   const needsConsent = independent ? !birth || isMinor(birth) : props.consentEnabled;
+  // Under 18, a parent adds the direct-payment instructions and owns the Stripe account (decided 2026-12-02).
+  const minorTutor = role === "tutor" && independent && (!birth || isMinor(birth));
   const STEPS = onboardingSteps({ role, path, independentEnabled: props.independentEnabled, needsConsent });
   const step = Math.min(d.step, STEPS.length - 1);
   const current: StepKey = STEPS[step]!;
@@ -283,7 +294,11 @@ export function OnboardingWizard(props: Props) {
       if (d.blocks.length === 0) return "Pick at least one time you're usually free.";
       if (tutor && d.meet !== "online" && d.libraryIds.length === 0) return "Pick at least one library where you'll meet.";
     }
-    if (current === "rate" && d.mode === "paid") {
+    if (current === "rate") {
+      if (!d.volunteerOn && !d.paidOn) return "Turn on volunteer or paid tutoring.";
+      if (d.paidOn && !d.payDirectOn && !(d.payStripeOn && props.stripeConnect)) return "Pick at least one way to get paid, or turn paid tutoring off.";
+    }
+    if (current === "rate" && d.paidOn) {
       const problem = rateProblem(rateCents, props.fees);
       if (problem) return problem;
     }
@@ -351,9 +366,13 @@ export function OnboardingWizard(props: Props) {
           meet: d.meet,
           libraryIds: d.meet === "online" ? [] : d.libraryIds,
           ...(tutor
-            ? d.mode === "volunteer"
-              ? { mode: "volunteer" as const }
-              : { mode: "paid" as const, rateCents, payoutProvider: d.payoutProvider, payoutSchedule: d.payoutSchedule }
+            ? {
+                volunteerOn: d.volunteerOn,
+                paidOn: d.paidOn,
+                payDirectOn: d.payDirectOn,
+                payStripeOn: d.payStripeOn && props.stripeConnect,
+                ...(d.paidOn ? { rateCents, payoutProvider: d.payoutProvider, payoutSchedule: d.payoutSchedule } : {}),
+              }
             : {}),
           ...profile,
           ...consent,
@@ -589,15 +608,27 @@ export function OnboardingWizard(props: Props) {
               onChange={(profile) => set({ profile })}
               schoolLine={schoolLine}
               subjects={d.selected.map(subjectName)}
-              priceLabel={independent && d.mode === "volunteer" ? "Free" : breakdown ? `${dollars(rateCents)}/hr` : undefined}
+              priceLabel={
+                independent
+                  ? offeringsPriceText({ volunteer: d.volunteerOn, paid: d.paidOn && !!breakdown, rateCents: breakdown ? rateCents : null })
+                  : breakdown
+                    ? `${dollars(rateCents)}/hr`
+                    : undefined
+              }
               formatLabel={meetLabel}
-              pendingTag={independent ? (d.mode === "volunteer" ? "ID check pending · Volunteer" : "ID check pending") : "Teacher approval pending"}
+              pendingTag={
+                independent
+                  ? d.volunteerOn && d.paidOn
+                    ? "ID check pending · Volunteer + paid"
+                    : d.volunteerOn
+                      ? "ID check pending · Volunteer"
+                      : "ID check pending"
+                  : "Teacher approval pending"
+              }
               phonePage={profilePage}
               previewNote={
                 independent
-                  ? d.mode === "volunteer"
-                    ? "Your profile goes live after your ID check."
-                    : "Your profile goes live after your ID check and Stripe payout setup."
+                  ? "Your profile goes live after your ID check. Stripe, if you add it, never holds that up."
                   : "Your profile goes live once a teacher approves your first subject."
               }
             />
@@ -741,103 +772,95 @@ export function OnboardingWizard(props: Props) {
         {current === "rate" && (
           <>
             <div>
-              <h2>Tutor for pay, or volunteer?</h2>
-              <p className="muted m-0 mt-1 text-[13px]">Either way you&apos;ll do a quick ID check. You can switch later from your dashboard.</p>
-            </div>
-            <div className="grid gap-3.5 sm:grid-cols-2" role="radiogroup" aria-label="Tutor for pay, or volunteer">
-              {(
-                [
-                  ["paid", "Paid · Stripe", "tag-accent-2", "Tutor for pay", `Set an hourly rate from ${dollars(props.fees.minRateCents)}. Learners pay by card through Stripe, and you're paid out to your bank or debit card after each confirmed session.`],
-                  ["volunteer", "Volunteer · Free", "tag-neutral", "Volunteer", "Tutor for free. No rate and no payouts. Every confirmed session goes into a volunteer-hours log you can download."],
-                ] as const
-              ).map(([value, tag, tagClass, title, sub]) => (
-                <label key={value} className="radio card flex-row items-start p-4">
-                  <input type="radio" name="mode" checked={d.mode === value} onChange={() => set({ mode: value })} />
-                  <span className="dot mt-[3px]" />
-                  <span className="flex flex-col gap-1.5">
-                    <span className={clsx("tag self-start", tagClass)}>{tag}</span>
-                    <b className="font-heading text-xl font-semibold">{title}</b>
-                    <span className="muted text-[13px] leading-normal">{sub}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {d.mode === "volunteer" && (
-              <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
-                Your volunteer log is kept by TierUp and confirmed by your learners. It isn&apos;t signed by a teacher: teacher-signed service hours only come
-                from the school path. Ask your school whether they accept it.
+              <h2>How you&apos;ll tutor</h2>
+              <p className="muted m-0 mt-1 text-[13px]">
+                Every independent tutor starts as a volunteer. Paid tutoring is optional, like a summer tutoring job. You can turn either one on or off
+                later from your dashboard.
               </p>
-            )}
-            {d.mode === "paid" && (
-              <>
-            <div className="grid items-end gap-3 sm:grid-cols-[160px_1fr]">
-              <Field label="Hourly rate (USD)" htmlFor="rate">
-                <input
-                  id="rate"
-                  className="input"
-                  type="number"
-                  inputMode="numeric"
-                  min={props.fees.minRateCents / 100}
-                  max={props.fees.maxRateCents / 100}
-                  step={1}
-                  value={d.rate}
-                  onChange={(e) => set({ rate: e.target.value })}
-                />
-              </Field>
-              <span className="muted pb-2 text-[13px]">
-                Rates are {dollars(props.fees.minRateCents)}–{dollars(props.fees.maxRateCents)} an hour. A 30-minute session costs half.
+            </div>
+            <label className="radio card flex-row items-start p-4">
+              <input type="checkbox" checked={d.volunteerOn} onChange={(e) => set({ volunteerOn: e.target.checked })} />
+              <span className="dot mt-[3px] rounded-sm" />
+              <span className="flex flex-col gap-1.5">
+                <span className="tag tag-neutral self-start">Volunteer · Free · on by default</span>
+                <b className="font-heading text-xl font-semibold">Volunteer tutoring</b>
+                <span className="muted text-[13px] leading-normal">
+                  Free for learners. Every confirmed session goes into a volunteer-hours log you can download. It&apos;s kept by TierUp and confirmed by
+                  learners, not signed by a teacher.
+                </span>
               </span>
-            </div>
-            {breakdown && (
-              <div className="card gap-1.5 p-4 text-sm" aria-live="polite">
-                <div className="flex justify-between">
-                  <span>60 min at {dollars(rateCents)}</span>
-                  <span>{dollars(breakdown.priceCents)}</span>
+            </label>
+            <label className="radio card flex-row items-start p-4">
+              <input type="checkbox" checked={d.paidOn} onChange={(e) => set({ paidOn: e.target.checked })} />
+              <span className="dot mt-[3px] rounded-sm" />
+              <span className="flex flex-col gap-1.5">
+                <span className="tag tag-accent-2 self-start">Paid · optional</span>
+                <b className="font-heading text-xl font-semibold">Paid tutoring</b>
+                <span className="muted text-[13px] leading-normal">
+                  Put an hourly rate on your profile, from {dollars(props.fees.minRateCents)}. Learners can book you for free volunteer sessions, paid
+                  ones, or both.
+                </span>
+              </span>
+            </label>
+            {d.paidOn && (
+              <div className="flex flex-col gap-3.5 border-l-2 border-accent-2-300 pl-4">
+                <div className="grid items-end gap-3 sm:grid-cols-[160px_1fr]">
+                  <Field label="Hourly rate (USD)" htmlFor="rate">
+                    <input
+                      id="rate"
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={props.fees.minRateCents / 100}
+                      max={props.fees.maxRateCents / 100}
+                      step={1}
+                      value={d.rate}
+                      onChange={(e) => set({ rate: e.target.value })}
+                    />
+                  </Field>
+                  <span className="muted pb-2 text-[13px]">Most independent tutors charge $15–30/hr. A 30-min session costs half.</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>TierUp fee ({props.fees.platformFeePct}%)</span>
-                  <span>− {dollars(breakdown.platformFeeCents)}</span>
-                </div>
-                <div className="flex justify-between border-t border-divider pt-1.5">
-                  <b>You receive</b>
-                  <b>{dollars(breakdown.tutorCents)}</b>
-                </div>
+                <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+                  <legend className="kicker mb-2">How you get paid (pick one or both)</legend>
+                  <label className="radio card flex-row items-start p-3">
+                    <input type="checkbox" checked={d.payDirectOn} onChange={(e) => set({ payDirectOn: e.target.checked })} />
+                    <span className="dot mt-[3px] rounded-sm" />
+                    <span className="flex flex-col gap-1">
+                      <b>Directly, parent to parent</b>
+                      <span className="muted text-[13px] leading-normal">
+                        Venmo, Zelle or cash, arranged between families. No setup: {minorTutor ? "your parent adds payment instructions from their consent email" : "you add payment instructions from your dashboard"}, and
+                        only a learner&apos;s parent sees them, after a booking. You keep the full rate; the learner pays TierUp a{" "}
+                        {dollars(props.fees.bookingFeeCents)} booking fee.
+                      </span>
+                    </span>
+                  </label>
+                  {props.stripeConnect && (
+                    <label className="radio card flex-row items-start p-3">
+                      <input type="checkbox" checked={d.payStripeOn} onChange={(e) => set({ payStripeOn: e.target.checked })} />
+                      <span className="dot mt-[3px] rounded-sm" />
+                      <span className="flex flex-col gap-1">
+                        <b>Through TierUp, with Stripe (optional)</b>
+                        <span className="muted text-[13px] leading-normal">
+                          Card payments held until the session happens, refunds handled by TierUp, payouts to a bank account.
+                          {breakdown ? ` You receive ${dollars(breakdown.tutorCents)} per hour after TierUp's ${props.fees.platformFeePct}% fee.` : ""} Under
+                          18, a parent or guardian owns the Stripe account, so approval can take a few days. It never blocks volunteer or direct sessions.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </fieldset>
+                {d.payStripeOn && props.stripeConnect && (
+                  <div className="card flex-row flex-wrap items-center justify-between gap-2.5 p-3 text-sm">
+                    <span>Stripe not set up yet</span>
+                    <span className="muted text-[13px]">
+                      {minorTutor ? "Your parent or guardian sets it up from their consent email, after you finish." : "You'll start Stripe setup right after you finish."}
+                    </span>
+                  </div>
+                )}
+                {!d.payDirectOn && !(d.payStripeOn && props.stripeConnect) && (
+                  <p className="m-0 text-sm text-accent-2-800">Pick at least one way to get paid, or turn paid tutoring off.</p>
+                )}
               </div>
-            )}
-            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-              <legend className="kicker mb-2">Payouts through Stripe</legend>
-              {(
-                [
-                  ["stripe_bank", "Bank account (direct deposit)", "Free · arrives in 2–3 business days"],
-                  ["debit_instant", "Debit card (instant)", `${props.fees.instantPayoutFeePct}% fee · arrives in minutes`],
-                ] as const
-              ).map(([value, label, sub]) => (
-                <label key={value} className="radio card flex-row p-3">
-                  <input type="radio" name="payout" checked={d.payoutProvider === value} onChange={() => set({ payoutProvider: value })} />
-                  <span className="dot" />
-                  <span className="flex flex-col">
-                    <b>{label}</b>
-                    <span className="muted text-[13px]">{sub}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <Field label="Payout schedule" htmlFor="sched">
-              <select id="sched" className="input" value={d.payoutSchedule} onChange={(e) => set({ payoutSchedule: e.target.value as Draft["payoutSchedule"] })}>
-                <option value="weekly">Weekly, on Fridays</option>
-                <option value="biweekly">Every 2 weeks</option>
-                <option value="monthly">Monthly</option>
-              </select>
-            </Field>
-            <div className="card flex-row flex-wrap items-center justify-between gap-2.5 p-3 text-sm">
-              <span>Stripe payout account not set up yet</span>
-              <span className="muted text-[13px]">You&apos;ll set it up with Stripe right after you finish.</span>
-            </div>
-            <p className="muted m-0 text-[13px]">
-              Stripe verifies your payout account; TierUp never stores bank or card numbers. Under 18? Payouts go to an account a parent or guardian holds.
-              They confirm it in the next step.
-            </p>
-              </>
             )}
           </>
         )}
@@ -854,7 +877,7 @@ export function OnboardingWizard(props: Props) {
               <span className="dot" />
               Send them session summaries
             </label>
-            {independent && role === "learner" && <p className="m-0 text-sm">✓ Your parent approves each payment before a booking is confirmed.</p>}
+            {independent && role === "learner" && <p className="m-0 text-sm">✓ Your parent approves each paid booking before it&apos;s confirmed. Free volunteer sessions just send them a heads-up.</p>}
           </>
         )}
 
@@ -886,8 +909,8 @@ export function OnboardingWizard(props: Props) {
 function consentCopy(role: Role, independent: boolean): string {
   if (independent) {
     return role === "tutor"
-      ? "We'll send them a consent link. If you tutor for pay, they also confirm the account your payouts go to. You can finish your profile now, but you won't be listed until they approve."
-      : "We'll send them a consent link. They approve each payment before a booking is confirmed. You can browse in the meantime.";
+      ? "We'll send them a consent link. If you're paid directly, they add the payment instructions there; if you use Stripe, they own that account. You can finish your profile now, but you won't be listed until they approve."
+      : "We'll send them a consent link. They approve each paid booking before it's confirmed. You can browse in the meantime.";
   }
   return role === "tutor"
     ? "We'll send them a consent link, and your teachers get approval requests for each subject. You can tutor once both approve."
@@ -1030,7 +1053,7 @@ const PATH_COPY: Record<Role, Record<PathChoice, string>> = {
     school:
       "Tutor students at your school, in person in the library or a classroom. Each subject is approved by one of your teachers, and they sign off your service hours. Unpaid.",
     independent:
-      "No school or teacher approval needed. Tutor for pay at your own rate (paid through Stripe), or volunteer for free. Meet online on Google Meet or in person at a public library. Requires an ID check, and signing in with your Gmail account.",
+      "No school or teacher approval needed. Start as a volunteer, and add paid tutoring at your own rate if you like, paid directly or through TierUp. Meet online on Google Meet or in person at a public library. Requires an ID check, and signing in with your Gmail account.",
   },
   learner: {
     school: "Free help from teacher-approved students at your school. Sessions happen in person at school: the library, the learning commons or a classroom.",

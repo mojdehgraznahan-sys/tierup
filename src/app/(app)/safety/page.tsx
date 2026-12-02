@@ -15,6 +15,10 @@ import {
   releaseAction,
   countHoursAction,
   noHoursAction,
+  confirmNoShowAction,
+  closeDirectCaseAction,
+  refundFeeAction,
+  removeInstructionsAction,
   unhideProfileAction,
   unpauseAction,
   verifyIdAction,
@@ -81,7 +85,13 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
               </b>
               <span className="muted text-[13px]">{r.when} (Eastern)</span>
             </div>
-            {r.volunteer ? <Tag tone="neutral">Free · volunteer · no hours yet</Tag> : <Tag tone="accent-2">On hold · {money(r.totalCents)} paid</Tag>}
+            {r.volunteer ? (
+              <Tag tone="neutral">Free · volunteer · no hours yet</Tag>
+            ) : r.direct ? (
+              <Tag tone="accent-2">Direct {money(r.direct.priceCents)} · {money(r.direct.feeCents)} fee</Tag>
+            ) : (
+              <Tag tone="accent-2">On hold · {money(r.totalCents)} paid</Tag>
+            )}
           </div>
           <dl className="m-0 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[150px_1fr]">
             <dt className="muted">Learner said</dt>
@@ -100,7 +110,7 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
                 ? r.attendance.map((a) => `${a.who} ${time(a.joinedAt)}–${a.leftAt ? time(a.leftAt) : "?"}`).join(" · ")
                 : "No attendance recorded"}
             </dd>
-            {r.volunteer ? (
+            {r.volunteer || r.direct ? (
               <>
                 <dt className="muted">Learner reliability</dt>
                 <dd className="m-0">
@@ -115,7 +125,24 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
               </>
             )}
           </dl>
-          {r.volunteer ? (
+          {r.direct ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
+              <ActionButton
+                action={confirmNoShowAction.bind(null, r.id)}
+                variant="primary"
+                confirm={r.direct.feeRefundable ? `Confirm the no-show and refund the ${money(r.direct.feeCents)} booking fee?` : "Confirm the no-show?"}
+              >
+                Confirm no-show{r.direct.feeRefundable ? ` (refund ${money(r.direct.feeCents)})` : ""}
+              </ActionButton>
+              <ActionButton action={closeDirectCaseAction.bind(null, r.id)} confirm="Close this case?">
+                Close
+              </ActionButton>
+              <span className="muted text-xs">TierUp can&apos;t refund the {money(r.direct.priceCents)} paid between the families.</span>
+              <Link href={`/sessions/${r.threadId}`} className="ml-auto text-[13px]">
+                Read the chat →
+              </Link>
+            </div>
+          ) : r.volunteer ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
               <ActionButton action={countHoursAction.bind(null, r.id)} variant="primary" confirm={`Add this session to ${r.tutor}'s volunteer log?`}>
                 Count the hours
@@ -207,6 +234,19 @@ function Reports({ reports }: { reports: Awaited<ReturnType<typeof safetyReports
                   Hide profile
                 </ActionButton>
               ))}
+            {r.feeRefundable && (
+              <ActionButton action={refundFeeAction.bind(null, r.feeRefundable)} confirm="Refund this booking's $1 fee?">
+                Refund $1 fee
+              </ActionButton>
+            )}
+            {r.against?.hasInstructions && (
+              <ActionButton
+                action={removeInstructionsAction.bind(null, r.id)}
+                confirm={`Remove ${r.against.name}'s payment instructions? Direct payment stops for new bookings until their family adds new ones.`}
+              >
+                Remove payment instructions
+              </ActionButton>
+            )}
             {r.threadId && (
               <Link href={`/sessions/${r.threadId}`} className="ml-auto text-[13px]">
                 Read the chat →
@@ -220,7 +260,7 @@ function Reports({ reports }: { reports: Awaited<ReturnType<typeof safetyReports
   );
 }
 
-const PAYMENT_LABEL: Record<string, string> = { held: "Held", captured: "Released", disputed: "On hold", refunded: "Refunded", pending: "Unpaid", none: "None" };
+const PAYMENT_LABEL: Record<string, string> = { held: "held", captured: "released", disputed: "on hold", refunded: "refunded", pending: "unpaid", none: "none" };
 
 async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarded>> }) {
   const sessions = await safetySessionLog(actor);
@@ -250,7 +290,13 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
                 {s.status}
                 {s.lateCancelByLearner && <span className="muted block text-xs">late, by the learner</span>}
               </td>
-              <td className="pr-3">{s.volunteer ? "Free · volunteer" : `${PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus} · ${money(s.totalCents)}`}</td>
+              <td className="pr-3">
+                {s.volunteer
+                  ? "Free · volunteer"
+                  : s.direct
+                    ? `Direct ${money(s.direct.priceCents)} · ${money(s.direct.feeCents)} fee${s.direct.feeStatus === "refunded" ? " (refunded)" : ""}`
+                    : `${money(s.totalCents)} · ${PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus}`}
+              </td>
               <td className="pr-3 text-xs">
                 {s.meetUrl ? (
                   <span className="font-mono">
@@ -302,9 +348,9 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
                 <Link href={`/tutors/${t.id}?path=independent`}>{t.name}</Link>
               </td>
               <td className="py-2 pr-3">{t.area ?? "—"}</td>
-              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Volunteer" : "Paid"}</td>
-              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Free" : t.rateCents ? `$${t.rateCents / 100}/hr` : "—"}</td>
-              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Not needed" : t.payoutSet ? "✓ Set" : "Missing"}</td>
+              <td className="py-2 pr-3">{t.offers}</td>
+              <td className="py-2 pr-3">{t.rateCents ? `$${t.rateCents / 100}/hr` : "Free"}</td>
+              <td className="py-2 pr-3">{{ not_used: "Not used", setting_up: "⏳ Setting up", ready: "✓ Ready" }[t.stripe]}</td>
               <td className="py-2 pr-3">{t.googleConnected ? "✓ Connected" : "Optional"}</td>
               <td className="py-2 pr-3">
                 <Tag tone={ID_TAG[t.idStatus][1]}>{ID_TAG[t.idStatus][0]}</Tag>

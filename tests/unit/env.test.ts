@@ -39,11 +39,21 @@ describe("production env check", () => {
 });
 
 describe("testing switches in production", () => {
-  it("needs Stripe keys once the independent path is on", () => {
-    expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on" }).join("\n")).toMatch(
-      /STRIPE_SECRET_KEY is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*STRIPE_CONNECT_WEBHOOK_SECRET is missing/,
+  it("needs TierUp's Stripe keys and the encryption key once the independent path is on (not the Connect secret)", () => {
+    const problems = productionEnvProblems({ ...good, INDEPENDENT_PATH: "on" }).join("\n");
+    expect(problems).toMatch(
+      /STRIPE_SECRET_KEY is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*DATA_ENCRYPTION_KEY is missing/,
     );
-    expect(productionEnvProblems({ ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", STRIPE_CONNECT_WEBHOOK_SECRET: "whsec2" })).toEqual([]);
+    expect(problems).not.toMatch(/STRIPE_CONNECT_WEBHOOK_SECRET/);
+    const on = { ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", DATA_ENCRYPTION_KEY: "k".repeat(64) };
+    expect(productionEnvProblems(on)).toEqual([]);
+  });
+
+  it("STRIPE_CONNECT=on (paying through TierUp) also needs the Connect webhook secret and the independent path", () => {
+    const on = { ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", DATA_ENCRYPTION_KEY: "k".repeat(64) };
+    expect(productionEnvProblems({ ...on, STRIPE_CONNECT: "on" }).join("\n")).toMatch(/STRIPE_CONNECT_WEBHOOK_SECRET is missing/);
+    expect(productionEnvProblems({ ...on, STRIPE_CONNECT: "on", STRIPE_CONNECT_WEBHOOK_SECRET: "whsec2" })).toEqual([]);
+    expect(productionEnvProblems({ ...good, STRIPE_CONNECT: "on", STRIPE_CONNECT_WEBHOOK_SECRET: "whsec2" }).join("\n")).toMatch(/STRIPE_CONNECT=on needs INDEPENDENT_PATH=on/);
   });
 
 

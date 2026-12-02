@@ -11,11 +11,12 @@ describe("Pricing example", () => {
 
   it("60 minutes at $20/hr", () => {
     expect(breakdownLines(2000, 60, fees)).toEqual({
-      heading: "Example: 60 minutes at $20/hr",
+      heading: "Example: 60 minutes at $20/hr, through TierUp",
       price: "$20.00",
       serviceFee: "$1.50",
       total: "$21.50",
-      note: "The tutor receives $18.00 after TierUp's 10% fee, paid to their bank or debit card through Stripe.",
+      note: "The tutor receives $18.00 after TierUp's 10% fee, paid out through Stripe.",
+      direct: { price: "$20.00", bookingFee: "$1.00" },
     });
   });
 

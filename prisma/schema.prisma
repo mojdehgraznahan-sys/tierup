@@ -44,17 +44,33 @@ enum PayoutProvider {
   debit_instant
 }
 
-/// Independent tutors teach for pay (Stripe) or as volunteers (free, with a volunteer-hours log).
-enum TeachingMode {
-  paid
+/// What a session is, fixed when it was booked (a later change of the tutor's offerings never changes it).
+enum SessionType {
+  free_school
   volunteer
+  paid
 }
 
-/// How a session was priced, fixed when it was booked (a later mode switch never changes it).
-enum PricingMode {
-  free_school
+/// How a paid independent session is paid: through TierUp with Stripe, or directly between families.
+enum PayMethod {
+  none
+  stripe
+  direct
+}
+
+/// The $1 TierUp booking fee on direct-payment bookings (charged on TierUp's own Stripe account).
+enum FeeStatus {
+  none
+  pending
   paid
-  volunteer
+  refunded
+}
+
+/// A help request asks for a free (volunteer) session, a paid one, or either.
+enum RequestWants {
+  free
+  paid
+  either
 }
 
 enum VolunteerHourSource {
@@ -364,6 +380,7 @@ model User {
   payouts             Payout[]
   volunteerHours      VolunteerHourEntry[]      @relation("VolunteerHours")
   volunteerLogs       VolunteerLogExport[]
+  payInstructions     DirectPayInstructions?
   tutorProfiles       TutorProfile[]
   places              TutorPlace[]
 
@@ -393,12 +410,15 @@ model PathProfile {
 /// Independent tutor setup. Only provider account/token IDs are stored, never bank or card details.
 model IndependentTutorProfile {
   tutorId              String               @id
-  /// Paid or volunteer. One mode per tutor; a switch applies to new bookings only.
-  mode                 TeachingMode         @default(paid)
-  modeChangedAt        DateTime?
-  /// Asked to switch to paid before Stripe was ready: they stay a volunteer until Stripe is ready.
-  paidRequestedAt      DateTime?
-  /// USD cents; null until the tutor sets a rate. Kept while volunteering, so switching back pre-fills it.
+  /// The offerings (FEATURE_SPEC §1). At least one is on, and paid needs at least one way to get paid (DB CHECKs).
+  /// Changes apply to new bookings only. Stripe status is derived from payoutAccountRef/payoutsEnabled.
+  volunteerOn          Boolean              @default(true)
+  paidOn               Boolean              @default(false)
+  /// Paid directly between families (the learner pays TierUp a $1 booking fee). Only meaningful when paidOn.
+  payDirectOn          Boolean              @default(true)
+  /// Paid through TierUp with Stripe. Offered to learners only once Stripe is ready.
+  payStripeOn          Boolean              @default(false)
+  /// USD cents; null until the tutor sets a rate. Kept while paid is off, so turning it back on pre-fills it.
   baseRateCents        Int?
   idVerificationStatus IdVerificationStatus @default(pending)
   idVerificationRef    String?
@@ -659,6 +679,8 @@ model HelpRequest {
   path        Path            @default(school)
   /// Independent only: Online / Library / Either.
   meetPref    MeetPreference?
+  /// Independent only: a free (volunteer) session, a paid one, or either.
+  wants       RequestWants    @default(either)
   status      RequestStatus   @default(open)
   createdAt   DateTime        @default(now())
   expiresAt   DateTime
@@ -805,8 +827,18 @@ model TutoringSession {
 
   /// Independent sessions earn no service hours and never reach school staff.
   path               Path                 @default(school)
-  /// Fixed at booking from the tutor's mode. Volunteer sessions have no prices and paymentStatus "none".
-  pricingMode        PricingMode          @default(free_school)
+  /// Fixed at booking from the tutor's offerings. Volunteer sessions have no prices and paymentStatus "none".
+  sessionType        SessionType          @default(free_school)
+  /// Paid sessions: through TierUp (Stripe) or directly between families. Fixed at booking.
+  payMethod          PayMethod            @default(none)
+  /// Direct-payment bookings: TierUp's booking fee (100 = $1), its PaymentIntent on TierUp's account, and its status.
+  bookingFeeCents    Int?
+  bookingFeeRef      String?
+  bookingFeeStatus   FeeStatus            @default(none)
+  /// Direct-payment bookings: when the payer ticked "My parent and I understand this payment is between our families".
+  directAckAt        DateTime?
+  /// Who ticked it: "learner" (18+) or "parent".
+  directAckBy        String?
   /// Volunteer sessions: when Trust & Safety decided a "No-show" or "Problem" case.
   caseDecidedAt      DateTime?
   /// The tutor's hourly rate when booked (a later rate change never touches this session).
@@ -993,6 +1025,39 @@ model VolunteerLogExport {
   tutor User @relation(fields: [tutorId], references: [id], onDelete: Cascade)
 
   @@index([tutorId, createdAt])
+}
+
+/**
+ * How to pay an independent tutor directly (e.g. "Venmo @parent-name"). Entered by the tutor's parent
+ * (under 18, from the consent link) or by the tutor (18+). Encrypted at rest. Shown only to the payer of a
+ * confirmed direct booking with this tutor, and to Trust & Safety; every read is logged (PayInstructionsRead).
+ */
+model DirectPayInstructions {
+  tutorId    String    @id
+  /// AES-256-GCM, base64 "iv.tag.ciphertext", key DATA_ENCRYPTION_KEY.
+  ciphertext String
+  /// "parent" or "tutor".
+  setBy      String
+  setByEmail String
+  updatedAt  DateTime  @updatedAt
+  /// Trust & Safety removed them: direct payment is off for new bookings until new ones are added.
+  removedAt  DateTime?
+
+  tutor User @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+}
+
+/// Every read of a tutor's payment instructions (FEATURE_SPEC §8 rule 5).
+model PayInstructionsRead {
+  id        String   @id @default(cuid())
+  tutorId   String
+  sessionId String?
+  /// "tutor_parent" | "tutor" | "learner_parent" | "learner" | "email" | "trust_safety"
+  reader    String
+  /// Who exactly: a user ID, a consent ID, or the session the pay link belongs to.
+  readerRef String
+  at        DateTime @default(now())
+
+  @@index([tutorId, at])
 }
 
 // ─── Moderation ─────────────────────────────────────────────────────────────

@@ -61,7 +61,7 @@ async function person(role: "learner" | "tutor", born = "2000-01-01", subjectId?
             tutorStatus: { create: {} },
             tutorProfiles: { create: profileCreate("independent") },
             independentTutor: {
-              create: { baseRateCents: 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified", googleAccountEmail: `tia.${n}@gmail.com`, addToCalendar: true },
+              create: { volunteerOn: false, paidOn: true, payStripeOn: true, payDirectOn: false, baseRateCents: 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified", googleAccountEmail: `tia.${n}@gmail.com`, addToCalendar: true },
             },
             independentSubjects: { create: [{ subjectId: subjectId! }] },
           }

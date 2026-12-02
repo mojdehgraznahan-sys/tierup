@@ -43,12 +43,18 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   if (env.TRANSCRIPTS === "on" && env.TRANSCRIPT_STT !== "google") problems.push('TRANSCRIPTS=on needs TRANSCRIPT_STT=google (Google Cloud Speech-to-Text)');
   if (env.GOOGLE_EDUCATION_SCHOOLS && env.MEET_PROVIDER !== "google") problems.push("GOOGLE_EDUCATION_SCHOOLS needs MEET_PROVIDER=google");
   if (env.TRANSCRIPT_ARCHIVE && (env.ARCHIVE_SALT ?? "").length < 32) problems.push("TRANSCRIPT_ARCHIVE needs ARCHIVE_SALT (32+ random characters; keep it secret and never change it)");
-  // The independent (paid) path needs Stripe for payouts, ID checks and checkout.
+  // The independent path needs TierUp's own Stripe account (ID checks, the $1 booking fee on direct-payment
+  // bookings) and the key that encrypts direct-payment instructions (decided 2026-12-02: two switches).
   if (env.INDEPENDENT_PATH === "on") {
     need("STRIPE_SECRET_KEY", "INDEPENDENT_PATH=on");
     need("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "INDEPENDENT_PATH=on");
     need("STRIPE_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; signing secret of the 'Your account' webhook destination in Stripe");
-    need("STRIPE_CONNECT_WEBHOOK_SECRET", "INDEPENDENT_PATH=on; signing secret of the 'Connected accounts' webhook destination in Stripe");
+    need("DATA_ENCRYPTION_KEY", "INDEPENDENT_PATH=on; 32 random bytes (64 hex characters) that encrypt direct-payment instructions");
+  }
+  // Paying tutors through TierUp (Stripe Connect payouts) is a second switch, on top of the independent path.
+  if (env.STRIPE_CONNECT === "on") {
+    if (env.INDEPENDENT_PATH !== "on") problems.push("STRIPE_CONNECT=on needs INDEPENDENT_PATH=on");
+    need("STRIPE_CONNECT_WEBHOOK_SECRET", "STRIPE_CONNECT=on; signing secret of the 'Connected accounts' webhook destination in Stripe");
   }
   return problems;
 }

@@ -44,10 +44,13 @@ export async function profilePageData(tutorId: string, path: Path) {
     }),
   ]);
   const base = tutor.independentTutor?.baseRateCents ?? null;
-  const volunteer = !school && tutor.independentTutor?.mode === "volunteer";
+  const it = tutor.independentTutor;
+  // Independent: free (volunteer) and/or paid, per the tutor's offerings (the learner's page shows what's bookable).
+  const volunteer = !school && !!it?.volunteerOn;
+  const paid = !school && !!it?.paidOn;
   const subjects = school
     ? tutor.tutorSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: null as number | null }))
-    : tutor.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: volunteer ? 0 : rateFor(base, s.rateCents) }));
+    : tutor.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: paid ? rateFor(base, s.rateCents) : null }));
   const formats = tutor.independentTutor?.formats ?? ["online"];
   const where: WhereWeMeet = school
     ? { kind: "school", schoolName: tutor.school?.name ?? null, spaces: tutor.schoolSpaces.length ? tutor.schoolSpaces : (tutor.school?.approvedSpaces ?? []) }
@@ -74,8 +77,12 @@ export async function profilePageData(tutorId: string, path: Path) {
     rating: rated.get(tutor.id) ?? null,
     endorsers: [...new Set(tutor.tutorSubjects.map((s) => s.endorser?.name).filter((n): n is string => !!n))],
     idVerified: tutor.independentTutor?.idVerificationStatus === "verified",
-    /** Independent volunteer: "Free", "ID-verified · Volunteer", and "Subjects" instead of "Subjects & rates". */
+    /** Independent: offers free (volunteer) sessions ("ID-verified · Volunteer"). */
     volunteer,
+    /** Independent: offers paid sessions (the rates, and "Paid sessions: how you can pay"). */
+    paid,
+    /** Paid sessions can be paid directly and/or through TierUp (the profile's "how you can pay" list). */
+    payWays: { direct: paid && !!it?.payDirectOn, stripe: paid && !!it?.payStripeOn },
     subjects,
     fromCents: rates.length ? Math.min(...rates) : null,
     where,

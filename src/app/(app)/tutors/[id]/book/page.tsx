@@ -5,6 +5,8 @@ import { ConsentBanner } from "@/components/app/consent-banner";
 import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
 import { IndependentTimes } from "@/components/booking/independent-times";
 import { freeSessionLimit, independentProfile, independentTimes } from "@/server/services/independent-booking";
+import { feeConfig, isMinor } from "@/server/policies/independent";
+import { db } from "@/server/db";
 import { US_TIME_ZONES } from "@/lib/windows";
 import { BookingForm } from "@/components/booking/booking-form";
 import { requireOnboarded } from "@/server/policies/session";
@@ -111,6 +113,9 @@ async function IndependentBook(props: { learnerId: string; tutorId: string; subj
   const times = tutor.canBook ? null : await independentTimes(props.learnerId, props.tutorId, props.durationMin);
   const tzLabel = US_TIME_ZONES.find((z) => z.value === times?.timeZone)?.label ?? times?.timeZone ?? "";
   const freeLimit = tutor.volunteer ? await freeSessionLimit(props.learnerId) : null;
+  const fees = feeConfig();
+  const learner = await db.user.findUniqueOrThrow({ where: { id: props.learnerId }, select: { birthDate: true } });
+  const parentPays = isMinor(learner.birthDate);
 
   return (
     <div className="flex flex-col gap-4">
@@ -124,9 +129,12 @@ async function IndependentBook(props: { learnerId: string; tutorId: string; subj
         <IndependentTimes
           tutorId={tutor.id}
           tutorName={tutor.name}
-          volunteer={tutor.volunteer}
+          options={tutor.options}
           freeLimit={freeLimit}
           subjects={tutor.subjects}
+          serviceFeeCents={fees.serviceFeeCents}
+          bookingFeeCents={fees.bookingFeeCents}
+          parentPays={parentPays}
           subjectId={subjectId}
           durationMin={props.durationMin}
           days={times.days}

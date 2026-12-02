@@ -28,7 +28,8 @@ export async function handlePaymentsEvent(event: PaymentsEvent): Promise<"handle
       return "handled";
     }
     if (event.type === "payment.updated") {
-      const session = await db.tutoringSession.findFirst({ where: { paymentRef: event.paymentId } });
+      // A session's own payment (Stripe) or a direct booking's $1 fee.
+      const session = await db.tutoringSession.findFirst({ where: { OR: [{ paymentRef: event.paymentId }, { bookingFeeRef: event.paymentId }] } });
       if (session) await syncPayment(session.id);
       return "handled";
     }

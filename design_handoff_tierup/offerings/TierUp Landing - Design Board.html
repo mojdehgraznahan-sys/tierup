@@ -2836,7 +2836,7 @@ container:lp / inline-size;position:relative;background:var(--bg);color:var(--in
 <div class="col col-p blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 <span class="ptag p">Independent path</span>
 <ol class="steps"><li><span class="n" aria-hidden="true">1</span><span>Tell us what you need help with</span></li><li><span class="n" aria-hidden="true">2</span><span>Pick a volunteer, or a paid tutor and pay when you book</span></li><li><span class="n" aria-hidden="true">3</span><span>Meet on Google Meet or at your local library</span></li></ol>
-<p class="tline"><b>Tutoring?</b> Verify your ID, then volunteer for free, or set your rate and get paid through Stripe after each session.</p></div>
+<p class="tline"><b>Tutoring?</b> Verify your ID and start as a volunteer. Want a summer tutoring job? Add an hourly rate, paid directly or through Stripe.</p></div>
 </sc-if>
 </div>
 </section>
@@ -2848,7 +2848,7 @@ container:lp / inline-size;position:relative;background:var(--bg);color:var(--in
 <li><span><b>Parent consent.</b> Every student under 18 needs a parent's consent.</span></li>
 <li><span><b>Public places only.</b> School spaces, or public libraries and Google Meet. Never someone's home.</span></li>
 <li><span><b>Someone's watching.</b> School staff on the school path, TierUp's Trust &amp; Safety team on the independent path. Chats filter out phone numbers and social handles, and there's a Report button everywhere.</span></li>
-<li><span><b>You approve payments.</b> On the independent path, a parent approves each payment for learners under 18. Sessions with volunteer tutors are free. Free cancellation up to 24 hours before.</span></li>
+<li><span><b>You approve payments.</b> On the independent path, a parent approves each paid booking for learners under 18. Paid tutors are paid through TierUp, or directly between families with a $1 TierUp booking fee. Sessions with volunteer tutors are free.</span></li>
 </ul></sc-if>
 <sc-if value="{{ f.schoolOnly }}" hint-placeholder-val="{{ false }}"><ul class="plist">
 <li><span><b>Parent consent.</b> Every student under 18 needs a parent's consent.</span></li>
@@ -2907,12 +2907,16 @@ container:lp / inline-size;position:relative;background:var(--bg);color:var(--in
 </article>
 <article class="pcard pc-p blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 <div class="pc-main"><span class="ptag">Independent path</span><h3>Free, or the tutor's rate</h3><p class="body">Volunteer tutors are free. Paid tutors set their own rate, from $10/hr, and you pay when you book.</p></div>
-<div class="bk"><div class="bk-h">Example: 60 minutes at $20/hr</div>
+<div class="bk"><div class="bk-h">Example: 60 minutes at $20/hr, through TierUp</div>
 <div class="prow"><span>Price</span><span>$20.00</span></div>
 <div class="prow"><span>Service fee</span><span>$1.50</span></div>
 <div class="prow tot"><span>Total</span><span>$21.50</span></div>
-<p class="small" style="margin-top:8px">The tutor receives $18.00 after TierUp's 10% fee, paid to their bank or debit card through Stripe.</p></div>
-<ul class="rules"><li><span>Payments are processed securely by Stripe</span></li><li><span>Your payment is held until the session happens</span></li><li><span>Free cancellation up to 24 hours before</span></li><li><span>A refund in the first 15 minutes if a first session with a new tutor isn't a fit</span></li><li><span>Under 18? A parent approves each payment</span></li><li><span>Volunteer sessions: nothing to pay, no fees</span></li></ul>
+<p class="small" style="margin-top:8px">The tutor receives $18.00 after TierUp's 10% fee, paid out through Stripe.</p></div>
+<div class="bk"><div class="bk-h">Or pay the tutor's family directly</div>
+<div class="prow"><span>To the tutor's family (Venmo, Zelle or cash)</span><span>$20.00</span></div>
+<div class="prow"><span>TierUp booking fee (card, at booking)</span><span>$1.00</span></div>
+<p class="small" style="margin-top:8px">Payment instructions go to your parent after you book. TierUp doesn't handle or refund direct payments.</p></div>
+<ul class="rules"><li><span>Through TierUp, Stripe holds your payment until the session happens</span></li><li><span>Free cancellation up to 24 hours before, and the $1 booking fee is refunded on direct bookings</span></li><li><span>Through TierUp, a refund in the first 15 minutes if a first session with a new tutor isn't a fit</span></li><li><span>Under 18? A parent approves each paid booking</span></li><li><span>Volunteer sessions: nothing to pay, no fees</span></li></ul>
 <div class="acts"><a class="lpb b-pink" href="#find-tutor">Find a tutor</a><a class="lpb b-line-p" href="#tutor-independent">Become a tutor</a></div>
 </article>
 </div>
@@ -2972,7 +2976,7 @@ class Component extends DCLogic {
         { title: 'For schools · light pass', note: 'Same header, footer, cards and blueprint corners. In person at school only. Nothing about online sessions.', frames: [
           frame('schools-phone', 'schools', true, true, 'FOR SCHOOLS · PHONE · 375px'),
           frame('schools-desk', 'schools', false, true, 'FOR SCHOOLS · DESKTOP · 1280px') ] },
-        { title: 'Pricing · light pass', note: 'Gold "School path: Free" and pink "Independent path: Free, or the tutor’s rate" (volunteers are free), with the $20/hr Stripe example breakdown and the payment rules.', frames: [
+        { title: 'Pricing · light pass', note: 'Gold "School path: Free" and pink "Independent path: Free, or the tutor’s rate" (volunteers are free), with the $20/hr example paid through TierUp or directly ($1 booking fee), and the payment rules.', frames: [
           frame('pricing-phone', 'pricing', true, true, 'PRICING · PHONE · 375px'),
           frame('pricing-desk', 'pricing', false, true, 'PRICING · DESKTOP · 1280px') ] },
       ],

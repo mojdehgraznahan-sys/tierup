@@ -7,7 +7,7 @@ const born = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 describe("fee config", () => {
   it("defaults to a 10% platform fee, $1.50 service fee, 1.5% instant payouts and $10–$150 rates", () => {
-    expect(fees).toEqual({ platformFeePct: 10, serviceFeeCents: 150, instantPayoutFeePct: 1.5, minRateCents: 1000, maxRateCents: 15000 });
+    expect(fees).toEqual({ platformFeePct: 10, serviceFeeCents: 150, instantPayoutFeePct: 1.5, bookingFeeCents: 100, minRateCents: 1000, maxRateCents: 15000 });
   });
   it("reads overrides from the environment and ignores junk", () => {
     const env = { PLATFORM_FEE_PCT: "12", SERVICE_FEE_CENTS: "200", RATE_MIN_CENTS: "abc" } as unknown as NodeJS.ProcessEnv;
@@ -59,17 +59,17 @@ describe("ages", () => {
 });
 
 describe("independent setup", () => {
-  const profile = { baseRateCents: 2500, payoutsEnabled: true, idVerificationStatus: "verified" as const };
-  it("is done once rate, payout and ID are set", () => {
-    expect(independentSetup({ profile, minor: false, consentApproved: false }).every((s) => s.done)).toBe(true);
+  const profile = { paidOn: true, payDirectOn: true, baseRateCents: 2500, idVerificationStatus: "verified" as const };
+  it("is done once the ID check, the rate and the payment instructions are in", () => {
+    expect(independentSetup({ profile, hasInstructions: true, minor: false, consentApproved: false }).every((s) => s.done)).toBe(true);
   });
   it("under 18 also needs parent consent", () => {
-    const steps = independentSetup({ profile, minor: true, consentApproved: false });
+    const steps = independentSetup({ profile, hasInstructions: true, minor: true, consentApproved: false });
     expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["consent"]);
   });
-  it("lists what's missing", () => {
-    const steps = independentSetup({ profile: { baseRateCents: null, payoutsEnabled: false, idVerificationStatus: "failed" }, minor: false, consentApproved: true });
-    expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["rate", "payout", "id"]);
+  it("lists what's missing (Stripe is never a setup step)", () => {
+    const steps = independentSetup({ profile: { ...profile, baseRateCents: null, idVerificationStatus: "failed" }, hasInstructions: false, minor: false, consentApproved: true });
+    expect(steps.filter((s) => !s.done).map((s) => s.key)).toEqual(["rate", "instructions", "id"]);
   });
 });
 

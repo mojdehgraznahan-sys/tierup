@@ -26,7 +26,9 @@ export function ResponseCard({
       <div className="flex justify-between gap-2">
         <b>
           {response.tutorName}
-          {response.volunteer ? (
+          {response.volunteer && response.rateCents ? (
+            <span className="muted font-normal"> · Free or ${response.rateCents / 100}/hr</span>
+          ) : response.volunteer ? (
             <span className="muted font-normal"> · Volunteer</span>
           ) : response.rateCents ? (
             <span className="muted font-normal"> · ${response.rateCents / 100}/hr</span>

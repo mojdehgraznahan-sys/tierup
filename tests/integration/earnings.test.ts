@@ -30,7 +30,7 @@ async function world(opts: { schedule?: "weekly" | "biweekly" | "monthly"; provi
       tutorProfiles: { create: profileCreate("independent") },
       independentTutor: {
         create: {
-          baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: opts.payoutsEnabled ?? true, payoutLast4: "4821",
+          volunteerOn: false, paidOn: true, payStripeOn: true, payDirectOn: false, baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: opts.payoutsEnabled ?? true, payoutLast4: "4821",
           payoutProvider: opts.provider ?? "stripe_bank", payoutSchedule: opts.schedule ?? "weekly", idVerificationStatus: "verified",
         },
       },

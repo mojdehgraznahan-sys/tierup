@@ -24,8 +24,8 @@ export type PathTutorCardData = {
   href?: string;
   /** Replaces the trust tag while it isn't earned yet: "Teacher approval pending", "ID check pending" (profile preview). */
   pendingTag?: string;
-  /** Independent volunteer: a pink "Volunteer" tag next to "ID-verified" (and the price "Free"). */
-  volunteer?: boolean;
+  /** Independent: a pink offerings tag next to "ID-verified": "Volunteer" or "Volunteer + paid". */
+  offerTag?: string;
   /** In the app: "★ 4.9 (12)" or "New tutor". Left out on the landing page's examples. */
   rating?: { avg: number; count: number } | null;
   /** A short last line, e.g. "Next: Tue 7:00 PM". */
@@ -83,8 +83,8 @@ export function PathTutorCard({ tutor, label }: { tutor: PathTutorCardData; labe
         <span className={clsx(tag, school ? "border-accent-300 bg-accent-100 text-accent-800" : "border-accent-2-300 bg-accent-2-100 text-accent-2-800")}>
           {tutor.pendingTag ?? (school ? "Teacher-approved" : "ID-verified")}
         </span>
-        {tutor.volunteer && !tutor.pendingTag && (
-          <span className={clsx(tag, "border-accent-2-300 bg-accent-2-100 text-accent-2-800")}>Volunteer</span>
+        {tutor.offerTag && !tutor.pendingTag && (
+          <span className={clsx(tag, "border-accent-2-300 bg-accent-2-100 text-accent-2-800")}>{tutor.offerTag}</span>
         )}
         <span className={clsx(tag, "border-divider bg-neutral-100 text-muted")}>{tutor.format}</span>
         {tutor.rating !== undefined && <span className={clsx(tag, "border-divider bg-neutral-100 text-muted")}>{ratingText(tutor.rating)}</span>}

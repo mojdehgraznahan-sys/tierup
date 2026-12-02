@@ -51,7 +51,7 @@ async function person(role: "learner" | "tutor", opts: { born?: string; schoolId
             tutorStatus: { create: {} },
             tutorProfiles: { create: profileCreate("independent") },
             independentTutor: {
-              create: { baseRateCents: opts.rate ?? 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified" },
+              create: { volunteerOn: false, paidOn: true, payStripeOn: true, payDirectOn: false, baseRateCents: opts.rate ?? 2500, payoutAccountRef: `acct_${n}`, payoutsEnabled: true, idVerificationStatus: "verified" },
             },
             independentSubjects: { create: (opts.subjectIds ?? []).map((subjectId) => ({ subjectId })) },
           }

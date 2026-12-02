@@ -24,7 +24,8 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   const v = await checkoutView({ learnerId: user.id, sessionId });
   if (!v) notFound();
 
-  const paid = v.paymentStatus === "held" || v.paymentStatus === "captured";
+  const direct = v.payMethod === "direct";
+  const paid = direct ? v.bookingFeeStatus === "paid" : v.paymentStatus === "held" || v.paymentStatus === "captured";
   // Paid: the confirmation page (the Meet, or the library with directions and check-in).
   if (paid && v.status === "confirmed") redirect(`/booked/${v.id}`);
   const change = v.awaitingPayment ? (
@@ -39,8 +40,10 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
     <div className="flex max-w-[560px] flex-col gap-5 pt-8 pb-12">
       <div className="flex flex-col gap-1">
         <span className="kicker">Independent session</span>
-        {paid && <Tag tone="accent" className="self-start">✓ Paid · {totalLabel(v.totalCents)}</Tag>}
-        <h1 className="m-0">{paid ? `You're booked with ${v.tutorName}` : v.parentPays ? "Waiting for your parent" : "Pay for your session"}</h1>
+        {paid && <Tag tone="accent" className="self-start">{direct ? `✓ ${totalLabel(v.totalCents)} booking fee paid` : `✓ Paid · ${totalLabel(v.totalCents)}`}</Tag>}
+        <h1 className="m-0">
+          {paid ? `You're booked with ${v.tutorName}` : v.parentPays ? "Waiting for your parent" : direct ? "Pay the booking fee" : "Pay for your session"}
+        </h1>
         {paid && (
           <span className="muted">
             {v.when} · {v.subjectName}
@@ -57,10 +60,19 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
 
       <CheckoutSummary v={v} change={change} />
 
-      {v.awaitingPayment && !v.parentPays && <PayNow learnerId={user.id} sessionId={v.id} total={v.totalCents} />}
+      {direct && !paid && (
+        <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
+          You&apos;ll pay {v.tutorName}&apos;s family directly.{" "}
+          {v.parentPays ? "Their payment instructions go to your parent after they approve and pay the booking fee." : "Their payment instructions show here, and arrive by email, once you've paid the booking fee."}{" "}
+          TierUp doesn&apos;t handle or refund direct payments.
+        </p>
+      )}
+      {v.awaitingPayment && !v.parentPays && (
+        <PayNow learnerId={user.id} sessionId={v.id} total={v.totalCents} payLabel={direct ? `Pay ${totalLabel(v.totalCents)} booking fee & book` : undefined} />
+      )}
       {v.awaitingPayment && v.parentPays && (
         <Card className="gap-2 p-5">
-          <span className="kicker">My parent approves payments</span>
+          <span className="kicker">My parent approves paid bookings</span>
           <p className="m-0 text-sm">
             We sent {v.parentEmail ?? "your parent"} a link to approve and pay. The time is held for you until{" "}
             {v.holdUntil}.
@@ -69,7 +81,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
       )}
 
       <div className="muted flex flex-col gap-1 text-[13px]">
-        {checkoutNotes(v.online).map((n) => (
+        {checkoutNotes(v.online, direct).map((n) => (
           <p key={n} className="m-0">
             {n}
           </p>
@@ -79,7 +91,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   );
 }
 
-async function PayNow({ learnerId, sessionId, total }: { learnerId: string; sessionId: string; total: number }) {
+async function PayNow({ learnerId, sessionId, total, payLabel }: { learnerId: string; sessionId: string; total: number; payLabel?: string }) {
   const clientSecret = await clientSecretFor({ learnerId, sessionId });
   if (!clientSecret) return null;
   return (
@@ -89,6 +101,7 @@ async function PayNow({ learnerId, sessionId, total }: { learnerId: string; sess
         clientSecret={clientSecret}
         returnUrl={`${appUrl()}/checkout/${sessionId}?paid=1`}
         totalLabel={totalLabel(total)}
+        payLabel={payLabel}
         testPay={(await paymentsTestMode()) ? { sessionId } : undefined}
       />
     </Card>

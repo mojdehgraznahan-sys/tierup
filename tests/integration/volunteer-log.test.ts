@@ -59,7 +59,7 @@ async function volunteerWithSessions() {
     data: {
       email: "rosa@gmail.test", name: "Rosa Lopez", roles: ["tutor"], onboardedAt: NOW, timeZone: "America/New_York",
       paths: { create: { role: "tutor", path: "independent" } }, tutorStatus: { create: {} }, tutorProfiles: { create: profileCreate("independent") },
-      independentTutor: { create: { mode: "volunteer", idVerificationStatus: "verified" } },
+      independentTutor: { create: { volunteerOn: true, idVerificationStatus: "verified" } },
     },
   });
   const learner = await db.user.create({ data: { email: "taylor@gmail.test", name: "Taylor Whitfield", roles: ["learner"], onboardedAt: NOW } });
@@ -67,7 +67,7 @@ async function volunteerWithSessions() {
     const thread = await db.thread.create({ data: { learnerId: learner.id, tutorId: tutor.id, subjectId: spanish!.id, path: "independent" } });
     const s = await db.tutoringSession.create({
       data: {
-        threadId: thread.id, learnerId: learner.id, tutorId: tutor.id, subjectId: spanish!.id, path: "independent", pricingMode: "volunteer",
+        threadId: thread.id, learnerId: learner.id, tutorId: tutor.id, subjectId: spanish!.id, path: "independent", sessionType: "volunteer",
         startsAt: new Date(NOW.getTime() - daysAgo * DAY), durationMin: minutes, format, status: confirmed ? "completed" : "confirmed",
         ...(format === "in_person" ? { location: "Oakton Library", locationKind: "public_place" as const } : {}),
       },
@@ -90,11 +90,11 @@ describe("onboarding as a volunteer", () => {
     const [s] = await makeSubjects("Biology");
     const account = await makeAccount("vol@gmail.test");
     const r = await signUp(account.id, {
-      role: "tutor", path: "independent", mode: "volunteer", firstName: "Vee", lastName: "Volunteer", grade: null, birthDate: "2000-01-01",
+      role: "tutor", path: "independent", volunteerOn: true, firstName: "Vee", lastName: "Volunteer", grade: null, birthDate: "2000-01-01",
       city: "Fairfax", region: "VA", timeZone: "America/New_York", subjectKeys: [s!.id], blocks: ["evening"], format: "online",
     });
     expect(r.toast).toBe("Profile saved as a volunteer. Next: a quick ID check");
-    expect(await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: account.id } })).toMatchObject({ mode: "volunteer", baseRateCents: null });
+    expect(await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: account.id } })).toMatchObject({ volunteerOn: true, paidOn: false, baseRateCents: null });
     expect((await setupView(account.id)).steps.map((x) => x.key)).toEqual(["profile", "id"]);
   });
 
@@ -105,7 +105,7 @@ describe("onboarding as a volunteer", () => {
       role: "tutor" as const, path: "independent" as const, firstName: "Pat", lastName: "Paid", grade: null, birthDate: "2000-01-01",
       city: "Fairfax", region: "VA" as const, timeZone: "America/New_York", subjectKeys: [s!.id], blocks: ["evening" as const], format: "online" as const,
     };
-    await expect(signUp(account.id, { ...input, mode: "paid", rateCents: 500 })).rejects.toThrow("Rates are $10");
+    await expect(signUp(account.id, { ...input, paidOn: true, rateCents: 500 })).rejects.toThrow("Rates are $10");
   });
 });
 

@@ -32,7 +32,7 @@ function whereFor(s: { locationKind: string | null; format: string; location: st
 
 /** What an upcoming-session row shows: the place, the price on the independent path, and check-in. */
 function rowExtras(
-  s: Parameters<typeof checkInState>[0] & { locationKind: string | null; path: Path; pricingMode: string; priceCents: number | null; serviceFeeCents: number | null },
+  s: Parameters<typeof checkInState>[0] & { locationKind: string | null; path: Path; sessionType: string; payMethod: string; priceCents: number | null; serviceFeeCents: number | null },
   viewerId: string,
   tz: string | null,
 ) {
@@ -43,8 +43,10 @@ function rowExtras(
     priceText:
       s.path !== "independent"
         ? null
-        : s.pricingMode === "volunteer"
+        : s.sessionType === "volunteer"
           ? "free (volunteer)"
+          : s.payMethod === "direct"
+            ? `${learner ? "pay directly " : "paid directly "}$${((s.priceCents ?? 0) / 100).toFixed(2).replace(".00", "")}`
           : s.priceCents
             ? `${learner ? "paid " : ""}$${(cents / 100).toFixed(2).replace(".00", "")}`
             : null,

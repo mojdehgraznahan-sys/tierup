@@ -35,7 +35,7 @@ async function independentTutor(
       windows: { create: EVERY_EVENING },
       tutorStatus: { create: {} },
       independentTutor: {
-        create: { baseRateCents: o.rate ?? 2000, payoutAccountRef: `acct_${email}`, payoutsEnabled: true, idVerificationStatus: "verified", formats: o.formats ?? ["online"] },
+        create: { volunteerOn: false, paidOn: true, payStripeOn: true, payDirectOn: false, baseRateCents: o.rate ?? 2000, payoutAccountRef: `acct_${email}`, payoutsEnabled: true, idVerificationStatus: "verified", formats: o.formats ?? ["online"] },
       },
       independentSubjects: { create: { subjectId: o.subjectId } },
       places: o.libraryIds ? { create: o.libraryIds.map((publicPlaceId) => ({ publicPlaceId })) } : undefined,

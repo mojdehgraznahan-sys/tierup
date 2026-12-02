@@ -58,7 +58,8 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
 
   const happened = input.happened !== "no_show";
   const independent = s.path === "independent";
-  const volunteer = independent && s.pricingMode === "volunteer";
+  const volunteer = independent && s.sessionType === "volunteer";
+  const direct = independent && s.payMethod === "direct";
   // "Problem" (stored as cut_short): on the independent path it pauses the payout and opens a refund review;
   // at school it isn't a confirmation, so no hours go to the teacher and staff follow up.
   const problem = input.happened === "cut_short";
@@ -104,7 +105,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           path: s.path,
           reason: problem
             ? independent
-              ? `Learner reported a problem with a ${volunteer ? "volunteer" : "paid"} session${volunteer ? "" : " (refund review)"}${input.comment ? `: ${input.comment}` : ""}`
+              ? `Learner reported a problem with a ${volunteer ? "volunteer" : direct ? "directly paid" : "paid"} session${volunteer || direct ? "" : " (refund review)"}${input.comment ? `: ${input.comment}` : ""}`
               : `Learner reported a problem with the session${input.comment ? `: ${input.comment}` : ""}`
             : happened
               ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
@@ -115,6 +116,9 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
   });
 
   const hours = hoursFor(s.durationMin).toString();
+  if (direct) {
+    return { toast: confirmed ? "Thanks! The payment is between your families." : "Thanks. Trust & Safety will follow up." };
+  }
   if (volunteer) {
     if (confirmed) await notifyVolunteerHours(s.id);
     return { toast: confirmed ? `Thanks! Added to ${tutorName}'s volunteer log` : "Thanks. Trust & Safety will follow up." };

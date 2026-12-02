@@ -50,7 +50,7 @@ async function world() {
       paths: { create: { role: "tutor", path: "independent" } },
       tutorStatus: { create: {} },
       tutorProfiles: { create: profileCreate("independent") },
-      independentTutor: { create: { baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: true, idVerificationStatus: "verified", payoutLast4: "4821" } },
+      independentTutor: { create: { volunteerOn: false, paidOn: true, payStripeOn: true, payDirectOn: false, baseRateCents: 2500, payoutAccountRef: "acct_tia", payoutsEnabled: true, idVerificationStatus: "verified", payoutLast4: "4821" } },
       independentSubjects: { create: { subjectId: algebra!.id } },
     },
   });
@@ -245,7 +245,7 @@ describe("M6: per-path pause, hiding a profile, ID checks, the session log", () 
   it("lists ID checks with area, rate, payout, Google and whether they're listed; Verify and Reject work", async () => {
     const w = await world();
     const [row] = await ts.idChecks(w.safety, NOW);
-    expect(row).toMatchObject({ name: "Tia T.", area: "Austin, TX", rateCents: 2500, payoutSet: true, googleConnected: false, idStatus: "verified", listed: true, missing: [] });
+    expect(row).toMatchObject({ name: "Tia T.", area: "Austin, TX", offers: "Paid (Stripe)", rateCents: 2500, stripe: "ready", googleConnected: false, idStatus: "verified", listed: true, missing: [] });
 
     await ts.decideIdCheck(w.safety, w.tutor.id, "reject");
     expect((await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: w.tutor.id } })).idVerificationStatus).toBe("failed");
@@ -254,7 +254,8 @@ describe("M6: per-path pause, hiding a profile, ID checks, the session log", () 
 
     await ts.decideIdCheck(w.safety, w.tutor.id, "verify");
     await db.independentTutorProfile.update({ where: { tutorId: w.tutor.id }, data: { payoutsEnabled: false } });
-    expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "verified", listed: false, missing: ["payout"] });
+    // Stripe never affects listing (FEATURE_SPEC 2026-12-02 §5): only the Stripe option stops.
+    expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "verified", listed: true, stripe: "setting_up", missing: [] });
     await expect(ts.decideIdCheck(w.safety, w.tutor.id, "verify")).rejects.toThrow(/Already verified/);
     await expect(ts.idChecks({ id: w.learner.id, roles: ["learner"] })).rejects.toThrow(/Trust & Safety only/);
   });

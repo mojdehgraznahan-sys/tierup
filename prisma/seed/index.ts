@@ -2,7 +2,9 @@
 // mirrors the v2 prototype:
 // - School path (in person at school): Alex P. (learner) and tutors Maya, Dev, Lena and Priya at
 //   "Lincoln High School (Demo)", with their teachers. Grant High School (Demo) has a teacher only.
-// - Independent path (Google Meet or a public library): paid tutors Arun and Theo, volunteers Rosa and Sam.
+// - Independent path (Google Meet or a public library), offerings as in the 2026-12-02 prototype: Arun volunteers
+//   and is paid $18/hr directly or through Stripe; Theo is paid $22/hr directly only; Rosa only volunteers; Sam
+//   volunteers and is paid $15/hr directly.
 //   Maya also tutors independently and Alex also learns there, so both paths can be demoed.
 // Every tutor has a complete profile per path (Jon, still waiting for approval, doesn't).
 // Dates are relative to when the seed runs, so upcoming sessions always land next week.
@@ -17,6 +19,7 @@ const SPACES = ["Library", "Learning commons", "Room 204 (Math)", "Room 112 (Sci
 import { slotInstant, weekStart } from "../../src/lib/time";
 import { windowsFromBlocks } from "../../src/lib/windows";
 import { profileCompleteness } from "../../src/lib/tutor-profile";
+import { encrypt } from "../../src/server/crypto";
 
 // Refuse to wipe anything but a local database.
 const host = (() => {
@@ -246,49 +249,65 @@ async function main() {
   const library = async (name: string) => (await db.publicPlace.findFirstOrThrow({ where: { name } })).id;
   type Independent = {
     key: string; name: string; role: "learner" | "tutor"; grade: number | null; born: Date; city: string; region: string; timeZone: string;
-    bio?: string; rateCents?: number; subjects: [string, number?][]; volunteer?: boolean;
+    bio?: string; rateCents?: number; subjects: [string, number?][];
+    /** Offerings: volunteer (default on), paid directly and/or through Stripe (Stripe ready when on). */
+    offers?: { volunteer: boolean; direct?: boolean; stripe?: boolean; instructions?: string };
     formats?: Format[]; libraries?: string[]; profile?: { headline: string; styles: TeachingStyle[] };
   };
   const independents: Independent[] = [
     {
       key: "arun", name: "Arun K.", role: "tutor", grade: null, born: yearsAgo(19), city: "Oakton", region: "VA", timeZone: "America/New_York",
       bio: "Engineering freshman. I tutored all through high school and I still remember what confused me. Evenings online work best.",
-      rateCents: 1800, subjects: [["Calculus"], ["Physics"], ["Algebra II"]], formats: ["online", "in_person"], libraries: ["Oakton Library"],
+      rateCents: 1800, offers: { volunteer: true, direct: true, stripe: true, instructions: "Venmo @arun-k-tutoring, or Zelle to arun.k@example.com" },
+      subjects: [["Calculus"], ["Physics"], ["Algebra II"]], formats: ["online", "in_person"], libraries: ["Oakton Library"],
       profile: { headline: "Physics and calc, explained like a friend would.", styles: ["visual", "practice_problems", "test_prep"] },
     },
     {
       key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Fairfax", region: "VA", timeZone: "America/New_York",
       bio: "Native speaker and AP Spanish 5. I volunteer because a senior did this for me. We'll talk in Spanish and fix the grammar as we go.",
-      volunteer: true, subjects: [["Spanish"], ["Biology"]], formats: ["online"],
+      offers: { volunteer: true }, subjects: [["Spanish"], ["Biology"]], formats: ["online"],
       profile: { headline: "Conversación first, grammar second.", styles: ["patient_beginners", "practice_quizzes"] },
     },
     {
       key: "theo", name: "Theo B.", role: "tutor", grade: 11, born: yearsAgo(17), city: "Vienna", region: "VA", timeZone: "America/New_York",
       bio: "I like breaking a hard problem into three easy ones. Happy to meet at the library on weekdays after school.",
-      rateCents: 2200, subjects: [["Chemistry"], ["Algebra II"], ["Precalculus"]], formats: ["online", "in_person"],
+      rateCents: 2200, offers: { volunteer: false, direct: true, instructions: "Zelle to the Bauer family (bauer.family@example.com), or cash at the session" },
+      subjects: [["Chemistry"], ["Algebra II"], ["Precalculus"]], formats: ["online", "in_person"],
       libraries: ["Patrick Henry Library", "Oakton Library"],
       profile: { headline: "Chem and math, one problem at a time.", styles: ["step_by_step", "uses_homework"] },
     },
     {
       key: "sam", name: "Sam K.", role: "tutor", grade: 12, born: yearsAgo(18), city: "McLean", region: "VA", timeZone: "America/New_York",
       bio: "Future pre-med. I draw a lot of diagrams, so bring paper, or we'll share a whiteboard on Meet.",
-      volunteer: true, subjects: [["Biology"], ["Chemistry"]], formats: ["in_person", "online"], libraries: ["Dolley Madison Library"],
+      rateCents: 1500, offers: { volunteer: true, direct: true, instructions: "Venmo @sam-k-mclean, or cash at the session" },
+      subjects: [["Biology"], ["Chemistry"]], formats: ["in_person", "online"], libraries: ["Dolley Madison Library"],
       profile: { headline: "Future pre-med. I draw a lot of diagrams.", styles: ["visual"] },
     },
     { key: "taylorw", name: "Taylor W.", role: "learner", grade: 11, born: yearsAgo(16), city: "Fairfax", region: "VA", timeZone: "America/New_York", subjects: [["Algebra II"], ["Calculus"]] },
   ];
-  async function setUpIndependentTutor(userId: string, slug: string, p: { rateCents?: number; volunteer?: boolean; minor: boolean; formats: Format[]; libraries: string[] }) {
-    // Fully set up so they're listed and bookable: an ID check, plus a rate and Stripe payouts when paid.
-    // Volunteers have no rate and no Stripe account.
+  async function setUpIndependentTutor(
+    userId: string,
+    slug: string,
+    p: { rateCents?: number; offers: NonNullable<Independent["offers"]>; minor: boolean; formats: Format[]; libraries: string[]; email: string },
+  ) {
+    // Listed (ID check done) with the prototype's offerings. Stripe-paid tutors have a ready payout account
+    // (held by a parent under 18); directly paid ones have payment instructions (entered by a parent under 18).
+    const paid = !!(p.offers.direct || p.offers.stripe);
     await db.independentTutorProfile.create({
-      data: p.volunteer
-        ? { tutorId: userId, mode: "volunteer", idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`, formats: p.formats }
-        : {
-            tutorId: userId, mode: "paid", baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
-            payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
-            payoutHolder: p.minor ? "parent" : "tutor", formats: p.formats,
-          },
+      data: {
+        tutorId: userId, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`, formats: p.formats,
+        volunteerOn: p.offers.volunteer, paidOn: paid, payDirectOn: paid ? !!p.offers.direct : true, payStripeOn: !!p.offers.stripe,
+        baseRateCents: paid ? p.rateCents : null,
+        ...(p.offers.stripe
+          ? { payoutProvider: "stripe_bank" as const, payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821", payoutHolder: p.minor ? "parent" : "tutor" }
+          : {}),
+      },
     });
+    if (p.offers.direct && p.offers.instructions) {
+      await db.directPayInstructions.create({
+        data: { tutorId: userId, ciphertext: encrypt(p.offers.instructions), setBy: p.minor ? "parent" : "tutor", setByEmail: p.minor ? `parent.${p.email}` : p.email },
+      });
+    }
     for (const name of p.libraries) await db.tutorPlace.create({ data: { tutorId: userId, publicPlaceId: await library(name) } });
   }
   for (const p of independents) {
@@ -309,7 +328,9 @@ async function main() {
     });
     users[p.key] = user;
     if (p.role === "tutor") {
-      await setUpIndependentTutor(user.id, slug, { rateCents: p.rateCents, volunteer: p.volunteer, minor, formats: p.formats ?? ["online"], libraries: p.libraries ?? [] });
+      await setUpIndependentTutor(user.id, slug, {
+        rateCents: p.rateCents, offers: p.offers ?? { volunteer: true }, minor, formats: p.formats ?? ["online"], libraries: p.libraries ?? [], email: user.email,
+      });
       await tutorProfile(user.id, "independent", {
         displayName: p.name, headline: p.profile?.headline, bio: p.bio, styles: p.profile?.styles, locationText: `${p.city}, ${p.region}`,
       });
@@ -327,7 +348,9 @@ async function main() {
     data: { birthDate: yearsAgo(17), city: "Vienna", region: "VA", timeZone: "America/New_York", windows: { create: windowsFromBlocks(["evening", "weekend"]) } },
   });
   await db.pathProfile.create({ data: { userId: U("maya"), role: "tutor", path: "independent" } });
-  await setUpIndependentTutor(U("maya"), "maya.r", { rateCents: 2000, minor: true, formats: ["online", "in_person"], libraries: ["Patrick Henry Library"] });
+  await setUpIndependentTutor(U("maya"), "maya.r", {
+    rateCents: 2000, offers: { volunteer: true, stripe: true }, minor: true, formats: ["online", "in_person"], libraries: ["Patrick Henry Library"], email: users.maya!.email,
+  });
   for (const name of ["Algebra II", "Precalculus"]) await db.independentTutorSubject.create({ data: { tutorId: U("maya"), subjectId: subj(name) } });
   await tutorProfile(U("maya"), "independent", {
     displayName: "Maya R.", headline: "Algebra and precalc that finally clicks.", styles: ["uses_homework", "step_by_step"], locationText: "Vienna, VA",
@@ -511,7 +534,7 @@ async function main() {
       await db.tutoringSession.create({
         data: {
           threadId: thread.id, learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent", format: "online", locationKind: "online",
-          startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus, pricingMode: "paid",
+          startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus, sessionType: "paid", payMethod: "stripe",
           rateCentsAtBooking: 1800, priceCents: 1800, serviceFeeCents: 150, platformFeeCents: 180, paymentRef: `pi_demo_${thread.id}`,
           meetUrl: fakeMeet(), confirmation: paymentStatus === "captured" ? "happened" : null, confirmedAt: paymentStatus === "captured" ? startsAt : null,
           ...extra,
@@ -542,8 +565,10 @@ async function main() {
         data: {
           threadId: thread.id, learnerId: U("alex"), tutorId: theo, subjectId: chemistry, path: "independent",
           format: "in_person", locationKind: "public_place", publicPlaceId: placeId, location: "Patrick Henry Library",
-          startsAt, durationMin: 60, status: "confirmed", paymentStatus: "held", pricingMode: "paid",
-          rateCentsAtBooking: 2200, priceCents: 2200, serviceFeeCents: 150, platformFeeCents: 220, paymentRef: `pi_demo_${thread.id}`,
+          // Paid directly between families: Alex's parent paid TierUp's $1 booking fee and has Theo's family's instructions.
+          startsAt, durationMin: 60, status: "confirmed", paymentStatus: "none", sessionType: "paid", payMethod: "direct",
+          rateCentsAtBooking: 2200, priceCents: 2200, bookingFeeCents: 100, bookingFeeStatus: "paid", bookingFeeRef: `pi_demo_fee_${thread.id}`,
+          directAckAt: new Date(now.getTime() - 3600000), directAckBy: "parent", payToken: token(),
         },
       });
     }
@@ -566,7 +591,7 @@ async function main() {
       const session = await db.tutoringSession.create({
         data: {
           threadId: thread.id, learnerId: taylor, tutorId: rosa, subjectId: spanish, path: "independent", format: "online", locationKind: "online",
-          startsAt, durationMin, pricingMode: "volunteer", paymentStatus: "none", meetUrl: fakeMeet(),
+          startsAt, durationMin, sessionType: "volunteer", paymentStatus: "none", meetUrl: fakeMeet(),
           status: past && confirmed ? "completed" : "confirmed",
           confirmation: confirmed ? "happened" : null, confirmedAt: confirmed ? new Date(startsAt.getTime() + durationMin * 60000) : null,
           learnerConfirmedAt: confirmed ? new Date(startsAt.getTime() + durationMin * 60000) : null,

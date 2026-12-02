@@ -4,8 +4,8 @@ import { randomBytes } from "node:crypto";
 import type { Format, Prisma, Subject } from "@prisma/client";
 import { db } from "@/server/db";
 import { demoSchoolsEnabled, staffDomainsRelaxed } from "@/server/demo";
-import { independentPathEnabled, parentConsentEnabled, schoolFormats } from "@/server/policies/rules";
-import { independentAgeProblem, isMinor, rateProblem } from "@/server/policies/independent";
+import { independentPathEnabled, parentConsentEnabled, schoolFormats, stripeConnectEnabled } from "@/server/policies/rules";
+import { independentAgeProblem, isMinor, offeringsProblem } from "@/server/policies/independent";
 import { checkTutorProfileFor, saveTutorProfile } from "@/server/services/tutor-profile";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
@@ -115,9 +115,10 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
     const found = await db.publicPlace.count({ where: { id: { in: libraryIds }, active: true } });
     if (found !== libraryIds.length) throw new UserError("One of those libraries isn't available. Please reselect.");
   }
-  if (independent && input.role === "tutor" && input.mode === "paid") {
-    const problem = rateProblem(input.rateCents ?? NaN);
+  if (independent && input.role === "tutor") {
+    const problem = offeringsProblem({ ...input, baseRateCents: input.paidOn ? (input.rateCents ?? null) : null });
     if (problem) throw new UserError(problem);
+    if (input.paidOn && input.payStripeOn && !stripeConnectEnabled()) throw new UserError("Paying through TierUp isn't open yet. Pick Directly for now.");
   }
 
   const formats: Format[] = independent ? meetFormats : schoolFormats(input.format === "both" ? ["in_person", "online"] : [input.format]);
@@ -180,18 +181,18 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
       });
       if (parentFyi) await tx.user.update({ where: { id: userId }, data: { parentEmail: parentFyi, parentOptOutToken: newToken() } });
     } else if (independent) {
-      // No teacher approval: the subjects are active once the tutor finishes setup (ID check, plus rate and
-      // Stripe payouts when they tutor for pay).
-      const volunteer = input.mode === "volunteer";
+      // No teacher approval: listed once the ID check (and, under 18, consent) is done. Offerings never affect listing.
       await tx.independentTutorProfile.create({
         data: {
           tutorId: userId,
-          mode: input.mode,
-          modeChangedAt: new Date(),
-          baseRateCents: volunteer ? null : input.rateCents,
+          volunteerOn: input.volunteerOn,
+          paidOn: input.paidOn,
+          payDirectOn: input.paidOn ? input.payDirectOn : true,
+          payStripeOn: input.paidOn && input.payStripeOn,
+          baseRateCents: input.paidOn ? input.rateCents : null,
           formats: meetFormats,
-          // Their choice; the account itself is connected through Stripe after sign-up.
-          ...(volunteer ? {} : { payoutProvider: input.payoutProvider ?? "stripe_bank", payoutSchedule: input.payoutSchedule ?? "weekly" }),
+          // Their choice; the Stripe account itself is connected after sign-up.
+          ...(input.paidOn && input.payStripeOn ? { payoutProvider: input.payoutProvider ?? "stripe_bank", payoutSchedule: input.payoutSchedule ?? "weekly" } : {}),
         },
       });
       await tx.independentTutorSubject.createMany({
@@ -250,15 +251,16 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
   }
 
   if (input.role === "tutor") {
-    const next = input.mode === "volunteer" ? "a quick ID check" : "your Stripe payout account and ID check";
+    const stripe = input.paidOn && input.payStripeOn;
+    const next = stripe ? "a quick ID check, then Stripe setup" : "a quick ID check";
     return independent
       ? {
           redirectTo: "/dashboard/setup",
           toast: consentOn
             ? `Consent link sent to your parent. Next: ${next}`
-            : input.mode === "volunteer"
-              ? "Profile saved as a volunteer. Next: a quick ID check"
-              : `You're signed up. Next: ${next}`,
+            : input.paidOn
+              ? `Profile saved. Next: ${next}`
+              : "Profile saved as a volunteer. Next: a quick ID check",
         }
       : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
   }

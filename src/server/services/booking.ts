@@ -347,11 +347,16 @@ export async function bookedView(userId: string, sessionId: string) {
     place: s.publicPlace ? { name: s.publicPlace.name, directionsUrl: directionsUrl(s.publicPlace) } : null,
     meetUrl: s.meetUrl,
     status: s.status,
-    /** Independent: still waiting for payment (the page sends the learner back to checkout). */
-    awaitingPayment: independent && s.paymentStatus === "pending",
+    /** Independent: still waiting for payment, or the $1 booking fee (the page sends the learner back to checkout). */
+    awaitingPayment: independent && (s.paymentStatus === "pending" || s.bookingFeeStatus === "pending"),
     paid: independent && ["held", "captured"].includes(s.paymentStatus) ? { totalCents: total, paymentRef: s.paymentRef } : null,
     /** Independent, booked with a volunteer tutor: "Free · volunteer tutor". */
-    volunteer: independent && s.pricingMode === "volunteer",
+    volunteer: independent && s.sessionType === "volunteer",
+    /** Independent, paid directly between families: "Pay directly · $X" and "✓ $1 booking fee paid". */
+    direct:
+      independent && s.payMethod === "direct"
+        ? { priceCents: s.priceCents ?? 0, feeCents: s.bookingFeeCents ?? 0, feePaid: s.bookingFeeStatus === "paid" || s.bookingFeeStatus === "refunded", parentPays: !!s.payToken }
+        : null,
     /** A parent pays for (and can see the check-ins of) an under-18 learner's session. */
     parentSees: independent && !!s.payToken,
     checkIn: s.status !== "cancelled" ? checkInState(s, userId, me.timeZone) : null,

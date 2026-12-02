@@ -6,6 +6,7 @@ import type { PayoutSchedule } from "@prisma/client";
 import { toActionResult } from "@/server/errors";
 import { requireOnboarded } from "@/server/policies/session";
 import * as setup from "@/server/services/independent-setup";
+import { savePayInstructions } from "@/server/services/pay-instructions";
 
 async function run<T extends object>(fn: (userId: string) => Promise<T>) {
   const user = await requireOnboarded(["tutor"]);
@@ -31,7 +32,12 @@ export async function saveMeetAction(input: z.input<typeof setup.meetSchema>) {
   return run((id) => setup.saveMeetSettings(id, input));
 }
 
-/** Dashboard "You teach as: Paid | Volunteer". Applies to new bookings only. */
-export async function setModeAction(input: z.input<typeof setup.modeSchema>) {
-  return run((id) => setup.setMode(id, input));
+/** Dashboard "You offer" and "Get paid" (and onboarding's "How you tutor" later). Applies to new bookings only. */
+export async function updateOfferingsAction(input: z.input<typeof setup.offeringsSchema>) {
+  return run((id) => setup.updateTutorOfferings(id, input));
+}
+
+/** 18+ tutors: their own direct-payment instructions (under 18, the parent uses the consent link). */
+export async function savePayInstructionsAction(text: string) {
+  return run((id) => savePayInstructions({ kind: "tutor", userId: id }, text));
 }

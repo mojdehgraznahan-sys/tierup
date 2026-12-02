@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TierUp prototype: school path, independent path (paid or volunteer)</title>
+<title>TierUp prototype: school path and independent path (volunteer, paid directly, or paid with Stripe)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap">
 <script>/* React 18.3.1 (MIT) */
 /**
@@ -2556,7 +2556,7 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <span class="tag tag-accent-2" style="align-self:flex-start">Independent path · Paid</span>
 <div class="card-title" style="font-size:28px">On your own</div>
 <p class="card-body" style="font-size:14px;margin:0">No school sign-up or teacher approval needed. Meet online on Google Meet, or in person at a public library near you. Tutors volunteer for free or set their own hourly rate.</p>
-<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--color-neutral-700);display:flex;flex-direction:column;gap:3px"><li>ID-verified tutors: free volunteers, or paid from $10/hr</li><li>Online (Google Meet) or at a local library</li><li>Tutors volunteer, or get paid through Stripe</li></ul>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--color-neutral-700);display:flex;flex-direction:column;gap:3px"><li>ID-verified tutors: free volunteers, or paid from $10/hr</li><li>Online (Google Meet) or at a local library</li><li>Tutors start as volunteers; paid tutors are paid directly or through Stripe</li></ul>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><span class="btn btn-primary" style="padding:10px 16px" onClick="{{ startIndepLearner }}">Find a tutor →</span><span class="btn btn-secondary" style="padding:10px 16px" onClick="{{ startIndepTutor }}">Tutor for pay or volunteer →</span></div></div>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;padding:48px 0 0;border-top:1px solid var(--color-divider);margin-top:48px">
@@ -2597,7 +2597,7 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <sc-for list="{{ onbGroups }}" as="g" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:8px"><span class="card-kicker">{{ g.name }}</span><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ g.items }}" as="s" hint-placeholder-count="6"><span style="padding:6px 12px;font-size:13px;cursor:pointer;border:1px solid {{ s.bd }};background:{{ s.bg }};color:var(--color-text);font-weight:{{ s.fw }}" onClick="{{ s.onClick }}">{{ s.check }}{{ s.label }}</span></sc-for></div></div></sc-for>
 <div class="field"><label for="onbother">Other</label><div style="display:flex;gap:8px"><input id="onbother" class="input" placeholder="Type a course that isn't listed" value="{{ onbOther }}" onChange="{{ setOnbOther }}" onKeyDown="{{ onbOtherKey }}"></input><span class="btn btn-secondary" onClick="{{ addOnbOther }}">Add</span></div></div>
 <sc-if value="{{ onbSchoolTutor }}" hint-placeholder-val="{{ false }}"><p style="color:var(--color-neutral-700);font-size:13px;margin:0">Each subject needs approval from one of your teachers. We'll email them a one-click link after you finish.</p></sc-if>
-<sc-if value="{{ onbIndepTutor }}" hint-placeholder-val="{{ false }}"><p style="color:var(--color-neutral-700);font-size:13px;margin:0">No teacher approval on the independent path. Your subjects go live once your ID check and profile are done, plus Stripe payouts if you tutor for pay.</p></sc-if></sc-if>
+<sc-if value="{{ onbIndepTutor }}" hint-placeholder-val="{{ false }}"><p style="color:var(--color-neutral-700);font-size:13px;margin:0">No teacher approval on the independent path. Your subjects go live once your ID check and profile are done. Stripe is optional and never holds them back.</p></sc-if></sc-if>
 
 <sc-if value="{{ onbIs.profile }}" hint-placeholder-val="{{ false }}">
 <div><span class="card-kicker">New step</span><h2 style="margin:4px 0 0">Create your tutor profile</h2><span style="font-size:13px;color:var(--color-neutral-700)">This is what learners see before they book you. You can edit it any time from your dashboard.</span></div>
@@ -2636,25 +2636,23 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ onbTimesIndep }}" as="s" hint-placeholder-count="3"><span style="padding:6px 12px;font-size:13px;cursor:pointer;border:1px solid {{ s.bd }};background:{{ s.bg }};color:var(--color-text);font-weight:{{ s.fw }}" onClick="{{ s.onClick }}">{{ s.check }}{{ s.label }}</span></sc-for></div></sc-if>
 </sc-if>
 
-<sc-if value="{{ onbIs.rate }}" hint-placeholder-val="{{ false }}"><h2 style="margin:0">Tutor for pay, or volunteer?</h2><span style="font-size:13px;color:var(--color-neutral-700)">Either way you'll do a quick ID check. You can switch later from your dashboard.</span>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
-<label class="radio card" style="padding:16px;align-items:flex-start;flex-direction:row"><input type="radio" name="omode" checked="{{ onbPaid }}" onChange="{{ setOnbPaid }}"></input><span class="dot" style="margin-top:3px"></span><span style="display:flex;flex-direction:column;gap:6px"><span class="tag tag-accent-2" style="align-self:flex-start">Paid · Stripe</span><b style="font:600 20px var(--font-heading)">Tutor for pay</b><span style="font-size:13px;color:var(--color-neutral-700);line-height:1.5">Set an hourly rate from $10. Learners pay by card through Stripe, and you're paid out to your bank or debit card after each confirmed session.</span></span></label>
-<label class="radio card" style="padding:16px;align-items:flex-start;flex-direction:row"><input type="radio" name="omode" checked="{{ onbVol }}" onChange="{{ setOnbVol }}"></input><span class="dot" style="margin-top:3px"></span><span style="display:flex;flex-direction:column;gap:6px"><span class="tag tag-neutral" style="align-self:flex-start">Volunteer · Free</span><b style="font:600 20px var(--font-heading)">Volunteer</b><span style="font-size:13px;color:var(--color-neutral-700);line-height:1.5">Tutor for free. No rate and no payouts. Every confirmed session goes into a volunteer-hours log you can download.</span></span></label>
-</div>
-<sc-if value="{{ onbVol }}" hint-placeholder-val="{{ false }}"><div class="note note-i"><span>Your volunteer log is kept by TierUp and confirmed by your learners. It isn't signed by a teacher: teacher-signed service hours only come from the school path. Ask your school whether they accept it.</span></div></sc-if>
-<sc-if value="{{ onbPaid }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ onbIs.rate }}" hint-placeholder-val="{{ false }}"><h2 style="margin:0">How you'll tutor</h2><span style="font-size:13px;color:var(--color-neutral-700)">Every independent tutor starts as a volunteer. Paid tutoring is optional, like a summer tutoring job. You can turn either one on or off later from your dashboard.</span>
+<label class="radio card" style="padding:16px;align-items:flex-start;flex-direction:row;gap:12px"><input type="checkbox" checked="{{ onbVolOn }}" onChange="{{ toggleOnbVol }}"></input><span class="dot" style="margin-top:3px;border-radius:2px"></span><span style="display:flex;flex-direction:column;gap:6px"><span class="tag tag-accent-2" style="align-self:flex-start">Volunteer · Free · on by default</span><b style="font:600 20px var(--font-heading)">Volunteer tutoring</b><span style="font-size:13px;color:var(--color-neutral-700);line-height:1.5">Free for learners. Every confirmed session goes into a volunteer-hours log you can download. It's kept by TierUp and confirmed by learners, not signed by a teacher.</span></span></label>
+<label class="radio card" style="padding:16px;align-items:flex-start;flex-direction:row;gap:12px"><input type="checkbox" checked="{{ onbPaidOn }}" onChange="{{ toggleOnbPaid }}"></input><span class="dot" style="margin-top:3px;border-radius:2px"></span><span style="display:flex;flex-direction:column;gap:6px"><span class="tag tag-neutral" style="align-self:flex-start">Paid · optional</span><b style="font:600 20px var(--font-heading)">Paid tutoring</b><span style="font-size:13px;color:var(--color-neutral-700);line-height:1.5">Put an hourly rate on your profile, from $10. Learners can book you for free volunteer sessions, paid ones, or both.</span></span></label>
+<sc-if value="{{ onbPaidOn }}" hint-placeholder-val="{{ false }}"><div class="card" style="padding:16px;gap:12px">
 <div style="display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:end"><div class="field"><label for="onbrate">Hourly rate (USD)</label><input id="onbrate" class="input" type="number" min="10" max="150" value="{{ onbRate }}" onChange="{{ setOnbRate }}"></input></div><span style="font-size:13px;color:var(--color-neutral-700);padding-bottom:8px">Most independent tutors charge $15–30/hr. A 30-min session costs half.</span></div>
-<div class="card" style="padding:14px;gap:6px;background:var(--color-neutral-100)"><div style="display:flex;justify-content:space-between"><span>60 min at ${{ onbRate }}</span><span>{{ rateGross }}</span></div><div style="display:flex;justify-content:space-between;color:var(--color-neutral-700)"><span>TierUp fee (10%)</span><span>− {{ rateFee }}</span></div><div style="display:flex;justify-content:space-between;border-top:1px solid var(--color-divider);padding-top:6px"><b>You receive</b><b>{{ rateNet }}</b></div></div>
-<span class="card-kicker">Payouts through Stripe</span>
-<sc-for list="{{ payoutOpts }}" as="p" hint-placeholder-count="3"><label class="radio card" style="padding:12px 14px;flex-direction:row"><input type="radio" name="opay" checked="{{ p.on }}" onChange="{{ p.onClick }}"></input><span class="dot"></span><span style="display:flex;flex-direction:column"><b>{{ p.label }}</b><span style="color:var(--color-neutral-700);font-size:13px">{{ p.sub }}</span></span></label></sc-for>
-<div class="field"><label for="onbsched">Payout schedule</label><select id="onbsched" class="input"><option>Weekly, on Fridays</option><option>Every 2 weeks</option><option>Monthly</option></select></div>
-<div class="card" style="padding:12px 14px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="font-size:13px">{{ onbStripeText }}</span><span class="{{ onbStripeBtn }}" onClick="{{ toggleStripe }}">{{ onbStripeLabel }}</span></div>
-<span style="font-size:12px;color:var(--color-neutral-700)">Stripe verifies your payout account; TierUp never stores bank or card numbers. Under 18? Payouts go to an account a parent or guardian holds. They confirm it in the next step.</span></sc-if>
+<span class="card-kicker">How you get paid (pick one or both)</span>
+<label class="radio" style="align-items:flex-start"><input type="checkbox" checked="{{ onbDirect }}" onChange="{{ toggleOnbDirect }}"></input><span class="dot" style="margin-top:3px;border-radius:2px"></span><span style="display:flex;flex-direction:column;gap:2px"><b>Directly, parent to parent</b><span style="font-size:12.5px;color:var(--color-neutral-700);line-height:1.5">Venmo, Zelle or cash, arranged between families. No setup: your parent adds payment instructions in the next step, and only a learner's parent sees them, after a booking. You keep the full rate; the learner pays TierUp a $1 booking fee.</span></span></label>
+<label class="radio" style="align-items:flex-start"><input type="checkbox" checked="{{ onbStripeOn }}" onChange="{{ toggleOnbStripeOn }}"></input><span class="dot" style="margin-top:3px;border-radius:2px"></span><span style="display:flex;flex-direction:column;gap:2px"><b>Through TierUp, with Stripe (optional)</b><span style="font-size:12.5px;color:var(--color-neutral-700);line-height:1.5">Card payments held until the session happens, refunds handled by TierUp, payouts to a bank account. You receive {{ rateNet }} per hour after TierUp's 10% fee. Under 18, a parent or guardian owns the Stripe account, so approval can take a few days. It never blocks volunteer or direct sessions.</span></span></label>
+<sc-if value="{{ onbStripeOn }}" hint-placeholder-val="{{ false }}"><div class="card" style="padding:12px 14px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="font-size:13px">{{ onbStripeText }}</span><span class="{{ onbStripeBtn }}" onClick="{{ toggleStripe }}">{{ onbStripeLabel }}</span></div></sc-if>
+<sc-if value="{{ onbNoMethod }}" hint-placeholder-val="{{ false }}"><div class="note">Pick at least one way to get paid, or turn paid tutoring off.</div></sc-if>
+</div></sc-if>
 </sc-if>
 
 <sc-if value="{{ onbIs.consent }}" hint-placeholder-val="{{ false }}"><h2 style="margin:0">Parent or guardian consent</h2><p style="color:var(--color-neutral-700);margin:0">{{ onbConsentCopy }}</p>
 <div class="field"><label for="onbparent">Parent email</label><input id="onbparent" class="input" placeholder="parent@email.com"></input></div>
 <label class="radio"><input type="checkbox" checked="{{ true }}"></input><span class="dot"></span>Send them session summaries</label>
+<sc-if value="{{ onbShowPayInfo }}" hint-placeholder-val="{{ false }}"><div class="field"><label for="onbpayinfo">Payment instructions for direct payments (filled in by your parent)</label><input id="onbpayinfo" class="input" placeholder="e.g. Venmo @parent-name, Zelle, or cash at the session"></input><span style="font-size:12px;color:var(--color-neutral-700)">Shared only with a learner's parent after a paid booking. Never shown on your profile or in chat.</span></div></sc-if>
 <sc-if value="{{ onbIndepLearner }}" hint-placeholder-val="{{ false }}"><label class="radio"><input type="checkbox" checked="{{ true }}"></input><span class="dot"></span>My parent approves each payment</label></sc-if></sc-if>
 
 <div style="display:flex;justify-content:space-between;padding-top:12px"><span class="btn btn-ghost" onClick="{{ onbBack }}">← Back</span><span class="btn btn-primary" style="padding:9px 18px" onClick="{{ onbNext }}">{{ onbNextLabel }}</span></div>
@@ -2749,6 +2747,7 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <div><span class="card-kicker">How I teach</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><sc-for list="{{ tutor.style }}" as="s" hint-placeholder-count="3"><span class="tag tag-neutral" style="font-size:13px;padding:4px 12px">{{ s }}</span></sc-for></div></div>
 <div><span class="card-kicker">{{ tutor.subjectsTitle }}</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><sc-for list="{{ tutor.subjectTags }}" as="s" hint-placeholder-count="3"><span class="tag tag-outline" style="font-size:13px;padding:4px 12px">{{ s }}</span></sc-for></div></div>
 <div><span class="card-kicker">Where we'll meet</span><div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:14px"><sc-for list="{{ tutor.whereList }}" as="w" hint-placeholder-count="2"><span>{{ w }}</span></sc-for></div></div>
+<sc-if value="{{ tutor.hasPay }}" hint-placeholder-val="{{ false }}"><div><span class="card-kicker">Paid sessions: how you can pay</span><div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:14px"><sc-for list="{{ tutor.payList }}" as="w" hint-placeholder-count="2"><span>{{ w }}</span></sc-for></div></div></sc-if>
 <div style="display:flex;flex-direction:column;gap:10px"><span class="card-kicker">Recent reviews</span><sc-for list="{{ reviews }}" as="r" hint-placeholder-count="2"><div class="card" style="padding:14px;gap:4px"><span style="font-size:14px">"{{ r.text }}"</span><span class="card-meta">{{ r.by }}</span></div></sc-for></div>
 </div>
 <div class="card blueprint" style="padding:18px;gap:10px;position:sticky;top:16px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><span class="card-title">Book a session</span><span style="font:600 22px var(--font-heading)">{{ tutor.bookPrice }}</span><span class="card-meta">{{ tutor.bookMeta }}</span><span style="font-size:13px">Next open: {{ tutor.next }}</span><span class="btn btn-primary btn-block" style="padding:9px" onClick="{{ goBook }}">See times</span><span class="btn btn-secondary" onClick="{{ messageTutor }}">Message</span><a style="font-size:12px;color:var(--color-neutral-700)" onClick="{{ report }}">⚑ Report</a></div>
@@ -2772,27 +2771,38 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <div class="note">📍 In person at Lincoln HS · 45 min · Free. Check in on the app when you arrive. {{ tutor.name }}'s hours go to their teacher for sign-off.</div>
 </sc-if>
 <sc-if value="{{ bookIndep }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ showTypeChoice }}" hint-placeholder-val="{{ false }}"><div class="field"><label>Session type</label><div class="seg"><label class="seg-opt"><input type="radio" name="bty" checked="{{ bookVol }}" onChange="{{ setTypeVol }}"></input>Free (volunteer)</label><label class="seg-opt"><input type="radio" name="bty" checked="{{ bookPaid }}" onChange="{{ setTypePaid }}"></input>{{ paidTypeLabel }}</label></div></div></sc-if>
 <div class="field"><label>Length</label><div class="seg"><label class="seg-opt"><input type="radio" name="bl" checked="{{ len30 }}" onChange="{{ setLen30 }}"></input>30 min</label><label class="seg-opt"><input type="radio" name="bl" checked="{{ len60 }}" onChange="{{ setLen60 }}"></input>60 min</label></div></div>
 <div class="field"><label>How you'll meet</label><div class="seg"><label class="seg-opt" style="opacity:{{ onlineOpacity }}"><input type="radio" name="bf" checked="{{ fmtOn }}" disabled="{{ noOnline }}" onChange="{{ setFmtOn }}"></input>Online</label><label class="seg-opt" style="opacity:{{ inPersonOpacity }}"><input type="radio" name="bf" checked="{{ fmtIn }}" disabled="{{ noInPerson }}" onChange="{{ setFmtIn }}"></input>Library</label></div></div>
 <sc-if value="{{ fmtIn }}" hint-placeholder-val="{{ false }}"><div class="field"><label for="blib">Which library</label><select id="blib" class="input" value="{{ place }}" onChange="{{ setPlace }}"><sc-for list="{{ tutor.places }}" as="o" hint-placeholder-count="2"><option>{{ o }}</option></sc-for></select></div><span style="font-size:12px;color:var(--color-neutral-700)">Public libraries only. Meet in the open study area or a booked study room.</span></sc-if>
 <sc-if value="{{ fmtOn }}" hint-placeholder-val="{{ true }}"><div class="note note-i"><span>We'll create a <b>one-time Google Meet</b> {{ meetWhen }}. It only works for this slot and expires when the session ends.</span></div></sc-if>
 <sc-if value="{{ bookVol }}" hint-placeholder-val="{{ false }}"><div class="note note-i"><span><b>Free.</b> {{ tutor.name }} volunteers their time, so there's nothing to pay.</span></div></sc-if>
 <sc-if value="{{ bookPaid }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ showPayChoice }}" hint-placeholder-val="{{ false }}"><div class="field"><label>How you'll pay</label><div class="seg"><label class="seg-opt"><input type="radio" name="bpm" checked="{{ payStripe }}" onChange="{{ setPayStripe }}"></input>Through TierUp</label><label class="seg-opt"><input type="radio" name="bpm" checked="{{ payDirect }}" onChange="{{ setPayDirect }}"></input>Directly</label></div></div></sc-if>
+<sc-if value="{{ payStripe }}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;flex-direction:column;gap:4px;font-size:13px;border-top:1px solid var(--color-divider);padding-top:10px"><div style="display:flex;justify-content:space-between"><span style="color:var(--color-neutral-700)">{{ priceLine }}</span><span>{{ priceSub }}</span></div><div style="display:flex;justify-content:space-between"><span style="color:var(--color-neutral-700)">Service fee</span><span>$1.50</span></div><div style="display:flex;justify-content:space-between"><b>Total</b><b>{{ priceTotal }}</b></div></div>
 <div class="field"><label for="bpay">Pay with · secured by Stripe</label><select id="bpay" class="input"><option>Card · Visa •••• 4242</option><option>Google Pay</option><option>Apple Pay</option></select></div>
+</sc-if>
+<sc-if value="{{ payDirect }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px;border-top:1px solid var(--color-divider);padding-top:10px"><div style="display:flex;justify-content:space-between"><span style="color:var(--color-neutral-700)">{{ priceLine }}, paid to {{ tutor.name }}'s family</span><span>{{ priceSub }}</span></div><div style="display:flex;justify-content:space-between"><span style="color:var(--color-neutral-700)">TierUp booking fee (card, now)</span><span>$1.00</span></div></div>
+<div class="note note-i"><span>You'll pay {{ tutor.name }}'s family directly (Venmo, Zelle or cash). Their payment instructions go to your parent after you book. TierUp doesn't handle or refund direct payments.</span></div>
+<label class="radio" style="font-size:12.5px;align-items:flex-start"><input type="checkbox" checked="{{ directAck }}" onChange="{{ toggleDirectAck }}"></input><span class="dot" style="margin-top:2px;border-radius:2px"></span>My parent and I understand this payment is between our families.</label>
+<div class="field"><label for="bfee">Booking fee paid with</label><select id="bfee" class="input"><option>Card · Visa •••• 4242</option><option>Google Pay</option><option>Apple Pay</option></select></div>
+</sc-if>
 </sc-if>
 </sc-if>
 <div style="font-size:13px;border-top:1px solid var(--color-divider);padding-top:12px"><b>{{ slotText }}</b></div>
 <span style="font-size:12px;color:var(--color-neutral-700)">{{ parentNote }}</span>
-<button class="btn btn-primary btn-block" style="padding:10px" disabled="{{ noSlot }}" onClick="{{ book }}">{{ bookLabel }}</button>
-<sc-if value="{{ bookPaid }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:var(--color-neutral-700)">Free cancellation up to 24h before. Stripe holds your payment until you confirm the session happened.</span></sc-if>
+<button class="btn btn-primary btn-block" style="padding:10px" disabled="{{ bookDisabled }}" onClick="{{ book }}">{{ bookLabel }}</button>
+<sc-if value="{{ bookIndep }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:var(--color-neutral-700)">{{ cancelNote }}</span></sc-if>
 </div></div>
 </sc-if>
 
 <sc-if value="{{ isBooked }}" hint-placeholder-val="{{ false }}">
 <div style="max-width:620px;margin:0 auto;padding:56px 0;display:flex;flex-direction:column;gap:18px">
-<div style="display:flex;gap:8px;align-items:center"><span class="card-kicker">Booked</span><sc-if value="{{ last.paid }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">✓ Paid · {{ last.price }}</span></sc-if><sc-if value="{{ last.volunteer }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Free · volunteer tutor</span></sc-if></div><h1 style="margin:0;white-space:nowrap">You're set with {{ last.tutor }}</h1>
+<div style="display:flex;gap:8px;align-items:center"><span class="card-kicker">Booked</span><sc-if value="{{ last.paid }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">✓ Paid · {{ last.price }}</span></sc-if><sc-if value="{{ last.volunteer }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Free · volunteer tutor</span></sc-if><sc-if value="{{ last.direct }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Pay directly · {{ last.price }}</span><span class="tag tag-neutral">✓ $1 booking fee paid</span></sc-if></div><h1 style="margin:0;white-space:nowrap">You're set with {{ last.tutor }}</h1>
 <span style="font-size:16px;color:var(--color-neutral-700)">{{ last.subject }} · {{ last.when }} · {{ last.mins }} min</span>
+<sc-if value="{{ last.direct }}" hint-placeholder-val="{{ false }}"><div class="note note-i"><span>{{ last.tutor }}'s family's payment instructions were sent to your parent. Pay {{ last.price }} directly. TierUp doesn't handle this payment.</span></div></sc-if>
 <sc-if value="{{ last.meet }}" hint-placeholder-val="{{ true }}">
 <div class="card blueprint" style="padding:20px;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="card-title">One-time Google Meet created</span><span class="tag tag-accent-2">Single-use</span></div>
@@ -2816,7 +2826,7 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:8px"><sc-for list="{{ msgs }}" as="m" hint-placeholder-count="2"><div style="align-self:{{ m.align }};background:{{ m.bg }};border:1px solid var(--color-divider);padding:8px 12px;max-width:70%;font-size:14px">{{ m.text }}</div></sc-for></div>
 <div style="display:flex;gap:8px;padding:12px;border-top:1px solid var(--color-divider)"><input class="input" aria-label="Message" placeholder="Write a message…" value="{{ draft }}" onChange="{{ setDraft }}" onKeyDown="{{ draftKey }}"></input><span class="btn btn-primary" onClick="{{ send }}">Send</span></div></div>
 <div style="border-left:1px solid var(--color-divider);padding:16px;display:flex;flex-direction:column;gap:12px">
-<span class="card-kicker">Session</span><span class="card-title" style="font-size:22px">{{ cur.subject }}</span><span style="font-size:14px">{{ curWhenText }}</span><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag tag-neutral">{{ curFormatTag }}</span><sc-if value="{{ cur.paid }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Paid {{ cur.price }}</span></sc-if><sc-if value="{{ cur.volunteer }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Free · volunteer</span></sc-if></div>
+<span class="card-kicker">Session</span><span class="card-title" style="font-size:22px">{{ cur.subject }}</span><span style="font-size:14px">{{ curWhenText }}</span><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag tag-neutral">{{ curFormatTag }}</span><sc-if value="{{ cur.paid }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Paid {{ cur.price }}</span></sc-if><sc-if value="{{ cur.volunteer }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Free · volunteer</span></sc-if><sc-if value="{{ cur.direct }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent-2">Paid directly · {{ cur.price }}</span></sc-if></div>
 <sc-if value="{{ cur.meet }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--color-divider)"><b style="font-size:13px">One-time Google Meet</b><span style="font:12px ui-monospace,Menlo,monospace;word-break:break-all">{{ cur.meet }}</span><span style="font-size:11px;color:var(--color-neutral-700)">Single-use · expires at session end · join and leave times are logged</span><span class="btn btn-primary btn-block" onClick="{{ joinCur }}">Join Google Meet</span><a style="font-size:12px" onClick="{{ copyCur }}">Copy link</a></div></sc-if>
 <sc-if value="{{ curInPerson }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--color-divider)"><span style="font-size:14px">📍 {{ cur.where }}</span><span style="font-size:11px;color:var(--color-neutral-700)">{{ curPlaceNote }}</span><span class="btn btn-secondary btn-block" onClick="{{ checkIn }}">I'm here: check in</span></div></sc-if>
 <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><sc-if value="{{ curInquiry }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:var(--color-neutral-700)">Chat first and agree on a topic and time, then book when you're ready.</span><span class="btn btn-primary btn-block" onClick="{{ bookCur }}">Book with {{ cur.tutor }}</span></sc-if><sc-if value="{{ curOpen }}" hint-placeholder-val="{{ true }}"><span class="btn btn-secondary" onClick="{{ openReview }}">Confirm it happened &amp; review</span></sc-if><a style="font-size:12px;color:var(--color-neutral-700)" onClick="{{ report }}">⚑ Report a problem</a></div></div>
@@ -2836,19 +2846,28 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 </div>
 </sc-if>
 <sc-if value="{{ isIndepPath }}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:16px"><span style="font-size:13px;color:var(--color-neutral-700)">You teach as</span><div class="seg" aria-label="Teaching mode"><sc-for list="{{ myModes }}" as="m" hint-placeholder-count="2"><label class="seg-opt" style="padding:5px 12px;font-size:12px"><input type="radio" name="mymode" checked="{{ m.on }}" onChange="{{ m.onClick }}"></input>{{ m.label }}</label></sc-for></div><span style="font-size:12px;color:var(--color-neutral-700)">Switching changes new bookings only.</span></div>
+<div class="card" style="padding:14px 16px;gap:10px;margin-bottom:20px">
+<div style="display:flex;gap:10px 28px;flex-wrap:wrap;align-items:center"><span class="card-kicker">You offer</span>
+<label class="radio"><input type="checkbox" checked="{{ myVolOn }}" onChange="{{ toggleMyVol }}"></input><span class="dot" style="border-radius:2px"></span>Volunteer sessions (free)</label>
+<label class="radio"><input type="checkbox" checked="{{ myPaidOn }}" onChange="{{ toggleMyPaid }}"></input><span class="dot" style="border-radius:2px"></span>{{ myPaidLabel }}</label>
+<a style="font-size:13px" onClick="{{ editRate }}">Edit rate</a></div>
+<sc-if value="{{ myPaidOn }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:8px 24px;flex-wrap:wrap;align-items:center;font-size:13px;border-top:1px solid var(--color-divider);padding-top:10px"><span class="card-kicker">Get paid</span>
+<label class="radio"><input type="checkbox" checked="{{ myDirect }}" onChange="{{ toggleMyDirect }}"></input><span class="dot" style="border-radius:2px"></span>Directly, parent to parent</label>
+<label class="radio"><input type="checkbox" checked="{{ myStripeOn }}" onChange="{{ toggleMyStripeOn }}"></input><span class="dot" style="border-radius:2px"></span>Through TierUp (Stripe)</label>
+<span class="{{ myStripeTag.cls }}">{{ myStripeTag.label }}</span><sc-if value="{{ myStripeNeedsSetup }}" hint-placeholder-val="{{ false }}"><a onClick="{{ stripeSetup }}">{{ stripeSetupLabel }}</a></sc-if></div></sc-if>
+<span style="font-size:12px;color:var(--color-neutral-700)">Changes apply to new bookings only. Stripe setup never blocks volunteer or direct sessions.</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px">
-<sc-if value="{{ myVol }}" hint-placeholder-val="{{ false }}"><div class="card blueprint" style="padding:20px;gap:10px;border-color:var(--color-accent-2-300)"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="card-kicker">Volunteer hours · 2026–27</div><a style="font-size:13px" onClick="{{ downloadVolLog }}">Download log (PDF)</a></div><div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 56px/1 var(--font-heading)">{{ volHoursText }}</span><span style="color:var(--color-neutral-700)">hrs confirmed by learners</span></div>
+<sc-if value="{{ myVolOn }}" hint-placeholder-val="{{ true }}"><div class="card blueprint" style="padding:20px;gap:10px;border-color:var(--color-accent-2-300)"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="card-kicker">Volunteer hours · 2026–27</div><a style="font-size:13px" onClick="{{ downloadVolLog }}">Download log (PDF)</a></div><div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 56px/1 var(--font-heading)">{{ volHoursText }}</span><span style="color:var(--color-neutral-700)">hrs confirmed by learners</span></div>
 <span style="font-size:12px;color:var(--color-neutral-700)">Kept by TierUp. Not teacher-signed: school service hours come from the school path.</span>
 <div style="display:flex;flex-direction:column;border-top:1px solid var(--color-divider);margin-top:4px"><div style="padding:10px 0 4px"><span class="card-kicker">Completed sessions</span></div>
 <sc-for list="{{ volCompleted }}" as="c" hint-placeholder-count="3"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--color-divider);font-size:13px"><span style="display:flex;flex-direction:column"><b>{{ c.subject }} · {{ c.student }}</b><span style="font-size:12px;color:var(--color-neutral-700)">{{ c.when }} · {{ c.where }}</span></span><b>{{ c.hrs }}h</b><span class="{{ c.cls }}">{{ c.label }}</span></div></sc-for></div></div></sc-if>
-<sc-if value="{{ myPaid }}" hint-placeholder-val="{{ true }}">
-<div class="card blueprint" style="padding:20px;gap:10px;border-color:var(--color-accent-2-300)"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="card-kicker">Earnings · October</div><span style="font-size:13px">Rate: <b>${{ myRate }}/hr</b> · <a onClick="{{ editRate }}">Edit</a></span></div><div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 56px/1 var(--font-heading)">{{ earnedText }}</span><span style="color:var(--color-neutral-700)">{{ earnedCount }}</span></div>
+<sc-if value="{{ myPaidOn }}" hint-placeholder-val="{{ true }}"><div class="card blueprint" style="padding:20px;gap:12px;border-color:var(--color-accent-2-300)"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="card-kicker">Paid sessions · October</div><span style="font-size:13px">{{ myRateText }}</span></div>
+<sc-if value="{{ myStripeReady }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600">Through TierUp (Stripe)</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 44px/1 var(--font-heading)">{{ earnedText }}</span><span style="color:var(--color-neutral-700)">{{ earnedCount }}</span></div>
 <div style="display:flex;justify-content:space-between;font-size:13px;gap:8px;flex-wrap:wrap"><span style="color:var(--color-neutral-700)">{{ heldText }}</span><span>Next payout <b>Fri · {{ nextPayout }}</b> → Bank ••4821</span></div>
-<div style="display:flex;flex-direction:column;border-top:1px solid var(--color-divider);margin-top:4px"><div style="display:flex;justify-content:space-between;padding:10px 0 4px"><span class="card-kicker">Completed sessions</span><a style="font-size:12px" onClick="{{ payoutSettings }}">Payout settings</a></div>
-<sc-for list="{{ indepCompleted }}" as="c" hint-placeholder-count="3"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--color-divider);font-size:13px"><span style="display:flex;flex-direction:column"><b>{{ c.subject }} · {{ c.student }}</b><span style="font-size:12px;color:var(--color-neutral-700)">{{ c.when }} · {{ c.where }}</span></span><b>{{ c.earnText }}</b><span class="{{ c.cls }}">{{ c.status }}</span></div></sc-for></div>
-<span style="font-size:12px;color:var(--color-neutral-700)">Payments and payouts run through Stripe.</span></div>
-</sc-if>
+<sc-for list="{{ indepCompleted }}" as="c" hint-placeholder-count="3"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--color-divider);font-size:13px"><span style="display:flex;flex-direction:column"><b>{{ c.subject }} · {{ c.student }}</b><span style="font-size:12px;color:var(--color-neutral-700)">{{ c.when }} · {{ c.where }}</span></span><b>{{ c.earnText }}</b><span class="{{ c.cls }}">{{ c.status }}</span></div></sc-for></div></sc-if>
+<sc-if value="{{ myStripeNotReady }}" hint-placeholder-val="{{ false }}"><div class="card" style="padding:12px;gap:4px;border-style:dashed"><span style="font-size:13px;font-weight:600">Through TierUp (Stripe) · {{ myStripeTag.label }}</span><span style="font-size:12px;color:var(--color-neutral-700)">Optional. Card payments held until the session, refunds, and payouts to a bank account. Under 18, your parent or guardian owns the Stripe account. Until it's approved, learners can still book you as a volunteer or pay you directly.</span></div></sc-if>
+<sc-if value="{{ myDirect }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--color-divider);padding-top:10px"><span style="font-size:13px;font-weight:600">Paid directly</span><span style="font-size:13px">{{ directText }}</span><span style="font-size:12px;color:var(--color-neutral-700)">Learners pay TierUp a $1 booking fee. Your parent's payment instructions are shared only with a learner's parent after booking. <a onClick="{{ editPayInfo }}">Edit instructions</a></span></div></sc-if>
+</div></sc-if>
 <div class="card" style="padding:20px;gap:10px"><div class="card-kicker">Your upcoming sessions</div>
 <sc-for list="{{ indepSessions }}" as="s" hint-placeholder-count="2"><div style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--color-divider)"><div style="display:flex;justify-content:space-between;gap:8px"><b>{{ s.when }} · {{ s.subject }}</b><span class="tag tag-accent-2">{{ s.priceTag }}</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--color-neutral-700)"><span>with {{ s.student }} · {{ s.whereText }}</span><span class="btn btn-primary" onClick="{{ s.action }}">{{ s.actionLabel }}</span></div></div></sc-for>
 <span class="btn btn-secondary" style="align-self:flex-start" onClick="{{ logNotes }}">Log session notes</span></div>
@@ -2863,7 +2882,7 @@ body{margin:0;background:var(--color-bg)}a{color:var(--color-accent-700);cursor:
 <div style="display:flex;justify-content:space-between;align-items:flex-end;padding:32px 0 20px;gap:16px;flex-wrap:wrap"><div><span class="card-kicker">{{ staffKicker }}</span><h1 style="margin:4px 0 0">{{ staffTitle }}</h1></div>
 <div class="seg"><sc-for list="{{ staffTabs }}" as="t" hint-placeholder-count="3"><label class="seg-opt"><input type="radio" name="st" checked="{{ t.on }}" onChange="{{ t.onClick }}"></input>{{ t.label }}</label></sc-for></div></div>
 <sc-if value="{{ tabApprovals }}" hint-placeholder-val="{{ true }}"><table class="table"><thead><tr><th>Student</th><th>Subject</th><th>Grade</th><th>Profile</th><th>Parent consent</th><th></th></tr></thead><tbody><sc-for list="{{ approvals }}" as="a" hint-placeholder-count="3"><tr><td>{{ a.name }}</td><td>{{ a.subject }}</td><td>{{ a.grade }}</td><td><a onClick="{{ a.viewProfile }}">{{ a.profile }}</a></td><td><span class="{{ a.consentCls }}">{{ a.consent }}</span></td><td style="text-align:right"><button class="{{ a.btnCls }}" disabled="{{ a.disabled }}" onClick="{{ a.toggle }}">{{ a.btnLabel }}</button></td></tr></sc-for></tbody></table><p style="font-size:12px;color:var(--color-neutral-700)">You approve each subject separately and can revoke approval at any time. You can't approve until a parent has consented. Approved tutors can only meet learners in person at school.</p></sc-if>
-<sc-if value="{{ tabIds }}" hint-placeholder-val="{{ false }}"><table class="table"><thead><tr><th>Tutor</th><th>Area</th><th>Mode</th><th>Rate</th><th>Stripe payout</th><th>Google Meet</th><th>Status</th><th></th></tr></thead><tbody><sc-for list="{{ idChecks }}" as="a" hint-placeholder-count="3"><tr><td>{{ a.name }}</td><td>{{ a.area }}</td><td>{{ a.modeText }}</td><td>{{ a.rate }}</td><td>{{ a.payoutText }}</td><td>{{ a.googleText }}</td><td><span class="{{ a.statusCls }}">{{ a.statusText }}</span></td><td style="text-align:right"><sc-if value="{{ a.pending }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:6px;justify-content:flex-end"><span class="btn btn-ghost" onClick="{{ a.reject }}">Reject</span><span class="btn btn-primary" onClick="{{ a.verify }}">Verify ID</span></div></sc-if></td></tr></sc-for></tbody></table><p style="font-size:12px;color:var(--color-neutral-700)">No teacher approval on the independent path. A tutor is listed only after their ID is verified, a Stripe payout account is set (paid tutors only; volunteers don't need one) and, for online sessions, Google is connected.</p></sc-if>
+<sc-if value="{{ tabIds }}" hint-placeholder-val="{{ false }}"><table class="table"><thead><tr><th>Tutor</th><th>Area</th><th>Offers</th><th>Rate</th><th>Stripe (optional)</th><th>Google Meet</th><th>Status</th><th></th></tr></thead><tbody><sc-for list="{{ idChecks }}" as="a" hint-placeholder-count="3"><tr><td>{{ a.name }}</td><td>{{ a.area }}</td><td>{{ a.modeText }}</td><td>{{ a.rate }}</td><td>{{ a.payoutText }}</td><td>{{ a.googleText }}</td><td><span class="{{ a.statusCls }}">{{ a.statusText }}</span></td><td style="text-align:right"><sc-if value="{{ a.pending }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:6px;justify-content:flex-end"><span class="btn btn-ghost" onClick="{{ a.reject }}">Reject</span><span class="btn btn-primary" onClick="{{ a.verify }}">Verify ID</span></div></sc-if></td></tr></sc-for></tbody></table><p style="font-size:12px;color:var(--color-neutral-700)">No teacher approval on the independent path. A verified tutor is listed right away as a volunteer, and with their rate if they offer paid sessions. Stripe is optional: it only adds TierUp card payments and never blocks a listing. Online sessions need Google connected.</p></sc-if>
 <sc-if value="{{ tabReports }}" hint-placeholder-val="{{ false }}"><div class="card" style="padding:20px;gap:10px;max-width:720px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="card-title" style="font-size:22px">{{ rpt.title }}</span><span class="tag tag-outline">{{ reportStatus }}</span></div><span class="card-meta">{{ rpt.meta }}</span><div style="padding:12px;border:1px solid var(--color-divider);font-size:14px;display:flex;flex-direction:column;gap:6px"><span>{{ rpt.line1 }}</span><span style="background:var(--color-accent-200);padding:2px 4px">{{ rpt.line2 }}</span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="btn btn-secondary" onClick="{{ rDismiss }}">Dismiss</span><span class="btn btn-secondary" onClick="{{ rWarn }}">Warn</span><span class="btn btn-primary" onClick="{{ rPause }}">Pause tutor</span><span class="btn btn-ghost" onClick="{{ rNotify }}">{{ rpt.extra }}</span></div></div></sc-if>
 <sc-if value="{{ tabHours }}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px"><span style="font-size:14px;color:var(--color-neutral-700)">{{ hoursQueueText }}</span><button class="btn btn-secondary" disabled="{{ noConfirmed }}" onClick="{{ approveAllHours }}">{{ approveAllLabel }}</button></div>
@@ -2900,10 +2919,10 @@ const TUTORS = [
   { id:'dev', path:'school', name:'Dev P.', grade:'11th grade', school:'Lincoln HS', subjects:['Calculus','Algebra II'], rating:4.7, reviews:8, sessions:11, endorser:'Mr. Kim', places:['Learning commons'], headline:'Calc before the quiz, not after.', style:['Test prep','Practice problems'], bio:"Calc nerd. Best for a focused lunch session the day before a quiz.", avail:['Mon-12:10','Wed-12:10','Wed-3:30','Thu-3:30'] },
   { id:'lena', path:'school', name:'Lena T.', grade:'11th grade', school:'Lincoln HS', subjects:['Chemistry','Algebra II'], rating:5.0, reviews:6, sessions:9, endorser:'Ms. Abara', places:['Room 112 (Science)','Library'], headline:'Stoichiometry without the tears.', style:['Visual / diagrams','Step by step'], bio:"Lab reports and stoichiometry are my thing. I'll help you set up the problem before you touch the calculator.", avail:['Mon-12:10','Fri-3:30','Fri-12:10','Tue-4:30'] },
   { id:'priya', path:'school', name:'Priya S.', grade:'12th grade', school:'Lincoln HS', subjects:['Biology','Spanish III'], rating:4.8, reviews:10, sessions:15, endorser:'Ms. Duarte', places:['Library','Room 112 (Science)'], headline:'AP Bio 5. Fluent in Spanish.', style:['Practice quizzes','Patient with beginners'], bio:"AP Bio 5 and fluent in Spanish. Happy to quiz you before tests.", avail:['Tue-12:10','Thu-12:10','Wed-3:30','Mon-4:30'] },
-  { id:'arun', path:'independent', name:'Arun K.', grade:'College freshman', area:'Arlington, VA', subjects:['Calculus','Physics','Algebra II'], rate:18, mode:'paid', rating:4.8, reviews:14, sessions:26, formats:['Online','In person'], places:['Arlington Central Library'], headline:'Physics and calc, explained like a friend would.', style:['Visual / diagrams','Practice problems','Test prep'], bio:"Engineering freshman. I tutored all through high school and I still remember what confused me. Evenings online work best.", avail:['Mon-7:00','Tue-7:00','Wed-8:00','Thu-7:00','Fri-4:30'] },
-  { id:'rosa', path:'independent', name:'Rosa L.', grade:'12th grade', area:'Silver Spring, MD', subjects:['Spanish III','Biology'], rate:0, mode:'volunteer', rating:4.9, reviews:9, sessions:12, formats:['Online'], places:[], headline:'Conversación first, grammar second.', style:['Patient with beginners','Practice quizzes'], bio:"Native speaker and AP Spanish 5. I volunteer because a senior did this for me. We'll talk in Spanish and fix the grammar as we go.", avail:['Mon-8:00','Tue-7:00','Thu-8:00','Fri-7:00'] },
-  { id:'theo', path:'independent', name:'Theo B.', grade:'11th grade', area:'Bethesda, MD', subjects:['Chemistry','Algebra II','Pre-calc'], rate:22, mode:'paid', rating:5.0, reviews:7, sessions:10, formats:['Online','In person'], places:['Bethesda Library','Silver Spring Library'], headline:'Chem and math, one problem at a time.', style:['Step by step','Uses your homework'], bio:"I like breaking a hard problem into three easy ones. Happy to meet at the library on weekdays after school.", avail:['Tue-4:30','Wed-4:30','Thu-4:30','Fri-4:30','Wed-7:00'] },
-  { id:'sam', path:'independent', name:'Sam K.', grade:'12th grade', area:'Washington, DC', subjects:['Biology','Chemistry'], rate:0, mode:'volunteer', rating:null, reviews:0, sessions:2, formats:['In person','Online'], places:['MLK Jr. Memorial Library (DC)'], headline:'Future pre-med. I draw a lot of diagrams.', style:['Visual / diagrams'], bio:"Future pre-med. I draw a lot of diagrams, so bring paper, or we'll share a whiteboard on Meet.", avail:['Mon-4:30','Thu-4:30','Fri-7:00','Wed-8:00'] },
+  { id:'arun', path:'independent', name:'Arun K.', grade:'College freshman', area:'Arlington, VA', subjects:['Calculus','Physics','Algebra II'], rate:18, vol:true, paid:true, payDirect:true, payStripe:true, rating:4.8, reviews:14, sessions:26, formats:['Online','In person'], places:['Arlington Central Library'], headline:'Physics and calc, explained like a friend would.', style:['Visual / diagrams','Practice problems','Test prep'], bio:"Engineering freshman. I tutored all through high school and I still remember what confused me. Evenings online work best.", avail:['Mon-7:00','Tue-7:00','Wed-8:00','Thu-7:00','Fri-4:30'] },
+  { id:'rosa', path:'independent', name:'Rosa L.', grade:'12th grade', area:'Silver Spring, MD', subjects:['Spanish III','Biology'], rate:0, vol:true, paid:false, payDirect:false, payStripe:false, rating:4.9, reviews:9, sessions:12, formats:['Online'], places:[], headline:'Conversación first, grammar second.', style:['Patient with beginners','Practice quizzes'], bio:"Native speaker and AP Spanish 5. I volunteer because a senior did this for me. We'll talk in Spanish and fix the grammar as we go.", avail:['Mon-8:00','Tue-7:00','Thu-8:00','Fri-7:00'] },
+  { id:'theo', path:'independent', name:'Theo B.', grade:'11th grade', area:'Bethesda, MD', subjects:['Chemistry','Algebra II','Pre-calc'], rate:22, vol:false, paid:true, payDirect:true, payStripe:false, rating:5.0, reviews:7, sessions:10, formats:['Online','In person'], places:['Bethesda Library','Silver Spring Library'], headline:'Chem and math, one problem at a time.', style:['Step by step','Uses your homework'], bio:"I like breaking a hard problem into three easy ones. Happy to meet at the library on weekdays after school.", avail:['Tue-4:30','Wed-4:30','Thu-4:30','Fri-4:30','Wed-7:00'] },
+  { id:'sam', path:'independent', name:'Sam K.', grade:'12th grade', area:'Washington, DC', subjects:['Biology','Chemistry'], rate:15, vol:true, paid:true, payDirect:true, payStripe:false, rating:null, reviews:0, sessions:2, formats:['In person','Online'], places:['MLK Jr. Memorial Library (DC)'], headline:'Future pre-med. I draw a lot of diagrams.', style:['Visual / diagrams'], bio:"Future pre-med. I draw a lot of diagrams, so bring paper, or we'll share a whiteboard on Meet.", avail:['Mon-4:30','Thu-4:30','Fri-7:00','Wed-8:00'] },
 ];
 const ONB_GROUPS = [
   ['English',['English 9','English 10','English 11','English 12','AP Lang','AP Lit','Creative Writing','Public Speaking','American Literature','World Literature','British Literature']],
@@ -2932,7 +2951,7 @@ class Component extends DCLogic {
   state = {
     screen:'landing', role:'student', path:'school',
     onb:0, onbRole:'student', onbPath:'school', onbSubs:['Algebra II','Biology'],
-    onbTimes:['After school'], onbTimesI:['Evenings'], onbFormat:'Both', onbPlaces:['Bethesda Library'], onbGoogle:false, onbRate:25, onbPayout:'bank', onbMode:'paid', onbStripe:false, myMode:'paid', volHours:6.5,
+    onbTimes:['After school'], onbTimesI:['Evenings'], onbFormat:'Both', onbPlaces:['Bethesda Library'], onbGoogle:false, onbRate:25, onbPayout:'bank', onbVolOn:true, onbPaidOn:false, onbDirect:true, onbStripeOn:false, onbStripe:'none', myVolOn:true, myPaidOn:true, myDirect:true, myStripeOn:true, myStripe:'ready', directCount:4, volHours:6.5,
     profName:'Maya R.', profLoc:'', profHeadline:"I'll make Algebra make sense.", profBio:'', profStyle:['Step by step','Uses your homework'],
     subject:'All subjects', fIn:true, fOn:true, fLunch:true, fAfter:true, maxPrice:'999', mode:'browse',
     tutorId:'maya', slot:null, format:'In person', place:'Library', bookSubject:'Algebra II', mins:60,
@@ -2971,8 +2990,9 @@ class Component extends DCLogic {
       { id:'v3', student:'Noor A.', subject:'Pre-calc', when:'Sat Oct 10 · 30 min', where:'Google Meet', hrs:0.5, confirmed:true },
     ],
     indepSessions:[
-      { id:'i1', student:'Jamie T.', subject:'Algebra II', when:'Tue Oct 20 · 7:00 pm', format:'Online', where:'Google Meet', meet:'meet.google.com/hkt-pwmz-qra', price:'$25' },
-      { id:'i2', student:'Ben O.', subject:'SAT Math', when:'Fri Oct 23 · 4:30 pm', format:'In person', where:'Bethesda Library', meet:null, price:'$35' },
+      { id:'i1', student:'Jamie T.', subject:'Algebra II', when:'Tue Oct 20 · 7:00 pm', format:'Online', where:'Google Meet', meet:'meet.google.com/hkt-pwmz-qra', price:'Free' },
+      { id:'i2', student:'Ben O.', subject:'SAT Math', when:'Fri Oct 23 · 4:30 pm', format:'In person', where:'Bethesda Library', meet:null, price:'$35 · Stripe' },
+      { id:'i3', student:'Ava R.', subject:'Pre-calc', when:'Thu Oct 22 · 7:00 pm', format:'Online', where:'Google Meet', meet:'meet.google.com/pzk-wqra-hte', price:'$25 · direct' },
     ],
     tutorRequests:{
       school:[
@@ -2981,8 +3001,8 @@ class Component extends DCLogic {
         { id:'r3', student:'Riley S. (10th)', subject:'Physics', text:'Projectile motion', when:'Fri 3:30 pm', format:'Learning commons', kind:'Direct booking' },
       ],
       independent:[
-        { id:'r4', student:'Leah M. (10th)', subject:'SAT Math', text:'Practice test review', when:'Wed 7:00 pm', format:'Online', price:'$35', kind:'Open request' },
-        { id:'r5', student:'Owen D. (9th)', subject:'Algebra II', text:'Systems of equations', when:'Thu 4:30 pm', format:'Bethesda Library', price:'$25', kind:'Direct booking' },
+        { id:'r4', student:'Leah M. (10th)', subject:'SAT Math', text:'Practice test review', when:'Wed 7:00 pm', format:'Online', price:'$35', type:'paid', kind:'Open request · paid' },
+        { id:'r5', student:'Owen D. (9th)', subject:'Algebra II', text:'Systems of equations', when:'Thu 4:30 pm', format:'Bethesda Library', price:'Free', type:'volunteer', kind:'Direct booking · volunteer' },
       ],
     },
     staffTab:{ school:'approvals', independent:'ids' },
@@ -2992,9 +3012,9 @@ class Component extends DCLogic {
       { id:'a3', name:'Lena T. · 11th', subject:'Chemistry', grade:'B+', consent:true, approved:false, tid:'lena' },
     ],
     idChecks:[
-      { id:'d1', name:'Sam K. · 12th', area:'Washington, DC', mode:'volunteer', rate:'Free', payout:false, google:true, status:'pending' },
-      { id:'d2', name:'Nia W. · College', area:'Fairfax, VA', mode:'paid', rate:'$28/hr', payout:true, google:false, status:'pending' },
-      { id:'d3', name:'Jordan V. · 12th', area:'Rockville, MD', mode:'paid', rate:'$30/hr', payout:false, google:true, status:'pending' },
+      { id:'d1', name:'Sam K. · 12th', area:'Washington, DC', offers:'Volunteer + paid (direct)', rate:'$15/hr', stripe:'none', google:true, status:'pending' },
+      { id:'d2', name:'Nia W. · College', area:'Fairfax, VA', offers:'Paid (direct + Stripe)', rate:'$28/hr', stripe:'ready', google:false, status:'pending' },
+      { id:'d3', name:'Jordan V. · 12th', area:'Rockville, MD', offers:'Volunteer', rate:'Free', stripe:'pending', google:true, status:'pending' },
     ],
     reportStatus:{ school:'New', independent:'New' }, toast:null,
   };
@@ -3005,7 +3025,7 @@ class Component extends DCLogic {
   tutorObj(id){ return TUTORS.find(t=>t.id===(id||this.state.tutorId)) || TUTORS[0]; }
   openTutor(id){ this.go('profile', { tutorId:id, path:this.tutorObj(id).path }); }
   startBook(id){ const t=this.tutorObj(id); const ind=t.path==='independent';
-    this.go('book', { tutorId:id, path:t.path, slot:null, mins: ind?60:45, format: ind ? (t.formats.includes('Online')?'Online':'In person') : 'In person', place: ind ? (t.places[0]||'') : (t.places[0]||'Library'), bookSubject:t.subjects[0] }); }
+    this.go('book', { tutorId:id, path:t.path, slot:null, mins: ind?60:45, format: ind ? (t.formats.includes('Online')?'Online':'In person') : 'In person', place: ind ? (t.places[0]||'') : (t.places[0]||'Library'), bookSubject:t.subjects[0], stype: ind && t.vol ? 'volunteer' : 'paid', payBy: ind && t.payStripe ? 'stripe' : 'direct', directAck:false }); }
   copy(link){ try{ navigator.clipboard.writeText('https://'+link); }catch(e){} this.flash('Meet link copied'); }
   join(link){ this.flash(`Opening ${link} (prototype)`); }
   onbKeys(st){ const s=st||this.state; const k=['role','path']; if(s.onbPath==='school') k.push('school'); k.push('subjects'); if(s.onbRole==='tutor') k.push('profile'); k.push('avail'); if(s.onbRole==='tutor' && s.onbPath==='independent') k.push('rate'); k.push('consent'); return k; }
@@ -3015,9 +3035,12 @@ class Component extends DCLogic {
     const s=this.state, t=this.tutorObj(); if(!s.slot) return;
     const [d,tm]=s.slot.split('-'); const ind=t.path==='independent'; const online=ind && s.format==='Online';
     const inq=s.sessions.find(x=>x.inquiry && x.tutorId===t.id && x.subject===s.bookSubject) || s.sessions.find(x=>x.inquiry && x.tutorId===t.id); const id=inq?inq.id:'s'+Date.now();
-    const vol = ind && t.mode==='volunteer';
-    const price = vol ? 'Free' : ind ? money(t.rate*s.mins/60+FEE) : null;
-    const sess={ id, path:t.path, tutorId:t.id, tutor:t.name, subject:s.bookSubject, when:fmtWhen(d,tm), mins:s.mins, format: online?'Online':'In person', where: online?'Google Meet':s.place, meet: online?meetCode():null, status:'Confirmed', paid:ind && !vol, volunteer:vol, price };
+    const vol = ind && (!t.paid || (t.vol && (s.stype||'volunteer')==='volunteer'));
+    const payBy = !ind || vol ? null : (t.payStripe && t.payDirect) ? (s.payBy||'stripe') : t.payStripe ? 'stripe' : 'direct';
+    if(payBy==='direct' && !s.directAck) return this.flash('Tick the box to confirm the payment is between your families.');
+    const base = ind && !vol ? t.rate*s.mins/60 : 0;
+    const price = vol ? 'Free' : payBy==='stripe' ? money(base+FEE) : payBy==='direct' ? money(base) : null;
+    const sess={ id, path:t.path, tutorId:t.id, tutor:t.name, subject:s.bookSubject, when:fmtWhen(d,tm), mins:s.mins, format: online?'Online':'In person', where: online?'Google Meet':s.place, meet: online?meetCode():null, status:'Confirmed', paid:payBy==='stripe', direct:payBy==='direct', volunteer:vol, price };
     const sessions = inq ? [sess,...s.sessions.filter(x=>x.id!==id)] : [sess,...s.sessions];
     this.go('booked', { sessions, lastId:id, active:id, chat:{...s.chat,[id]:s.chat[id]||[]} });
   }
@@ -3040,27 +3063,28 @@ class Component extends DCLogic {
     const s=this.state, scr=s.screen, t=this.tutorObj(), P=s.path, isSchool=P==='school';
     const ratingText = x => x.rating ? `★ ${x.rating.toFixed(1)} (${x.reviews})` : 'New tutor';
     const fmtText = x => x.path==='school' ? 'In person at school' : (x.formats.includes('Online') && x.places.length ? 'Online + library' : x.places.length ? 'Library only' : 'Online only');
-    const deco = x => { const ind=x.path==='independent', vol=ind && x.mode==='volunteer'; return { ...x, isVol:vol,
+    const deco = x => { const ind=x.path==='independent', vol=ind && !!x.vol, pd=ind && !!x.paid, both=vol&&pd; return { ...x, isVol:vol,
       ratingText:ratingText(x), formatText:fmtText(x), subjectsText:x.subjects.join(' · '),
-      locText: ind ? x.area : x.school, priceText: ind && !vol ? `$${x.rate}/hr` : 'Free', rateText: vol ? ' · Volunteer' : ind ? ` · $${x.rate}/hr` : '',
-      badge: vol ? 'ID-verified · Volunteer' : ind ? 'ID-verified' : 'Teacher-approved', badgeLong: vol ? 'Independent · Volunteer · ID-verified' : ind ? 'Independent · ID-verified' : `Approved by ${x.endorser}`, badgeCls: ind ? 'tag tag-accent-2' : 'tag tag-accent',
-      subjectsTitle: ind && !vol ? 'Subjects & rates' : 'Subjects', subjectTags: x.subjects.map(n=> ind && !vol ? `${n} · $${x.rate}/hr` : n),
+      locText: ind ? x.area : x.school, priceText: pd ? (vol ? `Free or $${x.rate}/hr` : `$${x.rate}/hr`) : 'Free', rateText: !ind ? '' : both ? ` · Free or $${x.rate}/hr` : pd ? ` · $${x.rate}/hr` : ' · Volunteer',
+      badge: !ind ? 'Teacher-approved' : both ? 'ID-verified · Volunteer + paid' : vol ? 'ID-verified · Volunteer' : 'ID-verified', badgeLong: !ind ? `Approved by ${x.endorser}` : both ? 'Independent · Volunteer + paid · ID-verified' : vol ? 'Independent · Volunteer · ID-verified' : 'Independent · ID-verified', badgeCls: ind ? 'tag tag-accent-2' : 'tag tag-accent',
+      subjectsTitle: pd ? 'Subjects & rates' : 'Subjects', subjectTags: x.subjects.map(n=> pd ? `${n} · $${x.rate}/hr` : n),
+      hasPay: pd, payList: pd ? [ ...(x.payDirect?['💵 Directly, parent to parent (plus a $1 TierUp booking fee)']:[]), ...(x.payStripe?['💳 Through TierUp with Stripe (card, held until the session)']:[]) ] : [],
       whereList: ind ? [ ...(x.formats.includes('Online')?['💻 Online · one-time Google Meet']:[]), ...x.places.map(p=>`📍 ${p} (public library)`) ] : x.places.map(p=>`📍 ${p} · ${x.school}`),
-      bookPrice: ind && !vol ? `$${x.rate}/hr` : 'Free', bookMeta: vol ? `Volunteer · 30 or 60 min · ${fmtText(x)}` : ind ? `30 or 60 min · ${fmtText(x)}` : '45 min · in person at Lincoln HS',
+      bookPrice: pd ? (vol ? `Free or $${x.rate}/hr` : `$${x.rate}/hr`) : 'Free', bookMeta: !ind ? '45 min · in person at Lincoln HS' : `${both?'Volunteer or paid':vol?'Volunteer':'Paid'} · 30 or 60 min · ${fmtText(x)}`,
       open:()=>this.openTutor(x.id), book:()=>this.startBook(x.id), next: x.avail[0] ? fmtWhen(...x.avail[0].split('-')) : '—' }; };
     const pathTutors = TUTORS.filter(x=>x.path===P);
 
     const filtered = pathTutors.filter(x =>
       (s.subject==='All subjects' || x.subjects.includes(s.subject)) &&
       (isSchool ? ((s.fLunch && x.avail.some(a=>a.endsWith('12:10'))) || (s.fAfter && x.avail.some(a=>!a.endsWith('12:10'))))
-                : (((s.fOn && x.formats.includes('Online')) || (s.fIn && x.places.length>0)) && x.rate<=Number(s.maxPrice)))).map(deco);
+                : (((s.fOn && x.formats.includes('Online')) || (s.fIn && x.places.length>0)) && (s.maxPrice==='0' ? !!x.vol : (!!x.vol || (!!x.paid && x.rate<=Number(s.maxPrice))))))).map(deco);
 
     const matchSubject = s.subject==='All subjects' ? 'Algebra II' : s.subject;
     const matches = pathTutors.filter(x=>x.subjects.includes(matchSubject)).map(x=>{
       const overlap = x.avail.filter(a=>STUDENT_FREE.includes(a)).length;
       const reasons=[`${overlap} free time${overlap===1?'':'s'} overlap with yours`];
       if(isSchool){ reasons.push(`Approved by ${x.endorser}`); reasons.push(`Meets at school: ${x.places.join(' or ')}`); }
-      else { reasons.push(x.mode==='volunteer' ? 'Volunteer, so it’s free' : `$${x.rate}/hr`); reasons.push(x.places.length ? `Online or at ${x.places[0]}` : 'Online via Google Meet'); }
+      else { reasons.push(x.vol && x.paid ? `Free as a volunteer, or $${x.rate}/hr paid` : x.vol ? 'Volunteer, so it’s free' : `$${x.rate}/hr`); reasons.push(x.places.length ? `Online or at ${x.places[0]}` : 'Online via Google Meet'); }
       if(x.rating) reasons.push(`Rated ${x.rating.toFixed(1)} by ${x.reviews} students`);
       return { ...deco(x), reasons, overlap };
     }).sort((a,b)=>b.overlap-a.overlap).slice(0,3).map((x,i)=>({ ...x, score: i===0?'Best match':`#${i+1}` }));
@@ -3076,13 +3100,13 @@ class Component extends DCLogic {
     const checkIn = x => { this.setState({ checkedIn:[...s.checkedIn, x.id] }); this.flash(x.path==='school' ? `Checked in at ${x.where}. ${x.tutor} gets a nudge to check in too.` : `Checked in at ${x.where}. Your parent can see it.`); };
     const upcoming = pathSessions.filter(x=>x.status!=='Done' && !x.inquiry).map(x=>({ ...x,
       formatTag: x.format==='Online' ? 'Online' : isSchool ? 'At school' : 'Library',
-      priceText: x.paid ? ` · paid ${x.price}` : x.volunteer ? ' · free (volunteer)' : '',
+      priceText: x.paid ? ` · paid ${x.price}` : x.direct ? ` · pay directly ${x.price}` : x.volunteer ? ' · free (volunteer)' : '',
       actionLabel: x.meet ? 'Join Meet' : s.checkedIn.includes(x.id) ? '✓ Checked in' : 'Check in',
       action: x.meet ? ()=>this.join(x.meet) : ()=>checkIn(x),
       open:()=>this.go('session',{ active:x.id }) }));
 
     const keys = this.onbKeys();
-    const stepLabel = { role:'Role', path:'Path', school:'School', subjects:'Subjects', profile:'Your profile', avail: s.onbPath==='school'?'Availability':'Where & when', rate:'Paid or volunteer', consent:'Consent' };
+    const stepLabel = { role:'Role', path:'Path', school:'School', subjects:'Subjects', profile:'Your profile', avail: s.onbPath==='school'?'Availability':'Where & when', rate:'How you tutor', consent:'Consent' };
     const onbIdx = Math.min(s.onb, keys.length-1), onbKey = keys[onbIdx];
     const chip = on => ({ bg: on?'var(--color-accent)':'transparent', bd: on?'var(--color-accent)':'var(--color-neutral-400)', fw: on?'600':'400', check: on?'✓ ':'' });
     const toggleIn = (list,val) => list.includes(val) ? list.filter(v=>v!==val) : [...list,val];
@@ -3097,17 +3121,20 @@ class Component extends DCLogic {
     const tab = s.staffTab[P];
     const reportDefs = {
       school:{ title:'Report #31 · Off-platform contact', meta:'Filed by learner Riley S. against Jon M. · 1h ago', line1:'Jon: ok see you thursday in the library', line2:'Jon: just text me instead, my number is …', extra:'Notify parents', extraMsg:'Both families notified' },
-      independent:{ title:'Report #44 · Asked to pay outside TierUp', meta:'Filed by learner Leah M. against Jordan V. · 3h ago', line1:'Jordan: we can meet at the Rockville library', line2:'Jordan: skip the app fee, just venmo me $30', extra:'Refund learner', extraMsg:'Learner refunded. Tutor payout held.' },
+      independent:{ title:'Report #44 · Payment details shared in chat', meta:'Filed by learner Leah M. against Jordan V. · 3h ago', line1:'Jordan: we can meet at the Rockville library', line2:'Jordan: skip the booking, just venmo me $30', extra:'Refund booking fee', extraMsg:'Booking fee refunded. Payment details removed from chat.' },
     }[P];
-    const tVol = t.path==='independent' && t.mode==='volunteer';
-    const indepTotal = t.path==='independent' && !tVol ? t.rate*s.mins/60 : 0;
+    const tInd = t.path==='independent';
+    const stype = !tInd ? null : !t.paid ? 'volunteer' : !t.vol ? 'paid' : (s.stype||'volunteer');
+    const tVol = tInd && stype==='volunteer';
+    const payBy = !tInd || tVol ? null : (t.payStripe && t.payDirect) ? (s.payBy||'stripe') : t.payStripe ? 'stripe' : 'direct';
+    const indepTotal = tInd && !tVol ? t.rate*s.mins/60 : 0;
 
     return {
       isLanding:scr==='landing', isOnb:scr==='onb', isHome:scr==='home', isFind:scr==='find', isProfile:scr==='profile', isBook:scr==='book', isBooked:scr==='booked', isSession:scr==='session', isTutor:scr==='tutor', isStaff:scr==='staff',
       isSchoolPath:isSchool, isIndepPath:!isSchool,
       showNav: !['landing','onb'].includes(scr),
       banner: isSchool ? { title:'School path · Lincoln HS', text:'Free · in person at school · teacher-approved tutors · tutors earn service hours', bg:'var(--color-accent-100)', fg:'var(--color-accent-800)' }
-                       : { title:'Independent path', text:'Free volunteers or paid tutors (via Stripe) · online on Google Meet or in person at a public library · ID-verified tutors', bg:'var(--color-accent-2-100)', fg:'var(--color-accent-2-800)' },
+                       : { title:'Independent path', text:'Free volunteers or paid tutors (paid directly or through Stripe) · online on Google Meet or in person at a public library · ID-verified tutors', bg:'var(--color-accent-2-100)', fg:'var(--color-accent-2-800)' },
       goLanding:()=>this.go('landing'), goOnb:()=>this.startOnb(s.role==='tutor'?'tutor':'student', P), goHome:()=>this.go('home',{ role:'student' }), goTutor:()=>this.go('tutor',{ role:'tutor' }), goStaff:()=>this.go('staff',{ role:'staff' }),
       goSchoolPath:()=>this.go(['landing','onb'].includes(scr)?'home':roleScreen[s.role],{ path:'school' }), goIndepPath:()=>this.go(['landing','onb'].includes(scr)?'home':roleScreen[s.role],{ path:'independent' }),
       goHomeForRole:()=>this.go(roleScreen[s.role]), goFind:()=>this.go('find'), goRequest:()=>this.go('find',{ mode:'request' }), goProfile:()=>this.go('profile'), goBook:()=>this.startBook(t.id),
@@ -3128,7 +3155,7 @@ class Component extends DCLogic {
       setOnbSchoolPath:()=>this.setState({ onbPath:'school' }), setOnbIndepPath:()=>this.setState({ onbPath:'independent' }),
       onbPathTitle: onbTutor ? 'How do you want to tutor?' : 'How do you want to get help?',
       onbSchoolPathCopy: onbTutor ? 'Tutor students at your school, in person in the library or a classroom. Each subject is approved by one of your teachers, and they sign off your service hours. Unpaid.' : 'Free help from teacher-approved students at your school. Sessions happen in person at school: the library, the learning commons or a classroom.',
-      onbIndepPathCopy: onbTutor ? 'No school or teacher approval needed. Tutor for pay at your own rate (paid through Stripe), or volunteer for free. Meet online on Google Meet or in person at a public library. Requires an ID check.' : 'Book ID-verified tutors from anywhere in the DMV: volunteers are free, paid tutors charge per session. Meet online on Google Meet or in person at a public library.',
+      onbIndepPathCopy: onbTutor ? 'No school or teacher approval needed. Start as a volunteer, and add an hourly rate any time, paid directly between families or through Stripe. Meet online on Google Meet or in person at a public library. Requires an ID check.' : 'Book ID-verified tutors from anywhere in the DMV: volunteers are free, paid tutors charge per session. Meet online on Google Meet or in person at a public library.',
       onbSchoolTutor: onbTutor && !onbIndep, onbIndepTutor: onbTutor && onbIndep, onbIndepLearner: !onbTutor && onbIndep,
       onbSubjectsTitle: onbTutor ? 'What can you teach?' : 'What do you need help with?',
       onbGroups: (()=>{ const custom=s.onbSubs.filter(x=>!ONB_GROUPS.some(g=>g[1].includes(x))); return [...ONB_GROUPS, ...(custom.length?[['Other',custom]]:[])].map(([name,items])=>({ name, items:items.map(x=>({ label:x, ...chip(s.onbSubs.includes(x)), onClick:()=>this.setState({ onbSubs:toggleIn(s.onbSubs,x) }) })) })); })(),
@@ -3143,9 +3170,9 @@ class Component extends DCLogic {
       profBio:s.profBio, setProfBio:e=>this.setState({ profBio:e.target.value }),
       profStyles: TEACH_STYLES.map(x=>({ label:x, ...chip(s.profStyle.includes(x)), onClick:()=>this.setState({ profStyle:toggleIn(s.profStyle,x) }) })),
       profStylesOn: s.profStyle.slice(0,3),
-      profBadge: onbIndep ? { label: s.onbMode==='volunteer' ? 'ID check pending · Volunteer' : 'ID check pending', cls:'tag tag-accent-2' } : { label:'Teacher approval pending', cls:'tag tag-accent' },
+      profBadge: onbIndep ? { label: s.onbPaidOn ? (s.onbVolOn ? 'ID check pending · Volunteer + paid' : 'ID check pending') : 'ID check pending · Volunteer', cls:'tag tag-accent-2' } : { label:'Teacher approval pending', cls:'tag tag-accent' },
       profSubjectsText: s.onbSubs.join(' · ') || 'Your subjects',
-      profPreviewNote: onbIndep ? (s.onbMode==='volunteer' ? 'Your profile goes live after your ID check.' : 'Your profile goes live after your ID check and Stripe payout setup.') : 'Your profile goes live once a teacher approves your first subject.',
+      profPreviewNote: onbIndep ? 'Your profile goes live after your ID check. Stripe, if you use it, never holds it back.' : 'Your profile goes live once a teacher approves your first subject.',
       addPhoto:()=>this.flash('Photo picker opens here (prototype)'), addVideo:()=>this.flash('Record or upload a 30-second intro (prototype)'),
 
       onbTimesSchool: ['Before school','Lunch','After school'].map(x=>({ label:x, ...chip(s.onbTimes.includes(x)), onClick:()=>this.setState({ onbTimes:toggleIn(s.onbTimes,x) }) })),
@@ -3160,20 +3187,25 @@ class Component extends DCLogic {
       toggleGoogle:()=>{ this.setState({ onbGoogle:!s.onbGoogle }); if(!s.onbGoogle) this.flash('Google connected. Meet links will be created automatically.'); },
 
       onbRate:s.onbRate, setOnbRate:e=>this.setState({ onbRate:e.target.value }),
-      onbPaid: s.onbMode==='paid', onbVol: s.onbMode==='volunteer', setOnbPaid:()=>this.setState({ onbMode:'paid' }), setOnbVol:()=>this.setState({ onbMode:'volunteer' }),
-      onbStripeText: s.onbStripe ? '✓ Stripe payout account connected · Bank ••4821' : 'Stripe payout account not set up yet',
-      onbStripeLabel: s.onbStripe ? 'Manage on Stripe' : 'Set up payouts with Stripe', onbStripeBtn: s.onbStripe ? 'btn btn-ghost' : 'btn btn-primary',
-      toggleStripe:()=>{ if(!s.onbStripe){ this.setState({ onbStripe:true }); this.flash('Stripe onboarding opens here (prototype). Account connected.'); } else this.flash('Opens your Stripe Express dashboard (prototype)'); },
-      profPriceText: s.onbMode==='volunteer' ? 'Free' : `$${s.onbRate}/hr`,
+      onbVolOn: s.onbVolOn, onbPaidOn: s.onbPaidOn, onbDirect: s.onbDirect, onbStripeOn: s.onbStripeOn,
+      toggleOnbVol:()=>{ if(s.onbVolOn && !s.onbPaidOn) return this.flash('Keep volunteering on, or turn on paid tutoring first.'); this.setState({ onbVolOn:!s.onbVolOn }); },
+      toggleOnbPaid:()=>{ if(s.onbPaidOn && !s.onbVolOn) return this.flash('Turn volunteering back on before turning paid tutoring off.'); this.setState({ onbPaidOn:!s.onbPaidOn }); },
+      toggleOnbDirect:()=>this.setState({ onbDirect:!s.onbDirect }), toggleOnbStripeOn:()=>this.setState({ onbStripeOn:!s.onbStripeOn }),
+      onbNoMethod: s.onbPaidOn && !s.onbDirect && !s.onbStripeOn,
+      onbShowPayInfo: onbIndep && onbTutor && s.onbPaidOn && s.onbDirect,
+      onbStripeText: { none:'Stripe not set up yet', pending:'⏳ Stripe setup in progress · waiting for your parent or guardian', ready:'✓ Stripe ready · payouts to Bank ••4821' }[s.onbStripe],
+      onbStripeLabel: { none:'Start Stripe setup', pending:'Finish setup (prototype)', ready:'Manage on Stripe' }[s.onbStripe], onbStripeBtn: s.onbStripe==='none' ? 'btn btn-primary' : 'btn btn-ghost',
+      toggleStripe:()=>{ if(s.onbStripe==='none'){ this.setState({ onbStripe:'pending' }); this.flash('Stripe setup started. Your parent gets an email to finish it. Keep going: nothing is blocked.'); } else if(s.onbStripe==='pending'){ this.setState({ onbStripe:'ready' }); this.flash('Stripe approved (prototype). Card payments are live.'); } else this.flash('Opens Stripe (prototype)'); },
+      profPriceText: s.onbPaidOn ? (s.onbVolOn ? `Free or $${s.onbRate}/hr` : `$${s.onbRate}/hr`) : 'Free',
       rateGross: money(rate), rateFee: money(rate*0.1), rateNet: money(rate*0.9),
       payoutOpts: [['bank','Bank account (direct deposit)','Free · arrives in 2–3 business days'],['debit','Debit card (instant)','1.5% fee · arrives in minutes']].map(([k,label,sub])=>({ label, sub, on:s.onbPayout===k, onClick:()=>this.setState({ onbPayout:k }) })),
       onbConsentCopy: onbIndep
-        ? (onbTutor ? 'We’ll send them a consent link. If you tutor for pay, they also confirm the account your payouts go to. You can finish your profile now, but you won’t be listed until they approve.' : 'We’ll send them a consent link. They approve each payment before a booking is confirmed. You can browse in the meantime.')
+        ? (onbTutor ? 'We’ll send them a consent link. If you tutor for pay, they add your payment instructions or set up Stripe for you. You can finish your profile now, but you won’t be listed until they approve.' : 'We’ll send them a consent link. They approve each payment before a booking is confirmed. You can browse in the meantime.')
         : (onbTutor ? 'We’ll send them a consent link, and your teachers get approval requests for each subject. You can tutor once both approve.' : 'We’ll send them a consent link. You can browse in the meantime, but you can’t book until they approve.'),
       onbBack:()=> onbIdx===0 ? this.go('landing') : this.setState({ onb:onbIdx-1 }),
-      onbNext:()=>{ if(onbIdx<keys.length-1) return this.setState({ onb:onbIdx+1 }); const r=s.onbRole, p=s.onbPath; this.go(r==='tutor'?'tutor':'home',{ role:r, path:p });
-        if(r==='tutor' && p==='independent') this.setState({ myMode:s.onbMode });
-        this.flash(r==='tutor' ? (p==='school'?'Profile saved. Approval requests sent to your teachers.':s.onbMode==='volunteer'?'Profile saved as a volunteer. Next: a quick ID check.':'Profile saved. Next: a quick ID check.') : (p==='school'?'Consent link sent to your parent':'Consent link sent. Your parent approves payments.')); },
+      onbNext:()=>{ if(onbKey==='rate'){ if(!s.onbVolOn && !s.onbPaidOn) return this.flash('Turn on volunteer or paid tutoring.'); if(s.onbPaidOn && !s.onbDirect && !s.onbStripeOn) return this.flash('Pick at least one way to get paid.'); } if(onbIdx<keys.length-1) return this.setState({ onb:onbIdx+1 }); const r=s.onbRole, p=s.onbPath; this.go(r==='tutor'?'tutor':'home',{ role:r, path:p });
+        if(r==='tutor' && p==='independent') this.setState({ myVolOn:s.onbVolOn, myPaidOn:s.onbPaidOn, myDirect:s.onbDirect, myStripeOn:s.onbStripeOn, myStripe:s.onbStripe, myRate:Number(s.onbRate)||25 });
+        this.flash(r==='tutor' ? (p==='school'?'Profile saved. Approval requests sent to your teachers.':!s.onbPaidOn?'Profile saved. You’re starting as a volunteer. Next: a quick ID check.':(s.onbStripeOn && s.onbStripe!=='ready')?'Profile saved. Next: a quick ID check. Stripe can finish in the background.':'Profile saved. Next: a quick ID check.') : (p==='school'?'Consent link sent to your parent':'Consent link sent. Your parent approves payments.')); },
       onbNextLabel: onbIdx===keys.length-1 ? 'Finish' : onbKey==='profile' ? 'Save profile & continue' : 'Next',
 
       upcoming, noUpcoming: upcoming.length===0,
@@ -3189,7 +3221,7 @@ class Component extends DCLogic {
         notified: isSchool ? `Teacher-approved ${r.subject} tutors at Lincoln HS have been notified.` : `Independent ${r.subject} tutors have been notified.`,
         toggle:()=>this.setState({ openReq: expanded?null:r.id }),
         browse:()=>this.go('find',{ mode:'browse', subject:r.subject }),
-        responses: r.resp.map(x=>{ const tt=this.tutorObj(x.tid); return { ...x, name:tt.name, rateText: tt.path!=='independent' ? '' : tt.mode==='volunteer' ? ' · Volunteer' : ` · $${tt.rate}/hr`, accept:()=>{ this.startBook(x.tid); this.setState({ bookSubject: tt.subjects.includes(r.subject)?r.subject:tt.subjects[0] }); }, open:()=>this.openTutor(x.tid), message:()=>this.messageTutor(x.tid, r.subject, x.text) }; }) }; }),
+        responses: r.resp.map(x=>{ const tt=this.tutorObj(x.tid); return { ...x, name:tt.name, rateText: tt.path!=='independent' ? '' : !tt.paid ? ' · Volunteer' : tt.vol ? ` · Free or $${tt.rate}/hr` : ` · $${tt.rate}/hr`, accept:()=>{ this.startBook(x.tid); this.setState({ bookSubject: tt.subjects.includes(r.subject)?r.subject:tt.subjects[0] }); }, open:()=>this.openTutor(x.tid), message:()=>this.messageTutor(x.tid, r.subject, x.text) }; }) }; }),
       suggested: pathTutors.filter(x=>x.id!=='maya').slice(0,4).map(deco),
       suggestedTitle: isSchool ? 'Teacher-approved tutors at your school' : 'Independent tutors near you and online',
       modes:[['Browse','browse'],['Post a request','request'],['Match me','match']].map(([label,m])=>({ label, on:s.mode===m, onClick:()=>this.setState({ mode:m }) })),
@@ -3205,7 +3237,7 @@ class Component extends DCLogic {
       reqPosted:s.reqPosted[P], reqNotPosted:!s.reqPosted[P], responsesLabel: s.reqPosted[P]?'Responses · 2':'Responses',
       responses: (isSchool ? [ { tid:'priya', ago:'2m ago', text:'I can do Thu lunch in the library' }, { tid:'lena', ago:'9m ago', text:'Fri 3:30 in Room 112? I have the lab handout' } ]
                            : [ { tid:'sam', ago:'2m ago', text:'MLK Library Thu 4:30, or online that night' }, { tid:'rosa', ago:'9m ago', text:'Online Tue 7:00, I can share my notes on Meet' } ])
-        .map(r=>{ const tt=this.tutorObj(r.tid); return { ...r, name:tt.name, rateText: tt.path!=='independent' ? '' : tt.mode==='volunteer' ? ' · Volunteer' : ` · $${tt.rate}/hr`, accept:()=>this.startBook(r.tid), open:()=>this.openTutor(r.tid), message:()=>this.messageTutor(r.tid, s.reqSubject, r.text) }; }),
+        .map(r=>{ const tt=this.tutorObj(r.tid); return { ...r, name:tt.name, rateText: tt.path!=='independent' ? '' : !tt.paid ? ' · Volunteer' : tt.vol ? ` · Free or $${tt.rate}/hr` : ` · $${tt.rate}/hr`, accept:()=>this.startBook(r.tid), open:()=>this.openTutor(r.tid), message:()=>this.messageTutor(r.tid, s.reqSubject, r.text) }; }),
       matchSubject, matches, noMatches: matches.length===0,
       matchBasis: isSchool ? 'among teacher-approved tutors at your school, based on your classes and free periods.' : 'among independent tutors, based on your free time, budget and how you like to meet.',
       tutor: deco(t),
@@ -3214,7 +3246,11 @@ class Component extends DCLogic {
       report:()=>this.flash(isSchool ? 'Report sent to school staff. Thanks for flagging it.' : 'Report sent to TierUp Trust & Safety. Thanks for flagging it.'),
       days:DAYS, grid,
       gridNote: t.path==='school' ? 'School hours only: lunch and after school.' : 'Afternoons and evenings. Weekend times are shown on the tutor’s calendar.',
-      bookSchool: t.path==='school', bookIndep: t.path==='independent', bookPaid: t.path==='independent' && !tVol, bookVol: tVol, meetWhen: tVol ? 'when you book' : 'after you pay', schoolSpaces: t.path==='school' ? t.places : [],
+      bookSchool: t.path==='school', bookIndep: t.path==='independent', bookPaid: tInd && !tVol, bookVol: tVol, paidTypeLabel: `Paid · $${t.rate}/hr`, showTypeChoice: tInd && !!t.vol && !!t.paid, setTypeVol:()=>this.setState({ stype:'volunteer' }), setTypePaid:()=>this.setState({ stype:'paid' }),
+      showPayChoice: tInd && !tVol && !!t.payStripe && !!t.payDirect, payStripe: payBy==='stripe', payDirect: payBy==='direct', setPayStripe:()=>this.setState({ payBy:'stripe' }), setPayDirect:()=>this.setState({ payBy:'direct' }),
+      directAck: !!s.directAck, toggleDirectAck:()=>this.setState({ directAck:!s.directAck }),
+      cancelNote: payBy==='stripe' ? 'Free cancellation up to 24h before. Stripe holds your payment until you confirm the session happened.' : payBy==='direct' ? 'Free cancellation up to 24h before, and the $1 booking fee is refunded. TierUp doesn’t handle the direct payment.' : 'Free cancellation up to 24h before.',
+      bookDisabled: !s.slot || (payBy==='direct' && !s.directAck), meetWhen: payBy==='stripe' ? 'after you pay' : 'when you book', schoolSpaces: t.path==='school' ? t.places : [],
       bookSubject:s.bookSubject, setBookSubject:e=>this.setState({ bookSubject:e.target.value }),
       len30:s.mins===30, len60:s.mins===60, setLen30:()=>this.setState({ mins:30 }), setLen60:()=>this.setState({ mins:60 }),
       noOnline: t.path==='independent' && !t.formats.includes('Online'), noInPerson: t.path==='independent' && t.places.length===0,
@@ -3223,8 +3259,8 @@ class Component extends DCLogic {
       place:s.place, setPlace:e=>this.setState({ place:e.target.value }),
       priceLine: t.path==='independent' ? `${s.mins} min × $${t.rate}/hr` : '', priceSub: money(indepTotal), priceTotal: money(indepTotal+FEE),
       slotText: s.slot ? `${fmtWhen(...s.slot.split('-'))} · ${t.path==='independent' && s.format==='Online'?'Google Meet':s.place}` : 'Pick an open time on the grid',
-      parentNote: t.path==='school' || tVol ? 'Your parent gets a notification when you book.' : 'Your parent approves the payment before it goes through.',
-      bookLabel: t.path==='school' || tVol ? 'Confirm booking' : `Pay ${money(indepTotal+FEE)} & book`,
+      parentNote: t.path==='school' || tVol ? 'Your parent gets a notification when you book.' : payBy==='direct' ? 'Your parent approves the booking and gets the tutor’s payment instructions.' : 'Your parent approves the payment before it goes through.',
+      bookLabel: t.path==='school' || tVol ? 'Confirm booking' : payBy==='direct' ? 'Pay $1.00 booking fee & book' : `Pay ${money(indepTotal+FEE)} & book`,
       noSlot:!s.slot, book:()=>this.book(),
       last, lastSchool: last.path==='school', lastLibrary: last.path==='independent' && !last.meet,
       copyLink:()=>this.copy(last.meet), openLast:()=>this.go('session',{ active:last.id, path:last.path }),
@@ -3244,15 +3280,24 @@ class Component extends DCLogic {
       openReview:()=>this.setState({ reviewOpen:true, stars:0, rtags:[], happened:'yes' }), closeReview:()=>this.setState({ reviewOpen:false }),
       reviewOpen:s.reviewOpen, noStars:s.stars===0,
       happenedOpts:[['It happened','yes'],['No-show','noshow'],['Problem','problem']].map(([label,k])=>({ label, on:s.happened===k, onClick:()=>this.setState({ happened:k }) })),
-      reviewNote: cur.volunteer ? 'Confirming adds this session to the tutor’s volunteer log. "No-show" or "Problem" goes to Trust & Safety.' : cur.path==='independent' ? 'Confirming releases your payment to the tutor. "No-show" or "Problem" holds it and opens a refund review.' : 'Confirming sends the tutor’s hours to their teacher for sign-off.',
+      reviewNote: cur.direct ? 'Confirming marks the session as done. The payment is between your families.' : cur.volunteer ? 'Confirming adds this session to the tutor’s volunteer log. "No-show" or "Problem" goes to Trust & Safety.' : cur.path==='independent' ? 'Confirming releases your payment to the tutor. "No-show" or "Problem" holds it and opens a refund review.' : 'Confirming sends the tutor’s hours to their teacher for sign-off.',
       stars:[1,2,3,4,5].map(n=>({ ch: n<=s.stars?'★':'☆', onClick:()=>this.setState({ stars:n }) })),
       reviewTags:['Explained clearly','Patient','On time','Prepared'].map(x=>({ label:x, cls: s.rtags.includes(x)?'tag tag-accent':'tag tag-outline', onClick:()=>this.setState({ rtags:toggleIn(s.rtags,x) }) })),
       submitReview:()=>{ this.setState({ reviewOpen:false, sessions:s.sessions.map(x=>x.id===cur.id?{ ...x, status: s.happened==='yes'?'Done':'Under review' }:x) });
-        this.flash(s.happened!=='yes' ? (cur.volunteer?'Thanks. Trust & Safety will follow up.':cur.path==='independent'?'Payment on hold. Trust & Safety will review it within 24h.':'Thanks. School staff will follow up.') : cur.volunteer ? `Thanks! Added to ${cur.tutor}'s volunteer log` : cur.path==='independent' ? `Thanks! Your payment was released to ${cur.tutor}` : `Thanks! ${cur.tutor}'s ${+(cur.mins/60).toFixed(2)} hrs went to their teacher for sign-off`); },
+        this.flash(s.happened!=='yes' ? (cur.direct?'Thanks. Trust & Safety will follow up, and the $1 booking fee is refunded for a confirmed no-show.':cur.volunteer?'Thanks. Trust & Safety will follow up.':cur.path==='independent'?'Payment on hold. Trust & Safety will review it within 24h.':'Thanks. School staff will follow up.') : cur.direct ? `Thanks! Your session with ${cur.tutor} is confirmed` : cur.volunteer ? `Thanks! Added to ${cur.tutor}'s volunteer log` : cur.path==='independent' ? `Thanks! Your payment was released to ${cur.tutor}` : `Thanks! ${cur.tutor}'s ${+(cur.mins/60).toFixed(2)} hrs went to their teacher for sign-off`); },
 
-      tutorKicker: isSchool ? 'Tutor dashboard · School path' : s.myMode==='volunteer' ? 'Tutor dashboard · Independent · Volunteer' : 'Tutor dashboard · Independent · Paid',
-      myPaid: s.myMode==='paid', myVol: s.myMode==='volunteer',
-      myModes: [['Paid','paid'],['Volunteer','volunteer']].map(([label,k])=>({ label, on:s.myMode===k, onClick:()=>{ this.setState({ myMode:k }); this.flash(k==='volunteer'?'You now tutor as a volunteer. New bookings are free; booked sessions keep their price.':`You now tutor for pay at $${s.myRate}/hr through Stripe. Booked sessions stay free.`); } })),
+      tutorKicker: isSchool ? 'Tutor dashboard · School path' : 'Tutor dashboard · Independent',
+      myRateText: `$${s.myRate}/hr`, myPaidLabel: `Paid sessions · $${s.myRate}/hr`,
+      myVolOn:s.myVolOn, myPaidOn:s.myPaidOn, myDirect:s.myPaidOn && s.myDirect, myStripeOn:s.myStripeOn,
+      myStripeReady: s.myPaidOn && s.myStripeOn && s.myStripe==='ready', myStripeNotReady: s.myPaidOn && s.myStripeOn && s.myStripe!=='ready',
+      myStripeTag: s.myStripe==='ready' ? { label:'✓ Stripe ready', cls:'tag tag-accent-2' } : s.myStripe==='pending' ? { label:'⏳ Setting up', cls:'tag tag-neutral' } : { label:'Not set up', cls:'tag tag-neutral' },
+      myStripeNeedsSetup: s.myStripeOn && s.myStripe!=='ready', stripeSetupLabel: s.myStripe==='none' ? 'Start Stripe setup' : 'Finish setup (prototype)',
+      stripeSetup:()=>{ const nx = s.myStripe==='none' ? 'pending' : 'ready'; this.setState({ myStripe:nx }); this.flash(nx==='pending' ? 'Stripe setup started. Your parent gets an email to finish it.' : 'Stripe approved. Learners can now pay you through TierUp.'); },
+      toggleMyVol:()=>{ if(s.myVolOn && !s.myPaidOn) return this.flash('Keep at least one on. To stop tutoring for now, pause your profile.'); this.setState({ myVolOn:!s.myVolOn }); this.flash(s.myVolOn?'Volunteer sessions off for new bookings.':'Volunteer sessions on. Learners can book you for free.'); },
+      toggleMyPaid:()=>{ if(s.myPaidOn && !s.myVolOn) return this.flash('Keep at least one on. To stop tutoring for now, pause your profile.'); this.setState({ myPaidOn:!s.myPaidOn }); this.flash(s.myPaidOn?'Paid sessions off for new bookings. Booked ones keep their price.':`Paid sessions on at $${s.myRate}/hr.`); },
+      toggleMyDirect:()=>{ if(s.myDirect && !s.myStripeOn) return this.flash('Keep at least one way to get paid, or turn paid sessions off.'); this.setState({ myDirect:!s.myDirect }); },
+      toggleMyStripeOn:()=>{ if(s.myStripeOn && !s.myDirect) return this.flash('Keep at least one way to get paid, or turn paid sessions off.'); this.setState({ myStripeOn:!s.myStripeOn }); },
+      directText: `${s.directCount} direct sessions this month, paid between families.`, editPayInfo:()=>this.flash('Your parent edits payment instructions from their account (prototype)'),
       volHoursText: String(s.volHours), downloadVolLog:()=>this.flash('Volunteer log exported (PDF)'),
       volCompleted: s.volCompleted.map(c=>({ ...c, label: c.confirmed?'Confirmed':'Waiting for learner', cls: c.confirmed?'tag tag-accent-2':'tag tag-neutral' })),
       viewMyProfile:()=>this.openTutor('maya'), editMyProfile:()=>{ const k=this.onbKeys({ onbRole:'tutor', onbPath:P }); this.go('onb',{ onbRole:'tutor', onbPath:P, onb:k.indexOf('profile') }); },
@@ -3266,11 +3311,11 @@ class Component extends DCLogic {
       payoutSettings:()=>{ const k=this.onbKeys({ onbRole:'tutor', onbPath:'independent' }); this.go('onb',{ onbRole:'tutor', onbPath:'independent', onb:k.indexOf('rate') }); },
       earnedText: money(s.earned), earnedCount: `${s.indepCompleted.length+12} sessions`, heldText: `${money(s.held)} waiting for learners to confirm`, nextPayout: money(90),
       indepCompleted: s.indepCompleted.map(c=>({ ...c, earnText: money(c.earn), status: c.status==='paid'?'Paid out':'Held', cls: c.status==='paid'?'tag tag-accent-2':'tag tag-neutral' })),
-      indepSessions: s.indepSessions.map(x=>({ ...x, priceTag: s.myMode==='volunteer' ? 'Free' : x.price, whereText: x.meet ? '💻 Google Meet' : `📍 ${x.where}`, actionLabel: x.meet?'Join Meet':'Check in', action: x.meet ? ()=>this.join(x.meet) : ()=>this.flash(`Checked in at ${x.where}`) })),
-      tutorRequests: tReqs.map(r=>({ ...r, priceText: !r.price ? '' : s.myMode==='volunteer' ? ' · Free (volunteer)' : ` · ${r.price}`,
+      indepSessions: s.indepSessions.map(x=>({ ...x, priceTag: x.price, whereText: x.meet ? '💻 Google Meet' : `📍 ${x.where}`, actionLabel: x.meet?'Join Meet':'Check in', action: x.meet ? ()=>this.join(x.meet) : ()=>this.flash(`Checked in at ${x.where}`) })),
+      tutorRequests: tReqs.map(r=>({ ...r, priceText: r.type==='volunteer' ? ' · Free (volunteer)' : ` · ${r.price}`,
         accept:()=>{ const online=r.format==='Online';
           if(isSchool){ const ns={ id:'t'+Date.now(), student:r.student.split(' (')[0], subject:r.subject, when:r.when, where:r.format }; this.setState({ tutorRequests:{ ...s.tutorRequests, school:tReqs.filter(x=>x.id!==r.id) }, tutorSessions:[...s.tutorSessions, ns] }); this.flash(`Accepted. See you in ${r.format}.`); }
-          else { const vol=s.myMode==='volunteer'; const ns={ id:'i'+Date.now(), student:r.student.split(' (')[0], subject:r.subject, when:r.when, format: online?'Online':'In person', where: online?'Google Meet':r.format, meet: online?meetCode():null, price: vol?'Free':r.price }; this.setState({ tutorRequests:{ ...s.tutorRequests, independent:tReqs.filter(x=>x.id!==r.id) }, indepSessions:[...s.indepSessions, ns] }); this.flash(vol ? (online?`Accepted. A one-time Meet was created: ${ns.meet}`:`Accepted. Meet at ${r.format}.`) : online?`Accepted. Once the learner pays, a one-time Meet is created: ${ns.meet}`:`Accepted. Meet at ${r.format} once the learner pays.`); } },
+          else { const vol=r.type==='volunteer'; if(vol && !s.myVolOn) return this.flash('Turn on volunteer sessions to accept free requests.'); if(!vol && !s.myPaidOn) return this.flash('Turn on paid sessions to accept paid requests.'); const ns={ id:'i'+Date.now(), student:r.student.split(' (')[0], subject:r.subject, when:r.when, format: online?'Online':'In person', where: online?'Google Meet':r.format, meet: online?meetCode():null, price: vol?'Free':r.price }; this.setState({ tutorRequests:{ ...s.tutorRequests, independent:tReqs.filter(x=>x.id!==r.id) }, indepSessions:[...s.indepSessions, ns] }); this.flash(vol ? (online?`Accepted. A one-time Meet was created: ${ns.meet}`:`Accepted. Meet at ${r.format}.`) : online?`Accepted. Once the learner books and pays, a one-time Meet is created: ${ns.meet}`:`Accepted. Meet at ${r.format} once the learner books.`); } },
         pass:()=>this.setState({ tutorRequests:{ ...s.tutorRequests, [P]:tReqs.filter(x=>x.id!==r.id) } }) })),
       noTutorRequests: tReqs.length===0, reqCountText: isSchool ? `${tReqs.length} open · max 3 sessions/week · in person at school` : `${tReqs.length} open · online or at your libraries`,
 
@@ -3294,15 +3339,15 @@ class Component extends DCLogic {
       approvals: s.approvals.map(a=>({ ...a, consent: a.consent?'✓ Given':'Pending', consentCls: a.consent?'tag tag-accent':'tag tag-neutral', disabled:!a.consent, btnLabel: a.approved?'Revoke':'Approve', btnCls: a.approved?'btn btn-secondary':'btn btn-primary',
         profile: a.tid ? 'View profile' : 'Not finished', viewProfile:()=> a.tid ? this.openTutor(a.tid) : this.flash('This tutor hasn’t finished their profile yet'),
         toggle:()=>{ this.setState({ approvals:s.approvals.map(x=>x.id===a.id?{ ...x, approved:!x.approved }:x) }); this.flash(a.approved?'Approval revoked':`${a.name.split(' ·')[0]} approved for ${a.subject}`); } })),
-      idChecks: s.idChecks.map(a=>{ const vol=a.mode==='volunteer'; const ready=(vol||a.payout)&&a.google; return { ...a, modeText: vol?'Volunteer':'Paid', payoutText: vol?'Not needed':a.payout?'✓ Set':'Missing', googleText: a.google?'✓ Connected':'Not connected', pending: a.status==='pending',
-        statusText: a.status==='pending' ? 'ID pending' : a.status==='rejected' ? 'Rejected' : ready ? 'Verified · listed' : 'Verified · hidden until setup done',
+      idChecks: s.idChecks.map(a=>{ const ready=a.google; return { ...a, modeText: a.offers, payoutText: { none:'Not used', pending:'Setting up', ready:'✓ Ready' }[a.stripe], googleText: a.google?'✓ Connected':'Not connected', pending: a.status==='pending',
+        statusText: a.status==='pending' ? 'ID pending' : a.status==='rejected' ? 'Rejected' : ready ? 'Verified · listed' : 'Verified · listed for library sessions only',
         statusCls: a.status==='verified' && ready ? 'tag tag-accent-2' : a.status==='rejected' ? 'tag tag-outline' : 'tag tag-neutral',
-        verify:()=>{ this.setState({ idChecks:s.idChecks.map(x=>x.id===a.id?{ ...x, status:'verified' }:x) }); this.flash(ready?`${a.name.split(' ·')[0]} is verified and now listed`:`${a.name.split(' ·')[0]} is verified. Listed once setup is finished.`); },
+        verify:()=>{ this.setState({ idChecks:s.idChecks.map(x=>x.id===a.id?{ ...x, status:'verified' }:x) }); this.flash(ready?`${a.name.split(' ·')[0]} is verified and now listed`:`${a.name.split(' ·')[0]} is verified and listed for library sessions. Online needs Google.`); },
         reject:()=>{ this.setState({ idChecks:s.idChecks.map(x=>x.id===a.id?{ ...x, status:'rejected' }:x) }); this.flash('ID rejected. The tutor has been asked to retry.'); } }; }),
       rpt: reportDefs, reportStatus:s.reportStatus[P],
       rDismiss:()=>{ this.setState({ reportStatus:{ ...s.reportStatus, [P]:'Dismissed' } }); this.flash('Report dismissed'); }, rWarn:()=>{ this.setState({ reportStatus:{ ...s.reportStatus, [P]:'Warned' } }); this.flash('Warning sent'); },
       rPause:()=>{ this.setState({ reportStatus:{ ...s.reportStatus, [P]:'Tutor paused' } }); this.flash('Tutor paused and hidden everywhere'); }, rNotify:()=>this.flash(reportDefs.extraMsg),
-      logRows: pathSessions.filter(x=>!x.inquiry).map(x=>({ ...x, checkText: s.checkedIn.includes(x.id) ? '✓ Both' : '—', whereText: x.meet ? `${x.meet} · single-use` : `📍 ${x.where}`, payText: x.paid ? `${x.price} · ${x.status==='Done'?'released':'held'}` : x.volunteer ? 'Free · volunteer' : '—' })),
+      logRows: pathSessions.filter(x=>!x.inquiry).map(x=>({ ...x, checkText: s.checkedIn.includes(x.id) ? '✓ Both' : '—', whereText: x.meet ? `${x.meet} · single-use` : `📍 ${x.where}`, payText: x.paid ? `${x.price} · ${x.status==='Done'?'released':'held'}` : x.direct ? `Direct ${x.price} · $1 fee` : x.volunteer ? 'Free · volunteer' : '—' })),
       hasToast:!!s.toast, toast:s.toast,
     };
   }

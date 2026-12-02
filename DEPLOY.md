@@ -275,6 +275,23 @@ The `run.app` URL works for a pilot. For your own domain, use Cloud Run domain m
 available in `us-east4`, otherwise Firebase Hosting (rewrite to the Cloud Run service) or a global
 external load balancer. Then update `APP_URL`, the OAuth redirect URI and the Scheduler job URLs.
 
+## 13. The independent path (two switches)
+
+The independent path is off until you turn it on. It has two switches (decided 2026-12-02):
+
+1. **`INDEPENDENT_PATH=on`**: tutors can volunteer, and can be paid directly between families. It needs:
+   - TierUp's own Stripe account: `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `STRIPE_WEBHOOK_SECRET`
+     (the "Your account" webhook destination: `payment_intent.*` and `identity.verification_session.*`). Stripe
+     Identity runs the ID checks, and direct bookings charge the $1 booking fee here.
+   - `DATA_ENCRYPTION_KEY`: 32 random bytes as 64 hex characters (`openssl rand -hex 32`). It encrypts
+     direct-payment instructions. Keep it secret and never change it (a new key can't read old instructions).
+2. **`STRIPE_CONNECT=on`**: adds "Through TierUp, with Stripe" (Connect payouts to tutors). It needs
+   `STRIPE_CONNECT_WEBHOOK_SECRET` (the "Connected accounts" destination: `account.updated` and
+   `account.external_account.*`), and Vercel Pro (Hobby forbids commercial use).
+
+The app refuses to start in production if a switch is on without its settings. Production builds run the
+database migrations automatically (`vercel.json`).
+
 ## Launch check
 
 - [ ] Sign in with Google and with an email link on the live URL

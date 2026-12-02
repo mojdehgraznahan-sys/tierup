@@ -34,7 +34,7 @@ export function pathBanner(path: Path, schoolName?: string | null): { title: str
       }
     : {
         title: "Independent path",
-        text: "Free volunteers or paid tutors (via Stripe) · online on Google Meet or in person at a public library · ID-verified tutors",
+        text: "Free volunteers or paid tutors (directly or through TierUp) · online on Google Meet or in person at a public library · ID-verified tutors",
       };
 }
 

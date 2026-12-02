@@ -1,4 +1,4 @@
-// Pure rules for the independent (paid) path, shared by services, the UI and tests.
+// Pure rules for the independent path, shared by services, the UI and tests.
 // Money is always integer USD cents.
 
 /** Fee settings, from the environment so they're never scattered as constants. */
@@ -9,6 +9,8 @@ export type FeeConfig = {
   serviceFeeCents: number;
   /** Charged on instant (debit card) payouts, in percent. */
   instantPayoutFeePct: number;
+  /** TierUp's booking fee on direct-payment bookings, charged by card on TierUp's own Stripe account (per session). */
+  bookingFeeCents: number;
   minRateCents: number;
   maxRateCents: number;
 };
@@ -24,6 +26,7 @@ export function feeConfig(env: NodeJS.ProcessEnv = process.env): FeeConfig {
     platformFeePct: num(env.PLATFORM_FEE_PCT, 10),
     serviceFeeCents: Math.round(num(env.SERVICE_FEE_CENTS, 150)),
     instantPayoutFeePct: num(env.INSTANT_PAYOUT_FEE_PCT, 1.5),
+    bookingFeeCents: Math.round(num(env.BOOKING_FEE_CENTS, 100)),
     minRateCents: Math.round(num(env.RATE_MIN_CENTS, 1000)),
     maxRateCents: Math.round(num(env.RATE_MAX_CENTS, 15000)),
   };
@@ -55,12 +58,21 @@ export function priceFor(hourlyRateCents: number, minutes: SessionLength, fees: 
   };
 }
 
-// ─── Paid or volunteer ───────────────────────────────────────────────────────
-
-export type TeachingMode = "paid" | "volunteer";
+// ─── Offerings: volunteer, paid directly, paid with Stripe (FEATURE_SPEC 2026-12-02) ────
 
 /** A learner may hold this many upcoming free (volunteer) sessions at a time (decided 2026-12-01). */
 export const MAX_UPCOMING_FREE_SESSIONS = 1;
+
+/** What a tutor offers, as stored on IndependentTutorProfile. */
+export type Offerings = {
+  volunteerOn: boolean;
+  paidOn: boolean;
+  payDirectOn: boolean;
+  payStripeOn: boolean;
+  baseRateCents: number | null;
+  payoutAccountRef: string | null;
+  payoutsEnabled: boolean;
+};
 
 /**
  * Stripe can take this tutor's share: the connected account exists and transfers and payouts are active.
@@ -71,35 +83,119 @@ export function stripeReady(p: { payoutAccountRef: string | null; payoutsEnabled
   return !!p?.payoutAccountRef && !!p.payoutsEnabled;
 }
 
-export type Quote =
-  | { pricingMode: "volunteer"; rateCentsAtBooking: null; priceCents: null; serviceFeeCents: null; platformFeeCents: null; totalCents: 0 }
-  | { pricingMode: "paid"; rateCentsAtBooking: number; priceCents: number; serviceFeeCents: number; platformFeeCents: number; totalCents: number };
+export type StripeStatus = "none" | "pending" | "ready";
+
+/** FEATURE_SPEC §1: derived from the Stripe fields, so it can't drift from them. */
+export function stripeStatus(p: { payoutAccountRef: string | null; payoutsEnabled: boolean } | null | undefined): StripeStatus {
+  if (!p?.payoutAccountRef) return "none";
+  return p.payoutsEnabled ? "ready" : "pending";
+}
+
+/** Facts from outside the profile that decide what can be booked. */
+export type BookingContext = {
+  /** Payment instructions are on file (and not removed by Trust & Safety). */
+  hasInstructions: boolean;
+  /** STRIPE_CONNECT=on: paying through TierUp with Stripe is open at all. */
+  stripeConnect: boolean;
+};
 
 /**
- * FEATURE_SPEC §3 rules 1 and 3: the one place a session's price comes from, using the tutor's mode at
- * booking time. A volunteer session has no price at all; a paid one needs a rate and Stripe ready.
+ * What a learner can book with this tutor right now (FEATURE_SPEC §1 and §8 rule 3):
+ * - free (volunteer) when volunteering is on;
+ * - paid directly when paid and direct are on, with a rate and payment instructions on file;
+ * - paid through TierUp when paid and Stripe are on, with a rate, Stripe ready, and Stripe Connect open.
  */
-export function quote(
-  tutor: { mode: TeachingMode; baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean },
+export function bookableOptions(t: Offerings, ctx: BookingContext) {
+  const rate = !!t.baseRateCents;
+  return {
+    volunteer: t.volunteerOn,
+    direct: t.paidOn && t.payDirectOn && rate && ctx.hasInstructions,
+    stripe: t.paidOn && t.payStripeOn && rate && ctx.stripeConnect && stripeReady(t),
+  };
+}
+
+export const anyBookable = (o: ReturnType<typeof bookableOptions>) => o.volunteer || o.direct || o.stripe;
+
+/** FEATURE_SPEC §8 rule 4: why these offerings can't be saved, or null. */
+export function offeringsProblem(next: Pick<Offerings, "volunteerOn" | "paidOn" | "payDirectOn" | "payStripeOn" | "baseRateCents">, fees: FeeConfig = feeConfig()): string | null {
+  if (!next.volunteerOn && !next.paidOn) return "Keep at least one on. To stop tutoring for now, pause your profile.";
+  if (next.paidOn && !next.payDirectOn && !next.payStripeOn) return "Pick at least one way to get paid.";
+  if (next.paidOn) {
+    if (!next.baseRateCents) return "Set an hourly rate for paid sessions.";
+    return rateProblem(next.baseRateCents, fees);
+  }
+  return null;
+}
+
+export type BookingChoice = { sessionType: "volunteer" } | { sessionType: "paid"; payMethod: "direct" | "stripe" };
+
+export type BookingPrice = {
+  sessionType: "volunteer" | "paid";
+  payMethod: "none" | "direct" | "stripe";
+  rateCentsAtBooking: number | null;
+  /** The tutor's price for this length: paid through TierUp, or to the tutor's family directly. */
+  priceCents: number | null;
+  /** Stripe only: the learner's service fee and TierUp's cut. */
+  serviceFeeCents: number | null;
+  platformFeeCents: number | null;
+  /** Direct only: TierUp's booking fee. */
+  bookingFeeCents: number | null;
+  /** What's charged by card now, on TierUp's Stripe account: nothing, the $1 fee, or the price + service fee. */
+  chargeCents: number;
+};
+
+export class BookingNotOffered extends Error {}
+
+/**
+ * FEATURE_SPEC §8 rules 1–3: the one place a session's money comes from, using the tutor's offerings at booking
+ * time. Throws BookingNotOffered when the tutor doesn't offer that choice right now.
+ */
+export function priceBooking(
+  t: Offerings,
   subjectRateCents: number | null | undefined,
   minutes: SessionLength,
+  choice: BookingChoice,
+  ctx: BookingContext,
   fees: FeeConfig = feeConfig(),
-): Quote {
-  if (tutor.mode === "volunteer") {
-    return { pricingMode: "volunteer", rateCentsAtBooking: null, priceCents: null, serviceFeeCents: null, platformFeeCents: null, totalCents: 0 };
+): BookingPrice {
+  const can = bookableOptions(t, ctx);
+  if (choice.sessionType === "volunteer") {
+    if (!can.volunteer) throw new BookingNotOffered("This tutor isn't taking free sessions right now.");
+    return { sessionType: "volunteer", payMethod: "none", rateCentsAtBooking: null, priceCents: null, serviceFeeCents: null, platformFeeCents: null, bookingFeeCents: null, chargeCents: 0 };
   }
-  const rate = rateFor(tutor.baseRateCents, subjectRateCents);
-  if (!rate) throw new Error("This tutor hasn't set a rate.");
-  if (!stripeReady(tutor)) throw new Error("This tutor's Stripe payouts aren't set up.");
+  if (choice.payMethod === "direct" && !can.direct) throw new BookingNotOffered("This tutor can't be paid directly right now.");
+  if (choice.payMethod === "stripe" && !can.stripe) throw new BookingNotOffered("This tutor can't be paid through TierUp right now.");
+  const rate = rateFor(t.baseRateCents, subjectRateCents)!;
   const p = priceFor(rate, minutes, fees);
+  if (choice.payMethod === "direct") {
+    return {
+      sessionType: "paid",
+      payMethod: "direct",
+      rateCentsAtBooking: rate,
+      priceCents: p.priceCents,
+      serviceFeeCents: null,
+      platformFeeCents: null,
+      bookingFeeCents: fees.bookingFeeCents,
+      chargeCents: fees.bookingFeeCents,
+    };
+  }
   return {
-    pricingMode: "paid",
+    sessionType: "paid",
+    payMethod: "stripe",
     rateCentsAtBooking: rate,
     priceCents: p.priceCents,
     serviceFeeCents: p.serviceFeeCents,
     platformFeeCents: p.platformFeeCents,
-    totalCents: p.totalCents,
+    bookingFeeCents: null,
+    chargeCents: p.totalCents,
   };
+}
+
+/** "Free", "$18/hr" or "Free or $18/hr" (cards, profile). */
+export function offeringsPriceText(o: { volunteer: boolean; paid: boolean; rateCents: number | null }): string {
+  const paid = o.paid && o.rateCents ? `${dollars(o.rateCents)}/hr` : null;
+  if (o.volunteer && paid) return `Free or ${paid}`;
+  return paid ?? "Free";
 }
 
 /** A per-subject override wins over the base rate. */
@@ -155,15 +251,18 @@ export const US_STATES = [
 
 // ─── Independent tutor setup ─────────────────────────────────────────────────
 
-export type SetupStep = { key: "profile" | "rate" | "payout" | "id" | "consent"; label: string; done: boolean };
+export type SetupStep = { key: "profile" | "rate" | "instructions" | "id" | "consent"; label: string; done: boolean };
 
 /**
- * What an independent tutor still has to finish before learners can find them: a passed ID check, under 18
- * an approved parent consent and, when they tutor for pay, a rate and Stripe payouts. Volunteers need no
- * rate and no Stripe. Google is optional (TierUp's organizer hosts the Meets). Pausing is checked separately.
+ * What an independent tutor still has to finish: a passed ID check and, under 18, an approved parent consent
+ * (these decide listing), plus a rate when paid is on and payment instructions when they're paid directly (these
+ * decide which paid options learners see). Stripe is optional and never a setup step: the dashboard's "Get paid"
+ * row shows its status. Google is optional (TierUp's organizer hosts the Meets). Pausing is checked separately.
  */
 export function independentSetup(p: {
-  profile: { mode?: TeachingMode; baseRateCents: number | null; payoutsEnabled: boolean; idVerificationStatus: "pending" | "verified" | "failed" } | null;
+  profile: (Pick<Offerings, "paidOn" | "payDirectOn" | "baseRateCents"> & { idVerificationStatus: "pending" | "verified" | "failed" }) | null;
+  /** Direct-payment instructions are on file. Left out by callers that don't show that step. */
+  hasInstructions?: boolean;
   minor: boolean;
   consentApproved: boolean;
   /** The tutor profile (SPEC §3) is complete and not hidden. Left out by older callers: counted as done. */
@@ -171,21 +270,19 @@ export function independentSetup(p: {
 }): SetupStep[] {
   return [
     ...(p.profileListed === undefined ? [] : [{ key: "profile" as const, label: "Your profile", done: p.profileListed }]),
-    ...(p.profile?.mode === "volunteer"
-      ? []
-      : [
-          { key: "rate" as const, label: "Hourly rate", done: !!p.profile?.baseRateCents },
-          { key: "payout" as const, label: "Payout method", done: !!p.profile?.payoutsEnabled },
-        ]),
+    ...(p.profile?.paidOn ? [{ key: "rate" as const, label: "Hourly rate", done: !!p.profile.baseRateCents }] : []),
+    ...(p.profile?.paidOn && p.profile.payDirectOn && p.hasInstructions !== undefined
+      ? [{ key: "instructions" as const, label: "Payment instructions (from your parent)", done: p.hasInstructions }]
+      : []),
     { key: "id", label: "ID check", done: p.profile?.idVerificationStatus === "verified" },
     ...(p.minor ? [{ key: "consent" as const, label: "Parent consent", done: p.consentApproved }] : []),
   ];
 }
 
 /**
- * FEATURE_SPEC §1 "Listing": an independent tutor is listed only with a complete, unhidden profile, a passed
+ * FEATURE_SPEC §5 "Listing": an independent tutor is listed right away with a complete, unhidden profile, a passed
  * ID check, an approved parent consent if under 18, and not paused by Trust & Safety (pauses are per path).
- * Tutoring for pay also needs a rate and Stripe ready; volunteers need neither.
+ * Offerings and Stripe never affect listing; which sessions can be booked is bookableOptions().
  * (Google is optional: TierUp's organizer hosts the Meets. independentListedWhere() is the same rule as a query.)
  */
 export function isIndependentListed(
@@ -193,7 +290,7 @@ export function isIndependentListed(
     onboardedAt: Date | null;
     birthDate: Date | null;
     paths: { role: string; path: string }[];
-    independentTutor: { mode: TeachingMode; baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
+    independentTutor: { idVerificationStatus: string } | null;
     consent: { status: string } | null;
     tutorStatus: { pausedIndependent: boolean } | null;
     tutorProfiles: { path: string; completeness: number; hiddenAt: Date | null }[];
@@ -206,7 +303,6 @@ export function isIndependentListed(
     !!t.onboardedAt &&
     t.paths.some((x) => x.role === "tutor" && x.path === "independent") &&
     !!p &&
-    (p.mode === "volunteer" || (!!p.baseRateCents && stripeReady(p))) &&
     p.idVerificationStatus === "verified" &&
     (!isMinor(t.birthDate, now) || t.consent?.status === "approved") &&
     !t.tutorStatus?.pausedIndependent

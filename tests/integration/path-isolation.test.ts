@@ -149,7 +149,7 @@ describe("Trust & Safety sees only independent-path data", () => {
 
 describe("volunteer hours stay on the independent path (FEATURE_SPEC §3 rule 6)", () => {
   it("never show up in school staff's hours, session log or the tutor's school service hours", async () => {
-    await db.tutoringSession.update({ where: { id: w.ids.independent.past }, data: { pricingMode: "volunteer", status: "completed" } });
+    await db.tutoringSession.update({ where: { id: w.ids.independent.past }, data: { sessionType: "volunteer", status: "completed" } });
     await db.volunteerHourEntry.create({
       data: { tutorId: w.maya.id, sessionId: w.ids.independent.past, minutes: 60, source: "learner_confirmed", confirmedAt: new Date() },
     });

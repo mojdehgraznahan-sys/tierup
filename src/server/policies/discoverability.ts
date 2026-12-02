@@ -51,7 +51,7 @@ export function formatLabel(formats: Format[]): string {
 
 /**
  * The same rule as isIndependentListed(), as a query: Browse, Match, booking and request fan-out on
- * the independent path all use this. Volunteers need no rate and no Stripe; paid tutors need both.
+ * the independent path all use this.
  */
 export function independentListedWhere(now = new Date()): Prisma.UserWhereInput {
   return {
@@ -59,12 +59,8 @@ export function independentListedWhere(now = new Date()): Prisma.UserWhereInput 
     onboardedAt: { not: null },
     roles: { has: "tutor" },
     paths: { some: { role: "tutor", path: "independent" } },
-    independentTutor: {
-      is: {
-        idVerificationStatus: "verified",
-        OR: [{ mode: "volunteer" }, { mode: "paid", baseRateCents: { not: null }, payoutAccountRef: { not: null }, payoutsEnabled: true }],
-      },
-    },
+    // Offerings and Stripe never affect listing (FEATURE_SPEC §5); bookableOptions() decides what can be booked.
+    independentTutor: { is: { idVerificationStatus: "verified" } },
     AND: [
       { OR: [{ birthDate: { lte: adultCutoff(now) } }, { consent: { is: { status: "approved" } } }] },
       // Pauses are per path: only a Trust & Safety pause hides a tutor here.

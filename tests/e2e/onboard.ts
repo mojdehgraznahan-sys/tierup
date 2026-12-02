@@ -2,8 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Drives the sign-up wizard step by step, the way a person would (shared by the onboarding and volunteer specs).
 
-/** How to answer the wizard. `mode` is the independent tutor's "Paid or volunteer" choice (paid by default). */
-export type Answers = { role: "learner" | "tutor"; path: "school" | "independent"; mode?: "paid" | "volunteer" };
+/**
+ * How to answer the wizard. `paid` is the independent tutor's "How you'll tutor" choice: left out, they stay a
+ * volunteer only (the default); "direct" or "stripe" also turns on paid tutoring at $20/hr, paid that way.
+ */
+export type Answers = { role: "learner" | "tutor"; path: "school" | "independent"; paid?: "direct" | "stripe" };
 
 /** Set when the profile step showed as three short phone screens (1af). */
 let sawProfileScreens = false;
@@ -64,13 +67,15 @@ export async function fillStep(page: Page, a: Answers): Promise<string> {
     await main.locator("label.seg-opt", { hasText: "Both" }).click();
     await chip("Oakton Library").click();
     await chip("Evenings").click();
-  } else if (h2 === "Tutor for pay, or volunteer?") {
-    if (a.mode === "volunteer") {
-      await radioCard("Tutor for free").click();
-    } else {
-      await radioCard("Tutor for pay").click();
+  } else if (h2 === "How you'll tutor") {
+    // Volunteer tutoring is ticked by default.
+    if (a.paid) {
+      await radioCard("Paid tutoring").click();
       await page.getByLabel("Hourly rate (USD)").fill("20");
-      await radioCard("Bank account").click();
+      if (a.paid === "stripe") {
+        await radioCard("Through TierUp, with Stripe").click();
+        await radioCard("Directly, parent to parent").click(); // off: Stripe only
+      }
     }
   } else if (h2 === "Parent or guardian consent") {
     await page.getByLabel("Parent email").fill(`parent.${Date.now()}@gmail.test`);
@@ -90,7 +95,7 @@ export async function onboard(page: Page, a: Answers) {
     await page.getByRole("button", { name: /^(Next|Finish|Save profile & continue)/ }).click();
     // Either the next step's heading or a new page.
     await expect
-      .poll(async () => new URL(page.url()).pathname !== "/onboarding" || (await page.locator("main h2").first().innerText().catch(() => "")) !== h2, {
+      .poll(async () => new URL(page.url()).pathname !== "/onboarding" || (await page.locator("main h2").first().innerText({ timeout: 1000 }).catch(() => "")) !== h2, {
         // The dev server compiles each page the first time it's opened, which is slow while other tests run.
         timeout: 45_000,
       })

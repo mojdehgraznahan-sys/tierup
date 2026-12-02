@@ -76,9 +76,12 @@ export const onboardingSchema = z
     // Independent, "Where & when": how they meet, and the libraries (tutors: where they meet; learners: near them).
     meet: z.enum(["online", "in_person", "both"]).optional(),
     libraryIds: z.array(z.string().min(1)).max(30).default([]),
-    // Independent tutors, "Paid or volunteer". Paid: a rate and payout choice (the Stripe account itself is
-    // set up after sign-up). Volunteer: no rate and no Stripe.
-    mode: z.enum(["paid", "volunteer"]).default("paid"),
+    // Independent tutors, "How you tutor" (FEATURE_SPEC 2026-12-02): volunteering (on by default) and/or paid
+    // tutoring with a rate, paid directly (default) and/or through TierUp with Stripe (set up after sign-up).
+    volunteerOn: z.boolean().default(true),
+    paidOn: z.boolean().default(false),
+    payDirectOn: z.boolean().default(true),
+    payStripeOn: z.boolean().default(false),
     rateCents: z.number().int().optional(),
     payoutProvider: z.enum(["stripe_bank", "debit_instant"]).optional(),
     payoutSchedule: z.enum(["weekly", "biweekly", "monthly"]).optional(),
@@ -103,7 +106,11 @@ export const onboardingSchema = z
       if (v.role === "tutor" && v.meet !== "online" && v.libraryIds.length === 0) {
         ctx.addIssue({ code: "custom", path: ["libraryIds"], message: "Pick at least one library where you'll meet" });
       }
-      if (v.role === "tutor" && v.mode === "paid" && v.rateCents == null) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Set your hourly rate" });
+      if (v.role === "tutor") {
+        if (!v.volunteerOn && !v.paidOn) ctx.addIssue({ code: "custom", path: ["volunteerOn"], message: "Turn on volunteer or paid tutoring." });
+        if (v.paidOn && !v.payDirectOn && !v.payStripeOn) ctx.addIssue({ code: "custom", path: ["payDirectOn"], message: "Pick at least one way to get paid." });
+        if (v.paidOn && v.rateCents == null) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Set your hourly rate" });
+      }
     }
     if (v.role === "tutor" && v.path === "school") {
       const missing = v.subjectKeys.filter((k) => !v.endorsements[k]);

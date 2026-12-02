@@ -96,19 +96,69 @@ export function parentConsentEmail(opts: {
 
 /** Under-18 independent tutors: the parent or guardian sets up and holds the payout account. */
 export function parentPayoutEmail(opts: { to: string; studentName: string; url: string }): Email {
-  return build(opts.to, `Set up ${opts.studentName}'s payout account`, {
+  return build(opts.to, `Stripe setup started: ${opts.studentName}'s payout account`, {
     kicker: "Payouts",
     title: `Set up where ${opts.studentName}'s pay goes`,
     paragraphs: [
-      `${opts.studentName} is tutoring for pay on TierUp. Because they're under 18, their earnings go to an account you hold.`,
+      `${opts.studentName} wants to be paid through TierUp, with Stripe. Because they're under 18, Stripe requires the account to be yours, as their parent or guardian.`,
       "You'll add a bank account or debit card with Stripe, our payment provider. TierUp never sees or stores the bank or card details.",
+      `Nothing is blocked meanwhile: ${opts.studentName} can still volunteer, and be paid directly if you've added payment instructions.`,
     ],
     cta: { label: "Set up the payout account", url: opts.url },
   });
 }
 
+/** Stripe finished: the tutor can now be paid through TierUp. */
+export function stripeApprovedEmail(opts: { to: string; url: string }): Email {
+  return build(opts.to, "Stripe approved: learners can pay you through TierUp", {
+    kicker: "Payouts",
+    title: "You can be paid through TierUp now",
+    paragraphs: [
+      "Stripe approved your payout account. Learners now see \"Through TierUp\" when they book a paid session with you.",
+      "Payments are held until the session happens, then paid out on your payout schedule after TierUp's fee.",
+    ],
+    cta: { label: "Open dashboard", url: opts.url },
+  });
+}
+
+/** An under-18 tutor turned on direct payment: their parent adds the payment instructions. */
+export function parentInstructionsEmail(opts: { to: string; studentName: string; url: string }): Email {
+  return build(opts.to, `Add payment instructions for ${opts.studentName}'s paid sessions`, {
+    kicker: "Direct payments",
+    title: `${opts.studentName} can be paid directly`,
+    paragraphs: [
+      `${opts.studentName} turned on paid tutoring, paid directly between families. Tell learners' families how to pay you, for example Venmo @parent-name, Zelle, or cash at the session.`,
+      "Use your own account: payments go parent to parent, never to a teen's account. The instructions are shared only with a learner's parent after a paid booking, never on the profile or in chat. TierUp doesn't handle or refund direct payments.",
+    ],
+    cta: { label: "Add payment instructions", url: opts.url },
+  });
+}
+
 /** Under-18 learners: the parent approves and pays for each independent session. */
-export function parentPaymentEmail(opts: { to: string; studentName: string; tutorName: string; subjectName: string; when: string; total: string; url: string }): Email {
+export function parentPaymentEmail(opts: {
+  to: string;
+  studentName: string;
+  tutorName: string;
+  subjectName: string;
+  when: string;
+  total: string;
+  url: string;
+  /** Paid directly between families: the price goes to the tutor's family; only TierUp's booking fee (total) is paid here. */
+  direct?: { priceText: string } | null;
+}): Email {
+  if (opts.direct) {
+    return build(opts.to, `Approve ${opts.studentName}'s tutoring session`, {
+      kicker: "Approve a booking",
+      title: `${opts.studentName} wants to book a session`,
+      paragraphs: [
+        `${opts.subjectName} with ${opts.tutorName}, ${opts.when}.`,
+        `${opts.studentName} chose to pay ${opts.tutorName}'s family directly: ${opts.direct.priceText} (Venmo, Zelle or cash), plus a ${opts.total} TierUp booking fee by card now.`,
+        `After you approve and pay the booking fee, you'll see ${opts.tutorName}'s family's payment instructions. TierUp doesn't handle or refund direct payments. The booking fee is refunded if you cancel 24 hours or more before.`,
+        "The time is held for you for up to 12 hours. If you didn't expect this, you can ignore this email and the time will be released.",
+      ],
+      cta: { label: `Review and pay the ${opts.total} booking fee`, url: opts.url },
+    });
+  }
   return build(opts.to, `Approve ${opts.studentName}'s tutoring session (${opts.total})`, {
     kicker: "Approve a payment",
     title: `${opts.studentName} wants to book a session`,
@@ -247,9 +297,24 @@ export function paidBookingEmail(opts: {
   /** Library sessions: the library's name and a Google Maps link. */
   place?: { name: string; directionsUrl: string } | null;
   url: string;
+  /**
+   * Paid directly between families: the price, TierUp's booking fee, and (for the payer only) the tutor's family's
+   * payment instructions. `parentPays`: the learner is under 18, so the instructions went to their parent.
+   */
+  direct?: { price: string; fee: string; instructions: string | null; parentPays: boolean } | null;
 }): Email {
-  const free = opts.amount === null;
-  const head = free
+  const free = opts.amount === null && !opts.direct;
+  const d = opts.direct;
+  const directMoney = d
+    ? {
+        learner: d.parentPays
+          ? `Pay directly · ${d.price} to ${opts.otherName}'s family. Your parent paid the ${d.fee} booking fee and has the payment instructions.`
+          : `Pay directly · ${d.price} to ${opts.otherName}'s family. ✓ ${d.fee} booking fee paid. TierUp doesn't handle or refund direct payments.`,
+        tutor: `Paid directly · ${d.price} from ${opts.otherName}'s family, as arranged between your families. TierUp doesn't handle this payment.`,
+        parent: `Pay directly · ${d.price} to ${opts.otherName}'s family. ✓ ${d.fee} booking fee paid. TierUp doesn't handle or refund direct payments.`,
+      }[opts.audience]
+    : null;
+  const head = free || d
     ? {
         learner: { subject: `Booked: ${opts.subject} with ${opts.otherName}`, title: `You're booked with ${opts.otherName}`, money: `Free · volunteer. ${opts.otherName} volunteers their time, so there's nothing to pay.` },
         tutor: { subject: `New booking: ${opts.subject} with ${opts.otherName}`, title: `${opts.otherName} booked you`, money: "Free · volunteer. Once the learner confirms it happened, it goes into your volunteer log." },
@@ -275,8 +340,13 @@ export function paidBookingEmail(opts: {
         : opts.meetUrl
           ? [`Private Google Meet: ${opts.meetUrl}`, "It opens 10 minutes before the start, only works for this session, and expires when it ends."]
           : []),
-      head.money,
-      free ? "Please cancel at least 24 hours ahead if you can't make it." : "Free cancellation up to 24 hours before the start.",
+      directMoney ?? head.money,
+      ...(d?.instructions ? [`How to pay ${opts.otherName}'s family: ${d.instructions}`] : []),
+      d
+        ? "Free cancellation up to 24 hours before, and the booking fee is refunded."
+        : free
+          ? "Please cancel at least 24 hours ahead if you can't make it."
+          : "Free cancellation up to 24 hours before the start.",
     ],
     cta: opts.audience === "parent" ? undefined : { label: "Go to session", url: opts.url },
   });

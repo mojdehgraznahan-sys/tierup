@@ -136,13 +136,14 @@ export function RequestForm({ groups, defaultSubjectId, independent = false }: {
   const [subjectId, setSubjectId] = useState(defaultSubjectId ?? "");
   const [description, setDescription] = useState("");
   const [meetPref, setMeetPref] = useState<"online" | "library" | "either">("either");
+  const [wants, setWants] = useState<"free" | "paid" | "either">("either");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const submit = () =>
     startTransition(async () => {
       setError(null);
-      const result = await postRequestAction({ subjectId, description, ...(independent ? { meetPref } : {}) });
+      const result = await postRequestAction({ subjectId, description, ...(independent ? { meetPref, wants } : {}) });
       if (!result.ok) return setError(result.error);
       flash(result.toast);
       setDescription("");
@@ -193,6 +194,27 @@ export function RequestForm({ groups, defaultSubjectId, independent = false }: {
             ).map(([value, label]) => (
               <label key={value} className="seg-opt">
                 <input type="radio" name="req-meet" checked={meetPref === value} onChange={() => setMeetPref(value)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      {independent && (
+        <div className="field">
+          <span className="field-label" id="req-wants">
+            Free or paid
+          </span>
+          <div className="seg self-start" role="radiogroup" aria-labelledby="req-wants">
+            {(
+              [
+                ["free", "Free (volunteer)"],
+                ["paid", "Paid"],
+                ["either", "Either"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="seg-opt">
+                <input type="radio" name="req-wants" checked={wants === value} onChange={() => setWants(value)} />
                 {label}
               </label>
             ))}

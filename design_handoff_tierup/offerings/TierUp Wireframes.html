@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TierUp wireframes: school path, independent path, paid or volunteer</title>
+<title>TierUp wireframes: school path, independent path (volunteer, paid directly, Stripe)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap">
 <style>
 /* Industry — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
@@ -779,7 +779,7 @@ a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
 
 <section class="dv-turn" id="t2">
 <div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Two paths: school-connected and independent</span></div>
-<p class="dv-intro">Everyone picks a path at sign-up. <b>School</b> works as in round 1: in person at school, teachers approve tutors, sessions are free, and tutors earn service hours. <b>Independent</b> needs no school and no teacher approval. Tutors create a profile, then choose to <b>tutor for pay</b> (hourly rate, Stripe payments and payouts) or <b>volunteer</b> for free (group 05). Learners pay at booking for paid tutors, and sessions happen <b>online on Google Meet or in person at a public library</b>. Pink tags mark the independent path. Safety still applies on both paths: ID check, parent consent for under-18s, the report button, and a trust &amp; safety team in place of school staff.</p>
+<p class="dv-intro">Everyone picks a path at sign-up. <b>School</b> works as in round 1: in person at school, teachers approve tutors, sessions are free, and tutors earn service hours. <b>Independent</b> needs no school and no teacher approval. Tutors create a profile, start as <b>volunteers</b>, and can add <b>paid tutoring</b> with an hourly rate, paid <b>directly between families</b> or <b>through TierUp with Stripe</b> (group 05). Stripe is optional and never blocks the other two. Learners pay at booking for paid sessions, and sessions happen <b>online on Google Meet or in person at a public library</b>. Pink tags mark the independent path. Safety still applies on both paths: ID check, parent consent for under-18s, the report button, and a trust &amp; safety team in place of school staff.</p>
 
 <h3 class="dv-grp">Choose your path<span>01</span></h3>
 <div class="dv-opts">
@@ -791,7 +791,7 @@ a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
 <div class="col" style="padding:18px 22px 6px;gap:4px"><div class="h" style="font-size:22px">How do you want to tutor?</div><span class="mu">You can add the other path later in Settings.</span></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 22px">
 <label class="bx col" style="padding:14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="k">School-connected</span><input type="radio" name="path2a" aria-label="School-connected path"></div><div class="h" style="font-size:17px">Through my school</div><span class="mu">✓ Teacher approves each subject<br>✓ Free sessions<br>✓ Earn service hours<br>✓ In person at school</span><span class="tag tag-accent" style="align-self:flex-start">Needs a participating school</span></label>
-<label class="bx col" style="padding:14px;gap:6px;border-color:var(--color-accent-2)"><div class="row" style="justify-content:space-between"><span class="k">Independent</span><input type="radio" name="path2a" checked aria-label="Independent path"></div><div class="h" style="font-size:17px">On my own</div><span class="mu">✓ No teacher approval<br>✓ Tutor for pay or volunteer<br>✓ Paid through Stripe, or free as a volunteer<br>✓ Online (Google Meet) or a local library</span><span class="tag tag-accent-2" style="align-self:flex-start">Any school, or none</span></label></div>
+<label class="bx col" style="padding:14px;gap:6px;border-color:var(--color-accent-2)"><div class="row" style="justify-content:space-between"><span class="k">Independent</span><input type="radio" name="path2a" checked aria-label="Independent path"></div><div class="h" style="font-size:17px">On my own</div><span class="mu">✓ No teacher approval<br>✓ Volunteer, or add an hourly rate<br>✓ Paid directly or through Stripe<br>✓ Online (Google Meet) or a local library</span><span class="tag tag-accent-2" style="align-self:flex-start">Any school, or none</span></label></div>
 <div class="row" style="padding:8px 22px 18px;justify-content:space-between"><span class="n">Learners get the same choice: free school tutors, or paid independent ones</span><button type="button" class="btn btn-primary">Continue</button></div>
 </div></div></div>
 
@@ -806,7 +806,7 @@ a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
 <div class="dv-card blueprint" style="width:210px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
 <div class="wf-sb"><span>Steps ahead</span><span></span></div>
 <div class="col" style="padding:10px 14px 14px;gap:8px"><div class="k">School path</div><span class="mu">School → Subjects → <b>Your profile</b> → Availability at school → Parent consent → Teacher approval</span>
-<div class="k" style="margin-top:4px">Independent path</div><span>Subjects → <b>Your profile</b> → <b>Where &amp; when</b> (Meet and/or libraries) → <b>Paid or volunteer</b> → ID check → Parent consent (under 18)</span>
+<div class="k" style="margin-top:4px">Independent path</div><span>Subjects → <b>Your profile</b> → <b>Where &amp; when</b> (Meet and/or libraries) → <b>How you tutor</b> (volunteer, paid or both) → ID check → Parent consent (under 18)</span>
 <span class="n">No school or teacher step on the independent path</span></div></div></div>
 </div></div>
 
@@ -962,46 +962,45 @@ a{color:var(--color-accent-700)}a:hover{color:var(--color-accent-800)}
 </div></div></div>
 </div>
 
-<h3 class="dv-grp">Paid or volunteer (independent tutors)<span>05</span></h3>
+<h3 class="dv-grp">Volunteer, paid directly, or paid with Stripe<span>05</span></h3>
 <div class="dv-opts">
-<div class="dv-opt" id="2n"><div class="dv-olabel"><a class="dv-oid" href="#2n">2n</a>Onboarding step "Paid or volunteer": the choice comes first, and Stripe setup appears only for paid</div>
+<div class="dv-opt" id="2n"><div class="dv-olabel"><a class="dv-oid" href="#2n">2n</a>Onboarding "How you tutor": volunteer is on by default; paid is optional, with two separate ways to get paid</div>
 <div class="dv-card blueprint" style="width:560px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
-<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/join/tutor/mode</span></div>
-<div class="col" style="padding:16px 18px;gap:10px"><div class="k">Step 6 · Paid or volunteer</div><div class="h" style="font-size:20px">Tutor for pay, or volunteer?</div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-<label class="bx col" style="gap:5px;border-color:var(--color-accent-2)"><div class="row" style="justify-content:space-between"><span class="tag tag-accent-2">Paid · Stripe</span><input type="radio" name="m2n" checked aria-label="Tutor for pay"></div><b>Tutor for pay</b><span class="mu">Rate from $10/hr. Learners pay by card through Stripe. Payouts to bank or debit card.</span></label>
-<label class="bx col" style="gap:5px"><div class="row" style="justify-content:space-between"><span class="tag tag-neutral">Volunteer · Free</span><input type="radio" name="m2n" aria-label="Volunteer"></div><b>Volunteer</b><span class="mu">No rate, no payouts. A volunteer-hours log you can download.</span></label></div>
-<div class="bx col" style="gap:6px;background:var(--color-neutral-100)"><div class="row"><div class="field" style="width:110px"><label for="r2n">Rate / hr</label><input id="r2n" class="input" style="min-height:26px;font-size:11px" value="$25"></div><span class="mu">You receive $22.50 per hour after TierUp's 10% fee</span></div>
-<div class="row" style="justify-content:space-between"><span class="mu">Payouts: Bank ••4821 · weekly</span><button type="button" class="btn btn-primary">Set up payouts with Stripe</button></div></div>
-<span class="n">Shown only when "Tutor for pay" is picked. Stripe holds bank details; TierUp never stores them. Both choices still need the ID check.</span>
-<div class="row" style="justify-content:space-between"><button type="button" class="btn btn-ghost">← Back</button><button type="button" class="btn btn-primary">Next</button></div></div>
+<div class="wf-top"><i></i><i></i><i></i><span>tierup.app/join/tutor/how</span></div>
+<div class="col" style="padding:16px 18px;gap:9px"><div class="k">Step 6 · How you tutor</div><div class="h" style="font-size:20px">How you'll tutor</div>
+<label class="bx row" style="border-color:var(--color-accent-2);align-items:flex-start"><input type="checkbox" checked aria-label="Volunteer tutoring"><span class="col" style="gap:2px"><span class="row"><b>Volunteer tutoring</b><span class="tag tag-accent-2">On by default</span></span><span class="mu">Free for learners. Volunteer-hours log you can download.</span></span></label>
+<label class="bx row" style="align-items:flex-start"><input type="checkbox" checked aria-label="Paid tutoring"><span class="col" style="gap:2px"><span class="row"><b>Paid tutoring</b><span class="tag tag-neutral">Optional</span></span><span class="mu">An hourly rate on your profile, like a summer tutoring job.</span></span></label>
+<div class="bx col" style="gap:7px;margin-left:22px"><div class="row"><div class="field" style="width:100px"><label for="r2n">Rate / hr</label><input id="r2n" class="input" style="min-height:26px;font-size:11px" value="$25"></div><span class="k" style="margin-left:6px">Get paid (one or both)</span></div>
+<label class="row" style="align-items:flex-start"><input type="checkbox" checked aria-label="Directly"><span class="col" style="gap:1px"><b>Directly, parent to parent</b><span class="mu">Venmo, Zelle or cash. No setup. Learner pays TierUp a $1 booking fee.</span></span></label>
+<label class="row" style="align-items:flex-start"><input type="checkbox" aria-label="Stripe"><span class="col" style="gap:1px"><b>Through TierUp with Stripe</b> <span class="mu">Optional. Held until the session, refunds, bank payouts. Under 18: parent owns the account.</span></span></label>
+<div class="row" style="justify-content:space-between"><span class="mu">⏳ Stripe setup in progress</span><button type="button" class="btn btn-secondary">Start Stripe setup</button></div></div>
+<span class="n">Stripe approval can take days, so it runs in the background and never blocks volunteer or direct sessions. At least one offering stays on.</span></div>
 </div></div></div>
 
-<div class="dv-opt" id="2o"><div class="dv-olabel"><a class="dv-oid" href="#2o">2o</a>Learner side: a volunteer's card and booking with no payment step</div>
+<div class="dv-opt" id="2o"><div class="dv-olabel"><a class="dv-oid" href="#2o">2o</a>Learner booking with a tutor who offers everything: session type, then how to pay</div>
 <div class="row" style="gap:14px;align-items:flex-start">
 <div class="dv-card blueprint" style="width:250px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
-<div class="col" style="padding:14px;gap:8px"><div class="k">Browse · Independent</div>
-<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Rosa L.</b><span class="mu">12th · Fairfax, VA</span></div><b style="margin-left:auto">Free</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span><span class="tag tag-accent-2">Volunteer</span></div><span class="mu">Spanish III · Online</span></div>
-<div class="bx col" style="gap:5px"><div class="row"><div class="av"></div><div class="col" style="gap:1px"><b>Arun K.</b><span class="mu">College · Oakton, VA</span></div><b style="margin-left:auto">$18/hr</b></div><div class="row" style="gap:4px"><span class="tag tag-accent-2">ID-verified</span></div><span class="mu">Physics · Online + library</span></div>
-<span class="n">Price filter adds "Free (volunteers) only"</span></div></div></div>
+<div class="wf-sb"><span>Book with Arun</span><span>✕</span></div>
+<div class="col" style="padding:12px 14px;gap:8px"><div class="k">Session type</div><span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 8px">Free (volunteer)</span><span class="seg-opt" style="padding:4px 8px;background:var(--color-accent-2-700);color:var(--color-bg)">Paid · $18/hr</span></span>
+<div class="k">How you'll pay</div><span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 8px">Through TierUp</span><span class="seg-opt" style="padding:4px 8px;background:var(--color-accent-2-700);color:var(--color-bg)">Directly</span></span>
+<div class="row" style="justify-content:space-between"><span class="mu">60 min, paid to Arun's family</span><span>$18.00</span></div><div class="row" style="justify-content:space-between"><span class="mu">TierUp booking fee (now)</span><span>$1.00</span></div>
+<label class="row"><input type="checkbox" aria-label="Understand"><span class="mu" style="font-size:10px">My parent and I understand the payment is between our families.</span></label>
+<button type="button" class="btn btn-primary btn-block">Pay $1.00 booking fee &amp; book</button></div></div></div>
 <div class="dv-card blueprint" style="width:250px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
-<div class="wf-sb"><span>Book with Rosa</span><span>✕</span></div>
-<div class="col" style="padding:12px 14px;gap:8px"><b>Tue Oct 20 · 7:00 pm · 60 min</b><span class="mu">Spanish III · Google Meet</span>
-<div class="bx" style="background:var(--color-accent-2-100)"><b>Free.</b> <span class="mu">Rosa volunteers her time, so there's nothing to pay.</span></div>
-<span class="mu" style="font-size:10px">Your parent gets a notification. The Meet link is created when you book.</span>
-<button type="button" class="btn btn-primary btn-block">Confirm booking</button></div></div></div>
+<div class="wf-sb"><span>9:41</span><span>▮▮▮</span></div>
+<div class="col" style="padding:8px 14px 14px;gap:8px"><div class="row" style="gap:4px"><span class="tag tag-accent-2">Pay directly · $18.00</span><span class="tag tag-neutral">✓ $1 fee paid</span></div><div class="h" style="font-size:18px">You're booked with Arun</div>
+<div class="bx" style="background:var(--color-accent-2-100)"><span class="mu">Arun's family's payment instructions were sent to your parent. TierUp doesn't handle or refund this payment.</span></div>
+<span class="n">Instructions never appear on the profile or in chat; the chat filter still blocks payment handles</span></div></div></div>
 </div></div>
 
-<div class="dv-opt" id="2p"><div class="dv-olabel"><a class="dv-oid" href="#2p">2p</a>Volunteer dashboard: a volunteer-hours log in place of earnings, with a Paid / Volunteer switch</div>
-<div class="dv-card blueprint" style="width:540px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
+<div class="dv-opt" id="2p"><div class="dv-olabel"><a class="dv-oid" href="#2p">2p</a>Tutor dashboard: independent switches for volunteer and paid, and for each way to get paid</div>
+<div class="dv-card blueprint" style="width:560px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div class="wf">
 <div class="wf-top"><i></i><i></i><i></i><span>tierup.app/tutor</span></div>
-<div class="row" style="padding:12px 18px 0;gap:10px"><span class="mu">You teach as</span><span class="seg" style="font-size:10px"><span class="seg-opt" style="padding:4px 8px">Paid</span><span class="seg-opt" style="padding:4px 8px;background:var(--color-accent-2-700);color:var(--color-bg)">Volunteer</span></span><span class="mu">Changes new bookings only</span></div>
+<div class="bx col" style="margin:12px 18px 0;gap:6px"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="k">You offer</span><label class="row"><input type="checkbox" checked aria-label="Volunteer">Volunteer (free)</label><label class="row"><input type="checkbox" checked aria-label="Paid">Paid · $25/hr</label></div>
+<div class="row" style="gap:14px;flex-wrap:wrap;border-top:1px solid var(--color-divider);padding-top:6px"><span class="k">Get paid</span><label class="row"><input type="checkbox" checked aria-label="Direct">Directly</label><label class="row"><input type="checkbox" checked aria-label="Stripe">Stripe</label><span class="tag tag-neutral">⏳ Setting up</span></div></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 18px 18px">
-<div class="bx col" style="gap:6px"><div class="row" style="justify-content:space-between"><div class="k">Volunteer hours</div><a>Download PDF</a></div><div class="row" style="align-items:baseline"><div class="h" style="font-size:34px">6.5</div><span class="mu">hrs confirmed</span></div>
-<div class="row" style="justify-content:space-between"><span>SAT Math · Sam W.</span><span class="tag tag-accent-2">1h ✓</span></div><div class="row" style="justify-content:space-between"><span>Algebra II · Kai N.</span><span class="tag tag-neutral">Waiting</span></div>
-<span class="mu" style="font-size:10px">Kept by TierUp, confirmed by learners. Not teacher-signed.</span></div>
-<div class="bx col" style="gap:6px"><div class="k">Today</div><div class="row" style="justify-content:space-between"><b>7:00 Jamie · Algebra II</b><span class="tag tag-accent-2">Free</span></div><div class="row" style="justify-content:space-between"><span class="mu" style="font:10px ui-monospace,monospace">meet.google.com/hkt-pwmz-qra</span><button type="button" class="btn btn-primary">Join Meet</button></div></div></div>
-<div class="row" style="padding:0 18px 16px"><span class="n">Volunteer hours are separate from school service hours, which only teachers sign off on the school path</span></div>
+<div class="bx col" style="gap:6px"><div class="row" style="justify-content:space-between"><div class="k">Volunteer hours</div><a>PDF</a></div><div class="h" style="font-size:30px">6.5</div><span class="mu">confirmed by learners · not teacher-signed</span></div>
+<div class="bx col" style="gap:6px"><div class="k">Paid sessions · Oct</div><div class="bx" style="border-style:dashed"><span class="mu">Stripe · ⏳ setting up. Until it's approved, learners can book you free or pay you directly.</span></div><b>Paid directly</b><span class="mu">4 sessions · paid between families · $1 TierUp fee each (paid by learners)</span></div></div>
 </div></div></div>
 </div>
 

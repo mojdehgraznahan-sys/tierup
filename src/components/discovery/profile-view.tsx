@@ -34,7 +34,9 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
                 {school ? (
                   <Tag tone="accent">{p.endorsers.length ? `Approved by ${p.endorsers.join(", ")}` : "Teacher-approved"}</Tag>
                 ) : (
-                  <Tag tone="accent-2">{(p.idVerified ? "ID-verified" : "ID check pending") + (p.volunteer ? " · Volunteer" : "")}</Tag>
+                  <Tag tone="accent-2">
+                    {(p.idVerified ? "ID-verified" : "ID check pending") + (p.volunteer ? (p.paid ? " · Volunteer + paid" : " · Volunteer") : "")}
+                  </Tag>
                 )}
                 <Tag tone="neutral">{ratingText(p.rating)}</Tag>
               </div>
@@ -67,17 +69,27 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
           )}
 
           <section>
-            <h2 className="kicker m-0">{school || p.volunteer ? "Subjects" : "Subjects & rates"}</h2>
+            <h2 className="kicker m-0">{school || !p.paid ? "Subjects" : "Subjects & rates"}</h2>
             <div className="mt-2 flex flex-wrap gap-2">
               {p.subjects.map((s) => (
                 <Tag key={s.id} tone="outline" className="px-3 py-1 text-[13px]">
                   {s.name}
-                  {s.rateCents !== null && !p.volunteer && ` · ${perHour(s.rateCents)}`}
+                  {s.rateCents !== null && p.paid && ` · ${p.volunteer ? "Free or " : ""}${perHour(s.rateCents)}`}
                 </Tag>
               ))}
               {p.subjects.length === 0 && <span className="muted text-sm">{school ? "No approved subjects yet." : "No subjects yet."}</span>}
             </div>
           </section>
+
+          {!school && p.paid && (p.payWays.direct || p.payWays.stripe) && (
+            <section>
+              <h2 className="kicker m-0">Paid sessions: how you can pay</h2>
+              <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-sm">
+                {p.payWays.direct && <li>💵 Directly, parent to parent, plus a $1 TierUp booking fee</li>}
+                {p.payWays.stripe && <li>💳 Through TierUp, with Stripe (card, Google Pay or Apple Pay)</li>}
+              </ul>
+            </section>
+          )}
 
           <section>
             <h2 className="kicker m-0">Where we&apos;ll meet</h2>
@@ -117,8 +129,8 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
 }
 
 /**
- * The booking box's heading line: "Free · 45 min · in person at Lincoln HS", "$X/hr · 30 or 60 min", or for a
- * volunteer "Free · Volunteer · 30 or 60 min · Online".
+ * The booking box's heading line: "Free · 45 min · in person at Lincoln HS" (school), or on the independent path
+ * "Free · Volunteer · 30 or 60 min", "$X/hr · 30 or 60 min", or "Free or $X/hr · Volunteer or paid · 30 or 60 min".
  */
 export function BookingSummary({ p, nextOpen }: { p: ProfilePageData; nextOpen?: string | null }) {
   const school = p.path === "school";
@@ -128,10 +140,10 @@ export function BookingSummary({ p, nextOpen }: { p: ProfilePageData; nextOpen?:
       {school ? (
         <span className="card-meta">Free · 45 min · in person at {p.where.kind === "school" ? (p.where.schoolName ?? "school") : "school"}</span>
       ) : p.volunteer ? (
-        <span className="flex items-baseline gap-1">
-          <b className="h text-2xl">Free</b>
+        <span className="flex flex-col gap-0.5">
+          <b className="h text-2xl">{p.paid && p.fromCents !== null ? `Free or $${p.fromCents / 100}/hr` : "Free"}</b>
           <span className="muted">
-            · Volunteer · 30 or 60 min
+            {p.paid ? "Volunteer or paid" : "Volunteer"} · 30 or 60 min
             {p.where.kind === "independent" && ` · ${p.where.online && p.where.libraries.length ? "Online or library" : p.where.online ? "Online" : "Library"}`}
           </span>
         </span>

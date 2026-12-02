@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PathCard, SITE_HREF, SiteShell } from "@/components/site/site";
-import { PriceBreakdown } from "@/components/site/price-breakdown";
+import { DirectBreakdown, PriceBreakdown } from "@/components/site/price-breakdown";
 import { independentPathEnabled } from "@/server/policies/rules";
 import { dollars, feeConfig } from "@/server/policies/independent";
 import "../site.css";
@@ -11,7 +11,7 @@ import "../site.css";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "School path: free. Independent path: free with volunteer tutors, or the tutor’s rate from $10/hr.",
+  description: "School path: free. Independent path: free volunteer tutors, or the tutor’s rate from $10/hr, paid through TierUp or directly.",
 };
 
 /** The example on the pink card: 60 minutes at $20/hr. */
@@ -63,21 +63,19 @@ export default function PricingPage() {
             secondary={{ href: SITE_HREF.tutorForPay, label: "Become a tutor" }}
           >
             <PriceBreakdown rateCents={EXAMPLE.rateCents} minutes={EXAMPLE.minutes} fees={fees} />
+            <DirectBreakdown rateCents={EXAMPLE.rateCents} minutes={EXAMPLE.minutes} fees={fees} />
             <ul className="rules">
               <li>
-                <span>Payments are processed securely by Stripe</span>
+                <span>Through TierUp, Stripe holds your payment until the session happens</span>
               </li>
               <li>
-                <span>Your payment is held until the session happens</span>
+                <span>Free cancellation up to 24 hours before, and the {dollars(fees.bookingFeeCents)} booking fee is refunded on direct bookings</span>
               </li>
               <li>
-                <span>Free cancellation up to 24 hours before</span>
+                <span>Through TierUp, a refund in the first 15 minutes if a first session with a new tutor isn&apos;t a fit</span>
               </li>
               <li>
-                <span>A refund in the first 15 minutes if a first session with a new tutor isn&apos;t a fit</span>
-              </li>
-              <li>
-                <span>Under 18? A parent approves each payment</span>
+                <span>Under 18? A parent approves each paid booking</span>
               </li>
               <li>
                 <span>Volunteer sessions: nothing to pay, no fees</span>

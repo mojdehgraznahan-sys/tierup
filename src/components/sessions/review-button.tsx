@@ -18,13 +18,13 @@ const HAPPENED: [Happened, string][] = [
 ];
 const STAR_WORDS = ["", "Poor", "Fair", "Good", "Great", "Excellent"];
 
-type Props = { sessionId: string; subjectName: string; tutorName: string; defaultOpen?: boolean; independent?: boolean; volunteer?: boolean };
+type Props = { sessionId: string; subjectName: string; tutorName: string; defaultOpen?: boolean; independent?: boolean; volunteer?: boolean; direct?: boolean };
 
 /**
  * "Confirm it happened & review" (SPEC §5). School: "It happened" sends the tutor's hours to their teacher.
  * Independent: it releases the payment; "No-show" or "Problem" holds it for a refund review.
  */
-export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = false, independent = false, volunteer = false }: Props) {
+export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = false, independent = false, volunteer = false, direct = false }: Props) {
   const flash = useToast();
   const { open, setOpen, trigger, dialog } = useDialog(defaultOpen);
   const [happened, setHappened] = useState<Happened>("yes");
@@ -130,6 +130,8 @@ export function ReviewButton({ sessionId, subjectName, tutorName, defaultOpen = 
             <p className="muted m-0 text-xs">
               {volunteer
                 ? `Confirming adds this session to the tutor’s volunteer log. "No-show" or "Problem" goes to Trust & Safety.`
+                : direct
+                ? `Confirming marks the session done: the payment is between your families. "No-show" or "Problem" goes to Trust & Safety, and a confirmed no-show refunds the $1 booking fee.`
                 : independent
                 ? 'Confirming releases your payment to the tutor. "No-show" or "Problem" holds it and opens a refund review.'
                 : happened !== "yes"

@@ -57,6 +57,14 @@ export function independentPathEnabled(): boolean {
 }
 
 /**
+ * Paying a tutor through TierUp with Stripe (Connect payouts): STRIPE_CONNECT=on (decided 2026-12-02). Off,
+ * independent tutors can still volunteer and be paid directly between families; the Stripe option is hidden.
+ */
+export function stripeConnectEnabled(): boolean {
+  return process.env.STRIPE_CONNECT === "on";
+}
+
+/**
  * Session transcripts for AI summaries: TRANSCRIPTS=on. Sessions are only transcribed when both
  * students opted in and they're at the same school.
  */

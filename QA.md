@@ -90,7 +90,7 @@ Path and Role switches, the app through the demo seed. To redo the app side, run
 
 ## Paid or volunteer (volunteer handoff, 2026-12-01)
 
-Compared with `design_handoff_tierup/volunteer/TierUp Prototype.html` and the public HTML in that folder.
+Compared with the volunteer handoff (`design_handoff_tierup/volunteer/`, removed 2026-12-02 when the offerings handoff replaced it; it is in git history).
 
 **Checked by the tests** (`tests/e2e/volunteer.spec.ts`): a volunteer signs up, is listed with no Stripe, is booked
 with no payment, the session is confirmed and the hours are in the PDF with a verify code that checks out; a paid
@@ -101,7 +101,7 @@ no-show adds no hours and Trust & Safety closes it.
 **Differences on purpose**
 
 - **Stripe in onboarding step 6.** The prototype's "Set up payouts with Stripe" button sits inside the step. The app
-  shows the status line there and runs Stripe onboarding right after Finish (PLAN.md Q9), because a Stripe account needs
+  shows the status line there and runs Stripe onboarding right after Finish (PLAN-volunteer.md Q9), because a Stripe account needs
   the tutor's account and profile, which only exist once they finish.
 - **"ID-verified" and "Volunteer" are two tags** on the shared tutor card, as on the public site's Rosa card. The
   in-app prototype joins them into one "ID-verified · Volunteer" tag; the profile page keeps the joined tag.
@@ -120,3 +120,32 @@ no-show adds no hours and Trust & Safety closes it.
 - **`/verify/<code>`** for the volunteer log, and Trust & Safety's "Count the hours / No hours" decision for volunteer
   no-shows and problems, with the learner's late cancellations and no-shows shown alongside.
 
+
+## Offerings: volunteer, paid directly, paid with Stripe (handoff 2026-12-02)
+
+Compared with `design_handoff_tierup/offerings/TierUp Prototype.html` and the public HTML in that folder. This
+replaces the "Paid or volunteer" section above where they differ.
+
+**Checked by the tests** (`tests/e2e/offerings.spec.ts`, the six flows from PROMPTS.md prompt 6, and
+`tests/integration/offerings.test.ts` for every §8 rule).
+
+**Differences on purpose**
+
+- **Payment instructions are entered on the parent's consent page**, not in the tutor's wizard. Parents have no
+  TierUp login; they act from their emailed links (decided 2026-12-02, Q3). 18+ tutors enter their own on the
+  dashboard.
+- **Stripe setup runs after Finish** (or from the dashboard), not inside step 6, because Stripe needs the tutor's
+  account to exist. Step 6 shows the status line.
+- **A learner's parent sees the instructions on their pay link and in email**, after acknowledging and paying the $1
+  fee. An 18+ learner sees them on their own booked page. A minor never does.
+- **Direct and Stripe bookings take two steps**: pick a time, then pay on the checkout (or the parent's pay) page.
+  Free bookings confirm in the panel. The prototype pays inside the panel.
+- **Google stays optional for listing online tutors** (your decision of 2026-11-27 and 2026-11-30; the spec asks
+  for it).
+- **`stripeStatus` is derived** from the Stripe fields, not stored, so it can't drift.
+- **Tutors with nothing bookable** (paid only, Stripe pending, no instructions) are listed but left out of browse,
+  and their profile says "Not taking bookings yet".
+- **The one-free-session cap** (1 per learner) from the volunteer build stays.
+
+**Not in the e2e run**: the Stripe onboarding page itself and the payout transfer (the payments fake lives inside
+the server). They're covered by the integration tests and the Stripe test-mode checklist.

@@ -11,7 +11,7 @@ import { FREE_CANCEL_HOURS, NOT_A_FIT_MINUTES, isFirstWithTutor } from "@/server
 import { UserError } from "@/server/errors";
 import { hasParentConsent, MESSAGING_BEFORE_CONSENT } from "@/server/policies/rules";
 import { sessionWhen } from "@/server/services/sessions";
-import { detectContactInfo, redactContactInfo } from "@/lib/moderation";
+import { PAYMENT_KIND, detectContactInfo, redactContactInfo } from "@/lib/moderation";
 import { displayName } from "@/lib/names";
 
 const PAGE = 200;
@@ -235,7 +235,7 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
   const { thread, role } = found;
   if (role === "staff") throw new UserError("Staff can read chats but not post in them.");
 
-  const me = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, include: { consent: true, tutorStatus: true, independentTutor: { select: { mode: true } } } });
+  const me = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, include: { consent: true, tutorStatus: true, independentTutor: { select: { volunteerOn: true, paidOn: true } } } });
   if (!MESSAGING_BEFORE_CONSENT && !hasParentConsent(me)) throw new UserError("You can message once your parent approves.");
   // Pauses are per path: a tutor paused on one path can still message on the other.
   const paused = thread.path === "independent" ? me.tutorStatus?.pausedIndependent : me.tutorStatus?.paused;
@@ -267,12 +267,13 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
             threadId,
             sessionId: thread.session?.id,
             messageId: m.id,
-            // A volunteer asking to be paid outside TierUp is worth a closer look (FEATURE_SPEC §1 Trust & Safety).
-            reason: `Possible off-platform contact (auto-flagged: ${flags.join(", ")})${
-              thread.path === "independent" && role === "tutor" && me.independentTutor?.mode === "volunteer" && flags.includes("payment outside TierUp")
-                ? " · from a volunteer tutor"
-                : ""
-            }`,
+            // Payment talk goes to Trust & Safety as its own kind (FEATURE_SPEC 2026-12-02 §4 rule 2): the structured
+            // payment-instructions field is the only allowed route. A volunteer-only tutor asking is noted.
+            reason: flags.includes(PAYMENT_KIND)
+              ? `Payment details shared in chat (auto-flagged: ${flags.join(", ")})${
+                  thread.path === "independent" && role === "tutor" && me.independentTutor?.volunteerOn && !me.independentTutor.paidOn ? " · from a volunteer tutor" : ""
+                }`
+              : `Possible off-platform contact (auto-flagged: ${flags.join(", ")})`,
           },
         });
       }
@@ -312,7 +313,23 @@ function independentWhen(startsAt: Date, tz: string) {
 
 /** Paid-session details for the session panel (independent path only). */
 async function independentDetails(
-  s: { id: string; learnerId: string; tutorId: string; startsAt: Date; durationMin: number; status: string; paymentStatus: string; pricingMode: string; confirmation: string | null; priceCents: number | null; serviceFeeCents: number | null; platformFeeCents: number | null },
+  s: {
+    id: string;
+    learnerId: string;
+    tutorId: string;
+    startsAt: Date;
+    durationMin: number;
+    status: string;
+    paymentStatus: string;
+    sessionType: string;
+    payMethod: string;
+    bookingFeeCents: number | null;
+    bookingFeeStatus: string;
+    confirmation: string | null;
+    priceCents: number | null;
+    serviceFeeCents: number | null;
+    platformFeeCents: number | null;
+  },
   role: ThreadRole,
   now = new Date(),
 ) {
@@ -323,7 +340,9 @@ async function independentDetails(
     tutorCents: tutorShareCents(s),
     paymentStatus: s.paymentStatus,
     /** Booked with a volunteer tutor: free, and a confirmation adds to their volunteer log. */
-    volunteer: s.pricingMode === "volunteer",
+    volunteer: s.sessionType === "volunteer",
+    /** Paid directly between families: the price goes to the tutor's family; TierUp only took the booking fee. */
+    direct: s.payMethod === "direct" ? { priceCents: s.priceCents ?? 0, feeCents: s.bookingFeeCents ?? 0, feeStatus: s.bookingFeeStatus } : null,
     confirmation: s.confirmation,
     freeCancel: s.startsAt.getTime() - now.getTime() >= FREE_CANCEL_HOURS * 3600000,
     notAFit: role === "learner" && s.status === "confirmed" && s.paymentStatus === "held" && inFirstMinutes && (await isFirstWithTutor(s)),

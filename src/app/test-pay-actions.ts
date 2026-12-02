@@ -13,8 +13,12 @@ export async function testPayAction(by: { sessionId: string } | { payToken: stri
   if (!(await paymentsTestMode())) return { ok: false as const, error: "Test payments are off." };
   const where =
     "payToken" in by ? { payToken: by.payToken } : { id: by.sessionId, learnerId: (await requireOnboarded(["learner"])).id, payToken: null };
-  const session = await db.tutoringSession.findFirst({ where: { ...where, status: "requested", paymentStatus: "pending" } });
-  if (!session?.paymentRef) return { ok: false as const, error: "Nothing to pay." };
-  ((await getPayments()) as FakePaymentsProvider).pay(session.paymentRef);
+  // The session payment (Stripe), or a direct booking's $1 fee (only once the payer has acknowledged).
+  const session = await db.tutoringSession.findFirst({
+    where: { ...where, status: "requested", OR: [{ paymentStatus: "pending" }, { bookingFeeStatus: "pending", directAckAt: { not: null } }] },
+  });
+  const ref = session?.payMethod === "direct" ? session.bookingFeeRef : session?.paymentRef;
+  if (!ref) return { ok: false as const, error: "Nothing to pay." };
+  ((await getPayments()) as FakePaymentsProvider).pay(ref);
   return { ok: true as const };
 }

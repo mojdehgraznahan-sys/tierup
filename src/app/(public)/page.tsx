@@ -34,7 +34,7 @@ const EXAMPLES: Record<"maya" | "arun" | "rosa" | "priya", PathTutorCardData> = 
   },
   rosa: {
     path: "independent", name: "Rosa L.", meta: "12th grade · Fairfax, VA", price: "Free", headline: "Conversación first, grammar second.",
-    subjects: ["Spanish", "Biology"], format: "Online", volunteer: true,
+    subjects: ["Spanish", "Biology"], format: "Online", offerTag: "Volunteer",
   },
   priya: {
     path: "school", name: "Priya S.", meta: "12th grade · Lincoln HS", price: "Free", headline: "AP Bio, one diagram at a time.",
@@ -60,7 +60,7 @@ export default function LandingPage() {
         },
         {
           lead: "You approve payments.",
-          text: "On the independent path, a parent approves each payment for learners under 18. Sessions with volunteer tutors are free. Free cancellation up to 24 hours before.",
+          text: "On the independent path, a parent approves each paid booking for learners under 18. Paid tutors are paid through TierUp, or directly between families with a $1 TierUp booking fee. Sessions with volunteer tutors are free.",
         },
       ]
     : [
@@ -164,7 +164,7 @@ export default function LandingPage() {
             <HowItWorksColumn
               path="independent"
               steps={["Tell us what you need help with", "Pick a volunteer, or a paid tutor and pay when you book", "Meet on Google Meet or at your local library"]}
-              tutoring="Verify your ID, then volunteer for free, or set your rate and get paid through Stripe after each session."
+              tutoring="Verify your ID and start as a volunteer. Want a summer tutoring job? Add an hourly rate, paid directly or through Stripe."
             />
           )}
         </div>

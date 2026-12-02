@@ -21,6 +21,19 @@ export async function refundPartialAction(sessionId: string, amountCents: number
 export async function releaseAction(sessionId: string) {
   return run((a) => ts.decideReview(a, sessionId, { decision: "release" }));
 }
+/** Directly paid No-show/Problem cases: a confirmed no-show refunds the $1 booking fee. */
+export async function confirmNoShowAction(sessionId: string) {
+  return run((a) => ts.decideDirectCase(a, sessionId, "confirm_no_show"));
+}
+export async function closeDirectCaseAction(sessionId: string) {
+  return run((a) => ts.decideDirectCase(a, sessionId, "close"));
+}
+export async function refundFeeAction(sessionId: string) {
+  return run((a) => ts.refundFeeFromSafety(a, sessionId));
+}
+export async function removeInstructionsAction(reportId: string) {
+  return run((a) => ts.removeInstructionsFromSafety(a, reportId));
+}
 /** Volunteer No-show/Problem cases: no money, just whether the hours count. */
 export async function countHoursAction(sessionId: string) {
   return run((a) => ts.decideVolunteerCase(a, sessionId, "count_hours"));

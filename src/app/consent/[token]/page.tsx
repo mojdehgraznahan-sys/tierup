@@ -4,13 +4,15 @@ import { PublicHeader } from "@/components/app/public-header";
 import { Button, Card, Tag } from "@/components/ui/primitives";
 import { decideConsent, getConsentByToken } from "@/server/services/consent";
 import { startParentPayoutSetup, syncPayoutAccount } from "@/server/services/independent-setup";
+import { readPayInstructions, savePayInstructions } from "@/server/services/pay-instructions";
+import { UserError } from "@/server/errors";
 import { isMinor } from "@/server/policies/independent";
 import { parentConsentEnabled } from "@/server/policies/rules";
 import { displayName, gradeLabel } from "@/lib/names";
 
 export const metadata: Metadata = { title: "Parent consent", robots: { index: false } };
 
-type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ payout?: string }> };
+type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ payout?: string; saved?: string; error?: string }> };
 
 const SAFETY = [
   "Tutors are students approved by a teacher for each subject they teach.",
@@ -25,12 +27,12 @@ const INDEPENDENT_SAFETY = [
   "Paid sessions happen online, on a private, one-time Google Meet, or in person at a public library, never at someone's home. Both people check in when they arrive.",
   "TierUp's safety team can see every chat, and anyone can report a problem.",
   "Your child signs in to the paid path with their Gmail account, through Google. TierUp only gets their name and email address.",
-  "Payment is held until the session happens, and refunds are reviewed by TierUp.",
+  "Volunteer sessions are free. Paid sessions are paid through TierUp (held until the session happens), or directly between families with payment instructions only a learner's parent sees.",
 ];
 
 export default async function ConsentPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const { payout } = await searchParams;
+  const { payout, saved, error } = await searchParams;
   let consent = await getConsentByToken(token);
   if (!consent) notFound();
   // Back from Stripe: read the payout account now rather than waiting for the webhook.
@@ -48,8 +50,24 @@ export default async function ConsentPage({ params, searchParams }: Props) {
   const name = displayName(student.name);
   const tutor = student.roles.includes("tutor");
 
-  // Under-18 independent tutors: the parent holds the payout account (rule 11).
-  const payoutProfile = independent && tutor && isMinor(student.birthDate) ? student.independentTutor : null;
+  const minorIndependentTutor = independent && tutor && isMinor(student.birthDate) ? student.independentTutor : null;
+  // Under-18 tutors paid through TierUp: the parent owns the Stripe payout account (decided 2026-12-02).
+  const payoutProfile = minorIndependentTutor?.paidOn && minorIndependentTutor.payStripeOn ? minorIndependentTutor : null;
+  // Under-18 tutors paid directly: the parent adds the payment instructions here (decided 2026-12-02).
+  const directProfile = minorIndependentTutor?.paidOn && minorIndependentTutor.payDirectOn ? minorIndependentTutor : null;
+  const instructions = directProfile && consent.status !== "declined" ? await readPayInstructions({ kind: "tutor_parent", consentToken: token }, student.id) : null;
+
+  async function saveInstructions(formData: FormData) {
+    "use server";
+    try {
+      await savePayInstructions({ kind: "parent", consentToken: token }, String(formData.get("instructions") ?? ""));
+    } catch (err) {
+      const message = err instanceof UserError ? err.message : err instanceof Error && "issues" in err ? "Add how families can pay, e.g. Venmo @parent-name." : null;
+      if (!message) throw err;
+      redirect(`/consent/${token}?error=${encodeURIComponent(message)}`);
+    }
+    redirect(`/consent/${token}?saved=1`);
+  }
 
   async function setUpPayout() {
     "use server";
@@ -90,13 +108,50 @@ export default async function ConsentPage({ params, searchParams }: Props) {
           </ul>
           <p className="muted m-0 text-sm">
             {tutor && !schoolPath
-              ? "Payouts go to an account a parent or guardian holds, and you'll confirm it."
+              ? "If they're paid through TierUp, the Stripe payout account is yours. If they're paid directly, you add the payment instructions."
               : tutor
               ? "Tutors earn volunteer service hours that their teachers sign off on."
               : "You'll get an email whenever they book a session"}
             {!tutor && (consent.sendSummaries ? ", plus a short summary after each one." : ".")}
           </p>
         </Card>
+
+        {directProfile && consent.status !== "declined" && (
+          <Card kicker="Payment instructions for direct payments" className="gap-3 p-5">
+            <p className="m-0 text-sm">
+              {name} is paid directly between families. Tell a learner&apos;s family how to pay you, e.g. Venmo @parent-name, Zelle, or cash at the
+              session. Use your own account: payments go parent to parent, never to {name}&apos;s own account.
+            </p>
+            <form action={saveInstructions} className="flex flex-col gap-2">
+              <label htmlFor="instructions" className="field-label">
+                How families can pay
+              </label>
+              <textarea
+                id="instructions"
+                name="instructions"
+                className="input min-h-[72px]"
+                maxLength={300}
+                required
+                defaultValue={instructions?.text ?? ""}
+                placeholder="e.g. Venmo @parent-name, Zelle, or cash at the session"
+              />
+              <span className="muted text-xs">
+                Shared only with a learner&apos;s parent after a paid booking. Never shown on the profile or in chat. TierUp doesn&apos;t handle or refund
+                direct payments.
+              </span>
+              {instructions?.removed && <span className="text-sm text-accent-2-800">TierUp&apos;s safety team removed the earlier instructions. Add new ones to turn direct payment back on.</span>}
+              {error && (
+                <span role="alert" className="text-sm text-accent-2-800">
+                  {error}
+                </span>
+              )}
+              {saved && <span className="text-sm text-accent-800">✓ Saved</span>}
+              <Button type="submit" variant="primary" className="self-start">
+                {instructions?.text ? "Update instructions" : "Save instructions"}
+              </Button>
+            </form>
+          </Card>
+        )}
 
         {consent.status === "pending" ? (
           <form action={decide} className="flex flex-wrap gap-3">
@@ -121,7 +176,7 @@ export default async function ConsentPage({ params, searchParams }: Props) {
             </div>
             {consent.status === "approved" && payoutProfile && (
               <div className="flex flex-col gap-2 border-t border-divider pt-3">
-                <span className="kicker">Payout account</span>
+                <span className="kicker">Stripe payout account (yours)</span>
                 {payoutProfile.payoutsEnabled ? (
                   <span className="text-sm">
                     ✓ {name}&apos;s pay goes to your {payoutProfile.payoutProvider === "debit_instant" ? "debit card" : "bank account"}

@@ -24,8 +24,12 @@ export default async function SetupPage({ searchParams }: Props) {
   const v = await setupView(user.id);
   const done = Object.fromEntries(v.steps.map((s) => [s.key, s.done]));
   const left = v.steps.filter((s) => !s.done).length;
-  // Volunteers need no rate and no Stripe, unless they've asked to switch to paid ("Finish Stripe setup").
-  const paidSteps = v.mode === "paid" || v.paidPending;
+  // The rate card shows when paid is on, the instructions card when paid directly, the Stripe card when paid through
+  // TierUp. None of them affects listing: that's the ID check (and consent under 18).
+  const paid = v.offerings.paidOn;
+  const direct = paid && v.offerings.payDirectOn;
+  const stripe = paid && v.offerings.payStripeOn && v.stripeConnect;
+  const stripePending = stripe && v.stripeStatus !== "ready";
   let n = 0;
 
   return (
@@ -49,24 +53,42 @@ export default async function SetupPage({ searchParams }: Props) {
 
       {v.minor && v.consent && v.consent.status !== "approved" && <ConsentBanner status={v.consent.status} parentEmail={v.consent.parentEmail} blocked="tutor" />}
 
-      {v.paidPending && (
+      {stripePending && (
         <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
-          You asked to tutor for pay. Finish Stripe setup below; until then you stay listed as a volunteer, and new bookings are free.
+          Finish Stripe setup below to be paid through TierUp. Until then, learners can still book you as a volunteer or pay you directly.
         </p>
       )}
 
-      {paidSteps && (
-        <>
+      {paid && (
       <Card kicker={`${++n} · Hourly rate`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="text-sm">{done.rate ? "Set. You can change it any time." : "Set what you charge per hour, and per subject if you like."}</span>
         <Link href="/dashboard/setup/rate" className={`btn ${done.rate ? "" : "btn-primary"}`}>
           {done.rate ? "Edit rates" : "Set my rate"}
         </Link>
       </Card>
+      )}
 
-      <Card kicker={`${++n} · Payouts with Stripe`} className="flex-row flex-wrap items-center justify-between gap-3">
+      {direct && (
+        <Card kicker={`${++n} · Payment instructions (paid directly)`} className="flex-row flex-wrap items-center justify-between gap-3">
+          <span className="text-sm">
+            {v.hasInstructions
+              ? "On file. Shared only with a learner's parent after a paid booking."
+              : v.minor
+                ? "Your parent adds these from their consent email. Until then, learners can't choose Directly."
+                : "Add how families can pay you. Until then, learners can't choose Directly."}
+          </span>
+          {!v.minor && (
+            <Link href="/dashboard" className={`btn ${v.hasInstructions ? "" : "btn-primary"}`}>
+              {v.hasInstructions ? "Edit on dashboard" : "Add on dashboard"}
+            </Link>
+          )}
+        </Card>
+      )}
+
+      {stripe && (
+      <Card kicker={`${++n} · Through TierUp, with Stripe (optional)`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="text-sm">
-          {done.payout || (v.payout.enabled && v.payout.ref)
+          {v.payout.enabled && v.payout.ref
             ? `${v.payout.provider === "debit_instant" ? "Debit card" : "Bank"} ${v.payout.last4 ? `••${v.payout.last4}` : ""}${v.payout.holder === "parent" ? " · held by your parent or guardian" : ""}`
             : v.payout.ref
               ? "Stripe still needs a few details."
@@ -75,10 +97,9 @@ export default async function SetupPage({ searchParams }: Props) {
                 : "Add a bank account or debit card with Stripe."}
         </span>
         <Link href="/dashboard/setup/payout" className={`btn ${done.payout ? "" : "btn-primary"}`}>
-          {done.payout || (v.payout.enabled && v.payout.ref) ? "Payout settings" : v.payout.ref ? "Finish in Stripe" : "Set up payouts with Stripe"}
+          {v.payout.enabled && v.payout.ref ? "Payout settings" : v.payout.ref ? "Finish in Stripe" : "Start Stripe setup"}
         </Link>
       </Card>
-        </>
       )}
 
       <Card kicker={`${++n} · ID check`} className="flex-row flex-wrap items-center justify-between gap-3">

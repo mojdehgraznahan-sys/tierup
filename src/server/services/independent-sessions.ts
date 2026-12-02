@@ -7,13 +7,17 @@ import { confirmSessionEmail, paidBookingEmail, paymentRefundedEmail, sessionCan
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
 import { attendanceProves, dollars, isMinor, tutorShareCents } from "@/server/policies/independent";
+import { readPayInstructions } from "@/server/services/pay-instructions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
 import { directionsUrl } from "@/lib/places";
 
 // After an independent session is booked (screens 2i, 2l): the Meet, confirmation and money release or
-// volunteer hours, cancellations and refunds. Volunteer sessions (pricingMode "volunteer") never touch money:
-// paymentStatus stays "none", and a confirmation adds a VolunteerHourEntry instead.
+// volunteer hours, cancellations and refunds. Three kinds of independent session (sessionType / payMethod):
+// - volunteer: no money; paymentStatus stays "none", and a confirmation adds a VolunteerHourEntry;
+// - paid directly: the family pays the tutor's family; TierUp only has its $1 booking fee (bookingFeeStatus),
+//   and paymentStatus stays "none", so no payout ever comes from it;
+// - paid through TierUp (Stripe):
 // Paid money moves like this (separate charges and transfers):
 //   paid → paymentStatus "held"  (in TierUp's Stripe balance)
 //   confirmed (or auto after 48 h) → "captured" (released: owed to the tutor, paid out by the payout job)
@@ -62,6 +66,15 @@ async function refund(s: Session, key: string, why: string) {
   );
 }
 
+/** Refunds TierUp's $1 booking fee on a direct booking (cancelled 24 h+ ahead, by the tutor, or a confirmed no-show). */
+export async function refundBookingFee(s: { id: string; bookingFeeRef: string | null; bookingFeeCents: number | null; bookingFeeStatus: string }, key: string) {
+  if (!s.bookingFeeRef || s.bookingFeeStatus !== "paid") return false;
+  const { count } = await db.tutoringSession.updateMany({ where: { id: s.id, bookingFeeStatus: "paid" }, data: { bookingFeeStatus: "refunded" } });
+  if (!count) return false;
+  await (await getPayments()).refundCharge(s.bookingFeeRef, { key: `${key}-${s.id}` });
+  return true;
+}
+
 async function cancelMeet(s: Session) {
   if (!s.calendarEventId && !s.meetSpaceName) return;
   try {
@@ -73,8 +86,9 @@ async function cancelMeet(s: Session) {
 
 // ─── After booking ──────────────────────────────────────────────────────────
 
-/** A session that may have its Meet: a volunteer session once booked, a paid one once paid. */
-const readyForMeet = (s: { pricingMode: string; paymentStatus: string }) => s.pricingMode === "volunteer" || s.paymentStatus === "held";
+/** A session that may have its Meet: a volunteer session once booked, a direct one once its $1 fee is paid, a Stripe one once paid. */
+const readyForMeet = (s: { sessionType: string; paymentStatus: string; bookingFeeStatus: string }) =>
+  s.sessionType === "volunteer" || s.paymentStatus === "held" || s.bookingFeeStatus === "paid";
 
 /**
  * Runs once a session is confirmed: at booking for volunteer sessions, when the payment first lands for paid
@@ -99,7 +113,8 @@ export async function ensureMeet(sessionId: string, now = new Date()) {
   if (!s || s.path !== "independent" || s.status !== "confirmed" || s.meetUrl) return s?.meetUrl ?? null;
   // Rule 5: only online sessions get a Meet, and a paid one only once it's paid. Library sessions never do.
   if (!readyForMeet(s) || s.format !== "online") return null;
-  const volunteer = s.pricingMode === "volunteer";
+  const volunteer = s.sessionType === "volunteer";
+  const direct = s.payMethod === "direct";
 
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
@@ -130,10 +145,11 @@ export async function ensureMeet(sessionId: string, now = new Date()) {
     if (updated.meetAttempts >= MAX_MEET_ATTEMPTS || s.startsAt.getTime() - now.getTime() < 30 * 60000) {
       const { count } = await db.tutoringSession.updateMany({
         where: { id: s.id, status: "confirmed", meetUrl: null },
-        data: { status: "cancelled", cancelledAt: now, cancelReason: "We couldn't create the Google Meet", ...(volunteer ? {} : { paymentStatus: "refunded" as const }) },
+        data: { status: "cancelled", cancelledAt: now, cancelReason: "We couldn't create the Google Meet", ...(volunteer || direct ? {} : { paymentStatus: "refunded" as const }) },
       });
       if (count) {
-        if (volunteer) {
+        if (direct) await refundBookingFee(s, "no-meet");
+        if (volunteer || direct) {
           await sendEmailSafely(
             sessionCancelledEmail({ to: s.learner.email, byName: "TierUp", subject: s.subject.name, when: whenText(s.startsAt, s.durationMin, s.learner.timeZone ?? DEFAULT_TZ), reason: "We couldn't create the Google Meet", url: `${appUrl()}/find?path=independent` }),
           );
@@ -156,14 +172,34 @@ async function sendBookedEmails(s: Session, meetUrl: string | null) {
   const place = s.publicPlace ? { name: s.publicPlace.name, directionsUrl: directionsUrl(s.publicPlace) } : null;
   const base = { subject: s.subject.name, durationMin: s.durationMin, meetUrl, place, url };
   const learnerWhen = whenText(s.startsAt, s.durationMin, s.learner.timeZone ?? DEFAULT_TZ);
-  const volunteer = s.pricingMode === "volunteer";
+  const volunteer = s.sessionType === "volunteer";
+  const payer = payerEmail(s);
+  const parentPays = payer !== s.learner.email;
+
+  if (s.payMethod === "direct") {
+    // FEATURE_SPEC §4: the instructions go only to the payer (the parent for an under-18 learner), never the learner.
+    const { text: instructions } = await readPayInstructions({ kind: "email", sessionId: s.id }, s.tutorId);
+    const direct = { price: dollars(s.priceCents ?? 0), fee: dollars(s.bookingFeeCents ?? 0) };
+    await sendEmailSafely(
+      paidBookingEmail({ ...base, to: s.learner.email, audience: "learner", otherName: tutorName, when: learnerWhen, amount: null, direct: { ...direct, instructions: parentPays ? null : instructions, parentPays } }),
+    );
+    await sendEmailSafely(
+      paidBookingEmail({ ...base, to: s.tutor.email, audience: "tutor", otherName: learnerName, when: whenText(s.startsAt, s.durationMin, s.tutor.timeZone ?? DEFAULT_TZ), amount: null, direct: { ...direct, instructions: null, parentPays } }),
+    );
+    if (parentPays) {
+      await sendEmailSafely(
+        paidBookingEmail({ ...base, to: payer, audience: "parent", otherName: tutorName, studentName: learnerName, when: learnerWhen, amount: null, direct: { ...direct, instructions, parentPays } }),
+      );
+    }
+    return;
+  }
+
   // Volunteer sessions: amount null ("Free · volunteer"); the parent got their heads-up at booking.
   await sendEmailSafely(paidBookingEmail({ ...base, to: s.learner.email, audience: "learner", otherName: tutorName, when: learnerWhen, amount: volunteer ? null : dollars(total(s)) }));
   await sendEmailSafely(
     paidBookingEmail({ ...base, to: s.tutor.email, audience: "tutor", otherName: learnerName, when: whenText(s.startsAt, s.durationMin, s.tutor.timeZone ?? DEFAULT_TZ), amount: volunteer ? null : dollars(tutorShare(s)) }),
   );
-  const payer = payerEmail(s);
-  if (!volunteer && payer !== s.learner.email) {
+  if (!volunteer && parentPays) {
     await sendEmailSafely(paidBookingEmail({ ...base, to: payer, audience: "parent", otherName: tutorName, studentName: learnerName, when: learnerWhen, amount: dollars(total(s)) }));
   }
 }
@@ -177,7 +213,7 @@ export async function retryMeets(now = new Date()) {
       status: "confirmed",
       meetUrl: null,
       startsAt: { gt: now },
-      OR: [{ pricingMode: "volunteer" }, { paymentStatus: "held" }],
+      OR: [{ sessionType: "volunteer" }, { paymentStatus: "held" }, { bookingFeeStatus: "paid" }],
     },
     select: { id: true },
   });
@@ -190,16 +226,20 @@ export async function retryMeets(now = new Date()) {
 /**
  * The learner's answer after an independent session. Runs inside the review transaction
  * (lifecycle.completeAndReview).
- * - Paid: "It happened" releases the tutor's share; "No-show" or "Problem" holds it and opens a refund review.
+ * - Stripe: "It happened" releases the tutor's share; "No-show" or "Problem" holds it and opens a refund review.
  * - Volunteer: "It happened" adds the session to the tutor's volunteer log (once: sessionId is unique);
  *   "No-show" or "Problem" opens a Trust & Safety case and adds no hours.
+ * - Direct: "It happened" marks it done (the payment is between the families); "No-show" or "Problem" opens a
+ *   Trust & Safety case, which can refund the $1 booking fee for a confirmed no-show.
  */
 export async function settleIndependentReview(tx: Prisma.TransactionClient, sessionId: string, happened: "yes" | "cut_short" | "no_show", now: Date) {
   const confirmation = happened === "yes" ? "happened" : happened === "no_show" ? "no_show" : "problem";
-  const volunteer = await tx.tutoringSession.findFirst({ where: { id: sessionId, path: "independent", pricingMode: "volunteer" } });
-  if (volunteer) {
+  const noMoney = await tx.tutoringSession.findFirst({
+    where: { id: sessionId, path: "independent", OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }] },
+  });
+  if (noMoney) {
     await tx.tutoringSession.update({ where: { id: sessionId }, data: { confirmation, confirmedAt: now } });
-    if (happened === "yes") await addVolunteerHours(tx, volunteer, "learner_confirmed", now);
+    if (happened === "yes" && noMoney.sessionType === "volunteer") await addVolunteerHours(tx, noMoney, "learner_confirmed", now);
     return;
   }
   const released = happened === "yes";
@@ -249,7 +289,7 @@ export async function confirmNudges(now = new Date()) {
       review: { is: null },
       confirmNudges: { lt: 2 },
       startsAt: { gt: new Date(now.getTime() - 7 * 24 * HOUR) },
-      OR: [{ path: "independent", paymentStatus: "held" }, { path: "independent", pricingMode: "volunteer" }, { path: "school" }],
+      OR: [{ path: "independent", paymentStatus: "held" }, { path: "independent", sessionType: "volunteer" }, { path: "independent", payMethod: "direct" }, { path: "school" }],
     },
     include: { subject: true, tutor: { select: { name: true } }, learner: { select: { email: true } } },
   });
@@ -280,6 +320,7 @@ export async function confirmNudges(now = new Date()) {
  * - Paid: confirms the session ("auto") and releases the tutor's share.
  * - Volunteer: confirms it and adds the hours only if attendance shows both were there (both library
  *   check-ins, or both in the Meet for 80% of the slot). Otherwise it stays unconfirmed, with no hours.
+ * - Direct: confirmed the same way (attendance), with no money involved.
  */
 export async function autoConfirm(now = new Date()) {
   const due = await db.tutoringSession.findMany({
@@ -297,27 +338,36 @@ export async function autoConfirm(now = new Date()) {
   }
 
   const cutoff = new Date(now.getTime() - AUTO_CONFIRM_HOURS * HOUR);
-  const volunteers = await db.tutoringSession.findMany({
-    where: { path: "independent", pricingMode: "volunteer", status: "confirmed", review: { is: null }, confirmation: null, startsAt: { lt: cutoff } },
+  const unpaid = await db.tutoringSession.findMany({
+    where: {
+      path: "independent",
+      status: "confirmed",
+      review: { is: null },
+      confirmation: null,
+      startsAt: { lt: cutoff },
+      OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }],
+    },
     include: { attendance: true },
   });
   let volunteerConfirmed = 0;
-  for (const s of volunteers) {
+  let directConfirmed = 0;
+  for (const s of unpaid) {
     if (s.startsAt.getTime() + s.durationMin * 60000 + AUTO_CONFIRM_HOURS * HOUR > now.getTime()) continue;
     if (!attendanceProves(s)) continue;
-    const added = await db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const { count } = await tx.tutoringSession.updateMany({
         where: { id: s.id, status: "confirmed", confirmation: null },
         data: { status: "completed", confirmation: "auto", confirmedAt: now },
       });
-      return count > 0 && (await addVolunteerHours(tx, s, "auto_attendance", now));
+      if (!count) return null;
+      return s.sessionType === "volunteer" ? ((await addVolunteerHours(tx, s, "auto_attendance", now)) ? "hours" : null) : "direct";
     });
-    if (added) {
+    if (result === "hours") {
       volunteerConfirmed++;
       await notifyVolunteerHours(s.id);
-    }
+    } else if (result === "direct") directConfirmed++;
   }
-  return { confirmed, volunteerConfirmed };
+  return { confirmed, volunteerConfirmed, directConfirmed };
 }
 
 // ─── Meet attendance ────────────────────────────────────────────────────────
@@ -386,7 +436,8 @@ export async function cancelIndependent(userId: string, sessionId: string, reaso
   if (s.startsAt <= now) throw new UserError("This session has already started.");
 
   const byTutor = userId === s.tutorId;
-  const volunteer = s.pricingMode === "volunteer";
+  const volunteer = s.sessionType === "volunteer";
+  const direct = s.payMethod === "direct";
   const refundIt = byTutor || s.startsAt.getTime() - now.getTime() >= FREE_CANCEL_HOURS * HOUR;
   const { count } = await db.tutoringSession.updateMany({
     where: { id: s.id, status: "confirmed" },
@@ -404,12 +455,16 @@ export async function cancelIndependent(userId: string, sessionId: string, reaso
   if (refundIt && s.paymentStatus === "held") {
     await refund(s, "cancel", byTutor ? `${displayName(s.tutor.name)} cancelled, so you get a full refund.` : "You cancelled more than 24 hours ahead, so you get a full refund.");
   }
+  // FEATURE_SPEC §8 rule 6: the $1 booking fee comes back 24 h+ ahead (or when the tutor cancels).
+  const feeRefunded = direct && refundIt && (await refundBookingFee(s, "cancel"));
 
   const byName = displayName(byTutor ? s.tutor.name : s.learner.name);
   const other = byTutor ? s.learner : s.tutor;
   // Volunteer sessions: no money. A learner's late cancellation counts toward their reliability (T&S sees it).
   const moneyNote = volunteer
     ? undefined
+    : direct
+      ? "This was paid directly between your families, so there's nothing for TierUp to refund to you."
     : refundIt
     ? byTutor
       ? "The learner gets a full refund."
@@ -423,9 +478,16 @@ export async function cancelIndependent(userId: string, sessionId: string, reaso
       when: whenText(s.startsAt, s.durationMin, other.timeZone ?? DEFAULT_TZ),
       reason,
       url: `${appUrl()}/sessions/${s.threadId}`,
-      ...(byTutor || !moneyNote ? {} : { moneyNote }),
+      ...(byTutor || !moneyNote || direct ? {} : { moneyNote }),
     }),
   );
+  if (direct) {
+    return {
+      toast: feeRefunded
+        ? "Session cancelled. The $1 booking fee is being refunded."
+        : "Session cancelled. Cancelling within 24 hours doesn't refund the $1 booking fee.",
+    };
+  }
   if (volunteer) {
     return { toast: refundIt ? "Session cancelled." : "Session cancelled. Late cancellations count against your reliability." };
   }

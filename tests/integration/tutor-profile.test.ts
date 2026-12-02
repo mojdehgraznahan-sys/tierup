@@ -35,7 +35,9 @@ const schoolTutor = (w: Awaited<ReturnType<typeof world>>, over: Partial<Onboard
 const indepTutor = (w: Awaited<ReturnType<typeof world>>, over: Partial<OnboardingInput> = {}): OnboardingInput => ({
   role: "tutor", path: "independent", firstName: "Arun", lastName: "Kumar", grade: null, birthDate: "2006-03-14", city: "Oakton", region: "VA",
   timeZone: "America/New_York", subjectKeys: [w.algebra.id], blocks: ["evening"], format: "online",
-  profile: { ...TEST_PROFILE, locationText: "Oakton, VA" }, meet: "both", libraryIds: [w.oakton.id], rateCents: 1800,
+  profile: { ...TEST_PROFILE, locationText: "Oakton, VA" }, meet: "both", libraryIds: [w.oakton.id],
+  // Paid through TierUp (Stripe), with the payout choices.
+  volunteerOn: false, paidOn: true, payDirectOn: false, payStripeOn: true, rateCents: 1800,
   payoutProvider: "debit_instant", payoutSchedule: "monthly", ...over,
 });
 

@@ -10,12 +10,12 @@ import { createReport, type reportSchema } from "@/server/services/reports";
 import { getOrCreatePreBookingThread } from "@/server/services/threads";
 import type { z } from "zod";
 
-export async function postRequestAction(input: { subjectId: string; description: string; meetPref?: "online" | "library" | "either" }) {
+export async function postRequestAction(input: { subjectId: string; description: string; meetPref?: "online" | "library" | "either"; wants?: "free" | "paid" | "either" }) {
   const user = await requireOnboarded(["learner"]);
   // The request goes to the active path's tutors.
   const { path } = await requirePathScope(user);
   const result = await toActionResult(async () => {
-    const { notified } = await createRequest(user.id, { ...input, path, meetPref: path === "independent" ? input.meetPref : undefined });
+    const { notified } = await createRequest(user.id, { ...input, path, meetPref: path === "independent" ? input.meetPref : undefined, wants: path === "independent" ? input.wants : undefined });
     return { notified, toast: path === "independent" ? "Request posted to independent tutors" : "Request posted to approved tutors" };
   });
   if (result.ok) revalidatePath("/home");

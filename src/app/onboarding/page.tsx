@@ -6,7 +6,7 @@ import { homePathFor, requireUser } from "@/server/policies/session";
 import { schoolGroups, subjectGroups } from "@/server/services/catalog";
 import { db } from "@/server/db";
 import { firstName } from "@/lib/names";
-import { independentPathEnabled, parentConsentEnabled, schoolOnlineEnabled } from "@/server/policies/rules";
+import { independentPathEnabled, parentConsentEnabled, schoolOnlineEnabled, stripeConnectEnabled } from "@/server/policies/rules";
 import { dollars, feeConfig } from "@/server/policies/independent";
 import { gmailFor } from "@/server/services/sign-in";
 
@@ -46,6 +46,7 @@ export default async function OnboardingPage({ searchParams }: Props) {
         subjectGroups={subjects}
         libraries={libraries}
         fees={feeConfig()}
+        stripeConnect={stripeConnectEnabled()}
         googleGmail={gmail}
       />
     </main>

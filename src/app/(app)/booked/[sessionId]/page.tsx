@@ -8,6 +8,9 @@ import { ButtonLink, Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
 import { bookedView } from "@/server/services/booking";
 import { googleCalendarUrl, receiptUrl } from "@/server/services/independent-sessions";
+import { readPayInstructions } from "@/server/services/pay-instructions";
+import { isMinor } from "@/server/policies/independent";
+import { db } from "@/server/db";
 
 export const metadata: Metadata = { title: "Booked" };
 
@@ -25,6 +28,13 @@ export default async function BookedPage({ params }: Props) {
   if (s.awaitingPayment && s.asLearner) redirect(`/checkout/${s.id}`);
   const sessionHref = `/sessions/${s.threadId}`;
   const receipt = s.paid && s.asLearner ? await receiptUrl(s.id) : null;
+  // Paid directly: an 18+ learner sees the tutor's family's payment instructions here (a minor's parent sees them on
+  // their own pay link, never the minor). Every read is logged.
+  const learnerAdult = s.asLearner && !isMinor((await db.user.findUnique({ where: { id: user.id }, select: { birthDate: true } }))?.birthDate ?? null);
+  const instructions =
+    s.direct && s.direct.feePaid && s.asLearner && learnerAdult && !s.direct.parentPays && s.status !== "cancelled"
+      ? await readPayInstructions({ kind: "learner", userId: user.id, sessionId: s.id }, s.tutorId).catch(() => null)
+      : null;
   const renderedAt = Date.now();
   const checkIn = s.checkIn && (
     <CheckInBox
@@ -47,12 +57,33 @@ export default async function BookedPage({ params }: Props) {
         <span className="kicker">Booked</span>
         {s.paid && <Tag tone="accent-2">✓ Paid · {money(s.paid.totalCents)}</Tag>}
         {s.volunteer && <Tag tone="neutral">Free · volunteer tutor</Tag>}
+        {s.direct && <Tag tone="accent-2">Pay directly · {money(s.direct.priceCents)}</Tag>}
+        {s.direct?.feePaid && <Tag tone="accent">✓ {money(s.direct.feeCents)} booking fee paid</Tag>}
       </div>
       <h1>You&apos;re set with {s.otherName}</h1>
       <span className="muted text-base">
         {s.subjectName} · {s.when} · {s.durationMin} min
       </span>
       {s.status === "cancelled" && <p className="m-0 border border-divider bg-accent-100 px-3 py-2 text-sm">This session was cancelled.</p>}
+      {s.direct && s.status !== "cancelled" && (
+        <Card className="gap-2 p-5">
+          <span className="kicker">Paid directly · {money(s.direct.priceCents)} to {s.asLearner ? `${s.otherName}'s family` : "you, from the learner's family"}</span>
+          {s.asLearner ? (
+            s.direct.parentPays ? (
+              <p className="m-0 text-sm">{s.otherName}&apos;s family&apos;s payment instructions went to your parent. TierUp doesn&apos;t handle or refund direct payments.</p>
+            ) : instructions?.text ? (
+              <>
+                <p className="m-0 text-base font-semibold">{instructions.text}</p>
+                <span className="muted text-xs">How to pay {s.otherName}&apos;s family. TierUp doesn&apos;t handle or refund direct payments.</span>
+              </>
+            ) : (
+              <p className="m-0 text-sm">The payment instructions aren&apos;t available. Contact TierUp before paying.</p>
+            )
+          ) : (
+            <p className="m-0 text-sm">The learner&apos;s family pays your family directly, as arranged. TierUp doesn&apos;t handle this payment.</p>
+          )}
+        </Card>
+      )}
 
       {s.kind === "online" && (
         <Card blueprint className="gap-3 p-5">
