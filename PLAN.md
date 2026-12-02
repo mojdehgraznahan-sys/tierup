@@ -399,3 +399,12 @@ Stripe payouts later (Connect setup, Vercel Pro). (Q11)
   - Visual check at 1280 and 375 (dashboard, profile, booking panel). Two copy and layout fixes; differences in
     QA.md › Offerings.
   - Checks: 428 vitest tests and 52 Playwright checks pass; `tsc` and `eslint` are clean.
+- **No booking fee for now** (decided 2026-12-02, after the commit; the user can't move to Vercel Pro yet):
+  - `BOOKING_FEE_CENTS` defaults to 0; setting it to 100 turns the $1 fee back on, with no code change.
+  - With no fee, a direct booking makes no charge: an 18+ learner's is confirmed at once (the acknowledgement is
+    still required); an under-18 learner's waits for the parent to approve from their link, which confirms it.
+    Unapproved holds are released as before.
+  - Every fee mention (panel, checkout, pay page, emails, profile, Pricing, landing, dashboard, wizard, T&S) hides
+    when the fee is 0.
+  - The publishable Stripe key is only required once card payments are on (the fee or `STRIPE_CONNECT`).
+  - Tests run with the fee at $1 (vitest and e2e config); new tests cover $0.

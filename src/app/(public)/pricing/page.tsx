@@ -69,7 +69,10 @@ export default function PricingPage() {
                 <span>Through TierUp, Stripe holds your payment until the session happens</span>
               </li>
               <li>
-                <span>Free cancellation up to 24 hours before, and the {dollars(fees.bookingFeeCents)} booking fee is refunded on direct bookings</span>
+                <span>
+                  Free cancellation up to 24 hours before
+                  {fees.bookingFeeCents ? `, and the ${dollars(fees.bookingFeeCents)} booking fee is refunded on direct bookings` : ""}
+                </span>
               </li>
               <li>
                 <span>Through TierUp, a refund in the first 15 minutes if a first session with a new tutor isn&apos;t a fit</span>

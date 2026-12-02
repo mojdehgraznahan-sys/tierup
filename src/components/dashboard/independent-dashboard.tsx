@@ -193,7 +193,8 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
                 {directThisMonth} direct session{directThisMonth === 1 ? "" : "s"} this month
               </span>
               <span className="muted">
-                Learners pay TierUp a {dollars(feeConfig().bookingFeeCents)} booking fee. {minor ? "Your parent's" : "Your"} payment instructions are
+                {feeConfig().bookingFeeCents ? `Learners pay TierUp a ${dollars(feeConfig().bookingFeeCents)} booking fee. ` : ""}
+                {minor ? "Your parent's" : "Your"} payment instructions are
                 shared only with a learner&apos;s parent after booking.
               </span>
               {!instructionsOnFile && (

@@ -11,7 +11,7 @@ export async function startCheckoutAction(input: z.input<typeof checkoutSchema>)
   const user = await requireOnboarded(["learner"]);
   const result = await toActionResult(() => startCheckout(user.id, input));
   if (!result.ok) return result;
-  redirect(result.volunteer ? `/booked/${result.sessionId}` : `/checkout/${result.sessionId}`);
+  redirect(result.confirmed ? `/booked/${result.sessionId}` : `/checkout/${result.sessionId}`);
 }
 
 /** "Change": release the held time and go back to the times. */

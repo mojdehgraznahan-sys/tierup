@@ -244,7 +244,7 @@ export async function decideDirectCase(actor: Actor, sessionId: string, raw: z.i
     });
   });
   const refunded = decision === "confirm_no_show" && (await refundBookingFee(s, "no-show"));
-  return { toast: decision === "confirm_no_show" ? (refunded ? "No-show confirmed. The $1 booking fee is being refunded." : "No-show confirmed.") : "Case closed" };
+  return { toast: decision === "confirm_no_show" ? (refunded ? "No-show confirmed. The booking fee is being refunded." : "No-show confirmed.") : "Case closed" };
 }
 
 /** Trust & Safety refunds a direct booking's $1 fee (for example after a "Payment details shared in chat" report). */
@@ -253,7 +253,7 @@ export async function refundFeeFromSafety(actor: Actor, sessionId: string) {
   const s = await db.tutoringSession.findUnique({ where: { id: sessionId } });
   if (!s || s.path !== "independent" || s.payMethod !== "direct") throw new UserError("That isn't a directly paid session.");
   if (!(await refundBookingFee(s, "safety"))) throw new UserError("There's no booking fee left to refund.");
-  return { toast: "The $1 booking fee is being refunded." };
+  return { toast: "The booking fee is being refunded." };
 }
 
 /**

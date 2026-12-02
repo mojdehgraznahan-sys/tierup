@@ -829,8 +829,8 @@ export function OnboardingWizard(props: Props) {
                       <b>Directly, parent to parent</b>
                       <span className="muted text-[13px] leading-normal">
                         Venmo, Zelle or cash, arranged between families. No setup: {minorTutor ? "your parent adds payment instructions from their consent email" : "you add payment instructions from your dashboard"}, and
-                        only a learner&apos;s parent sees them, after a booking. You keep the full rate; the learner pays TierUp a{" "}
-                        {dollars(props.fees.bookingFeeCents)} booking fee.
+                        only a learner&apos;s parent sees them, after a booking. You keep the full rate
+                        {props.fees.bookingFeeCents ? `; the learner pays TierUp a ${dollars(props.fees.bookingFeeCents)} booking fee` : ""}.
                       </span>
                     </span>
                   </label>

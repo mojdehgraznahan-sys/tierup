@@ -40,14 +40,18 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
             </dt>
             <dd className="m-0">{money(v.priceCents)}</dd>
           </div>
-          <div className="flex justify-between gap-3">
-            <dt>TierUp booking fee (card, now)</dt>
-            <dd className="m-0">{money(v.bookingFeeCents ?? v.totalCents)}</dd>
-          </div>
-          <div className="flex justify-between border-t border-divider pt-1.5 font-semibold">
-            <dt>Pay now</dt>
-            <dd className="m-0">{money(v.totalCents)}</dd>
-          </div>
+          {!!v.bookingFeeCents && (
+            <>
+              <div className="flex justify-between gap-3">
+                <dt>TierUp booking fee (card, now)</dt>
+                <dd className="m-0">{money(v.bookingFeeCents)}</dd>
+              </div>
+              <div className="flex justify-between border-t border-divider pt-1.5 font-semibold">
+                <dt>Pay now</dt>
+                <dd className="m-0">{money(v.totalCents)}</dd>
+              </div>
+            </>
+          )}
         </dl>
       ) : (
       <dl className="m-0 flex flex-col gap-1.5 border-t border-divider pt-3 text-sm">
@@ -75,13 +79,17 @@ export function CheckoutSummary({ v, change }: { v: CheckoutSummaryData; change?
 }
 
 /** The small print under checkout: a Meet is created only for online sessions (rule 5). */
-export function checkoutNotes(online: boolean, direct = false) {
+export function checkoutNotes(online: boolean, direct = false, feeCents = 0) {
   if (direct) {
+    const fee = `$${(feeCents / 100).toFixed(2).replace(".00", "")}`;
+    const once = feeCents ? "Once the booking fee is paid" : "Once the booking is approved";
     return [
-      "Free cancellation up to 24h before, and the $1 booking fee is refunded. TierUp doesn't handle or refund the direct payment.",
+      feeCents
+        ? `Free cancellation up to 24h before, and the ${fee} booking fee is refunded. TierUp doesn't handle or refund the direct payment.`
+        : "Free cancellation up to 24h before. TierUp doesn't handle or refund the direct payment.",
       online
-        ? "Once the booking fee is paid, a private Google Meet link is created and sent to both of you."
-        : "Once the booking fee is paid, you both get the library and directions by email. Check in on the app when you arrive.",
+        ? `${once}, a private Google Meet link is created and sent to both of you.`
+        : `${once}, you both get the library and directions by email. Check in on the app when you arrive.`,
     ];
   }
   return [

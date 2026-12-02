@@ -87,6 +87,7 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
                 independent={!!s.independent}
                 volunteer={!!s.independent?.volunteer}
                 direct={!!s.independent?.direct}
+                directFee={!!s.independent?.direct?.feeCents}
               />
             ) : (
               <p className="muted m-0 text-[13px]">Waiting for {view.learner.name} to mark it complete and review.</p>
@@ -107,7 +108,9 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
               summary={`${s.when} · ${view.subject.name} with ${other.name}`}
               notify={cancelNotify(view)}
               online={s.format === "online"}
-              moneyNote={s.independent ? cancelMoneyNote(view.role, s.independent.freeCancel, s.independent.volunteer, !!s.independent.direct) : undefined}
+              moneyNote={
+                s.independent ? cancelMoneyNote(view.role, s.independent.freeCancel, s.independent.volunteer, !!s.independent.direct, s.independent.direct?.feeCents ?? 0) : undefined
+              }
             />
           )}
           {view.role !== "staff" && <TranscriptBox view={view} session={s} />}
@@ -170,10 +173,13 @@ function PaidLine({ paid, role, tutorName }: { paid: NonNullable<NonNullable<Vie
 }
 
 /** What cancelling a paid session does to the money (rule 9); a volunteer session has no money. */
-function cancelMoneyNote(role: View["role"], freeCancel: boolean, volunteer: boolean, direct = false) {
+function cancelMoneyNote(role: View["role"], freeCancel: boolean, volunteer: boolean, direct = false, feeCents = 0) {
   if (direct) {
-    if (role === "tutor") return "The learner's $1 booking fee is refunded.";
-    return freeCancel ? "Your $1 booking fee is refunded." : "It's less than 24 hours away, so the $1 booking fee isn't refunded.";
+    if (!feeCents) return role === "learner" && !freeCancel ? "It's less than 24 hours away, so it counts against your reliability." : undefined;
+    // "$1" (not "$1.00"), as everywhere the fee is named.
+    const fee = `$${(feeCents / 100).toFixed(2).replace(".00", "")}`;
+    if (role === "tutor") return `The learner's ${fee} booking fee is refunded.`;
+    return freeCancel ? `Your ${fee} booking fee is refunded.` : `It's less than 24 hours away, so the ${fee} booking fee isn't refunded.`;
   }
   if (volunteer) return role === "learner" && !freeCancel ? "It's less than 24 hours away, so it counts against your reliability." : undefined;
   if (role === "tutor") return "The learner gets a full refund.";

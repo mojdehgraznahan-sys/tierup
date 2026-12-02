@@ -280,14 +280,17 @@ external load balancer. Then update `APP_URL`, the OAuth redirect URI and the Sc
 The independent path is off until you turn it on. It has two switches (decided 2026-12-02):
 
 1. **`INDEPENDENT_PATH=on`**: tutors can volunteer, and can be paid directly between families. It needs:
-   - TierUp's own Stripe account: `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `STRIPE_WEBHOOK_SECRET`
-     (the "Your account" webhook destination: `payment_intent.*` and `identity.verification_session.*`). Stripe
-     Identity runs the ID checks, and direct bookings charge the $1 booking fee here.
+   - TierUp's own Stripe account for the ID checks (Stripe Identity): `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
+     (the "Your account" webhook destination: `identity.verification_session.*`, and `payment_intent.*` once card
+     payments are on).
+   - **No booking fee for now** (decided 2026-12-02): direct bookings charge nothing. To turn the $1 fee on later, set
+     `BOOKING_FEE_CENTS=100` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, then redeploy. Charging the fee is commercial
+     use, so it needs Vercel Pro.
    - `DATA_ENCRYPTION_KEY`: 32 random bytes as 64 hex characters (`openssl rand -hex 32`). It encrypts
      direct-payment instructions. Keep it secret and never change it (a new key can't read old instructions).
 2. **`STRIPE_CONNECT=on`**: adds "Through TierUp, with Stripe" (Connect payouts to tutors). It needs
    `STRIPE_CONNECT_WEBHOOK_SECRET` (the "Connected accounts" destination: `account.updated` and
-   `account.external_account.*`), and Vercel Pro (Hobby forbids commercial use).
+   `account.external_account.*`), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and Vercel Pro (Hobby forbids commercial use).
 
 The app refuses to start in production if a switch is on without its settings. Production builds run the
 database migrations automatically (`vercel.json`).

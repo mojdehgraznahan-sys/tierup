@@ -26,7 +26,9 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
     v = (await checkoutView({ payToken: token }))!;
   }
   const direct = v.payMethod === "direct";
-  const paid = direct ? v.bookingFeeStatus === "paid" : v.paymentStatus === "held" || v.paymentStatus === "captured";
+  // Direct: booked once the fee is paid, or (no fee) once the parent approved. Stripe: once paid.
+  const paid = direct ? ["confirmed", "completed", "no_show"].includes(v.status) : v.paymentStatus === "held" || v.paymentStatus === "captured";
+  const feeCents = v.bookingFeeCents;
   const clientSecret = v.awaitingPayment ? await clientSecretFor({ payToken: token }) : null;
   // Direct, once booked: the tutor's family's payment instructions, for this parent only (every read is logged).
   const instructions = direct && paid ? await readPayInstructions({ kind: "learner_parent", payToken: token }, v.tutorId) : null;
@@ -47,7 +49,7 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
         </div>
         {paid && (
           <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
-            <Tag tone="accent">{direct ? `✓ ${totalLabel(v.totalCents)} booking fee paid` : `✓ Paid · ${totalLabel(v.totalCents)}`}</Tag>
+            <Tag tone="accent">{direct ? (feeCents ? `✓ ${totalLabel(feeCents)} booking fee paid` : "✓ Approved") : `✓ Paid · ${totalLabel(v.totalCents)}`}</Tag>
             Thank you. {v.learnerName} is booked{v.online ? ", and the Google Meet link is on its way" : ` at ${v.where}`}.
           </p>
         )}
@@ -92,12 +94,14 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
             </span>
           </Card>
         )}
-        {direct && v.awaitingPayment && !v.directAcked && (
+        {direct && (v.awaitingPayment || v.awaitingApproval) && !v.directAcked && (
           <Card className="gap-3 p-5">
-            <span className="kicker">Before you pay the booking fee</span>
+            <span className="kicker">{feeCents ? "Before you pay the booking fee" : "Approve this booking"}</span>
             <p className="m-0 text-sm">
-              {v.learnerName} chose to pay {v.tutorName}&apos;s family directly ({totalLabel(v.priceCents)}, by Venmo, Zelle or cash). You&apos;ll see
-              their payment instructions after you pay TierUp&apos;s {totalLabel(v.totalCents)} booking fee.
+              {v.learnerName} chose to pay {v.tutorName}&apos;s family directly ({totalLabel(v.priceCents)}, by Venmo, Zelle or cash).{" "}
+              {feeCents
+                ? `You'll see their payment instructions after you pay TierUp's ${totalLabel(feeCents)} booking fee.`
+                : "You'll see their payment instructions once you approve."}
             </p>
             <form action={acknowledge} className="flex flex-col gap-3">
               <label className="radio items-start text-sm">
@@ -106,7 +110,7 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
                 {v.learnerName} and I understand this payment is between our families.
               </label>
               <Button type="submit" variant="primary" className="self-start">
-                Continue
+                {feeCents ? "Continue" : "Approve booking"}
               </Button>
             </form>
           </Card>
@@ -124,7 +128,7 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
           </Card>
         )}
         <div className="muted flex flex-col gap-1 text-[13px]">
-          {checkoutNotes(v.online, direct).map((n) => (
+          {checkoutNotes(v.online, direct, feeCents).map((n) => (
             <p key={n} className="m-0">
               {n}
             </p>

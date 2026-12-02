@@ -18,6 +18,8 @@ const server = (port: number, independent: boolean) => ({
   env: {
     INDEPENDENT_PATH: independent ? "on" : "off",
     STRIPE_CONNECT: independent ? "on" : "",
+    // The e2e flows check the $1 booking fee (production defaults to no fee for now).
+    BOOKING_FEE_CENTS: "100",
     SCHOOL_ONLINE: "",
     PARENT_CONSENT: "",
     NEXT_TELEMETRY_DISABLED: "1",

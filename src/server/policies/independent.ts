@@ -9,7 +9,11 @@ export type FeeConfig = {
   serviceFeeCents: number;
   /** Charged on instant (debit card) payouts, in percent. */
   instantPayoutFeePct: number;
-  /** TierUp's booking fee on direct-payment bookings, charged by card on TierUp's own Stripe account (per session). */
+  /**
+   * TierUp's booking fee on direct-payment bookings, charged by card on TierUp's own Stripe account (per session).
+   * 0 by default for now (decided 2026-12-02: no fee until volunteers start converting to paid; BOOKING_FEE_CENTS=100
+   * turns the $1 fee on). With 0, a direct booking makes no charge at all.
+   */
   bookingFeeCents: number;
   minRateCents: number;
   maxRateCents: number;
@@ -26,7 +30,7 @@ export function feeConfig(env: NodeJS.ProcessEnv = process.env): FeeConfig {
     platformFeePct: num(env.PLATFORM_FEE_PCT, 10),
     serviceFeeCents: Math.round(num(env.SERVICE_FEE_CENTS, 150)),
     instantPayoutFeePct: num(env.INSTANT_PAYOUT_FEE_PCT, 1.5),
-    bookingFeeCents: Math.round(num(env.BOOKING_FEE_CENTS, 100)),
+    bookingFeeCents: Math.round(num(env.BOOKING_FEE_CENTS, 0)),
     minRateCents: Math.round(num(env.RATE_MIN_CENTS, 1000)),
     maxRateCents: Math.round(num(env.RATE_MAX_CENTS, 15000)),
   };

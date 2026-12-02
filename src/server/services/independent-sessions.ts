@@ -86,9 +86,12 @@ async function cancelMeet(s: Session) {
 
 // ─── After booking ──────────────────────────────────────────────────────────
 
-/** A session that may have its Meet: a volunteer session once booked, a direct one once its $1 fee is paid, a Stripe one once paid. */
-const readyForMeet = (s: { sessionType: string; paymentStatus: string; bookingFeeStatus: string }) =>
-  s.sessionType === "volunteer" || s.paymentStatus === "held" || s.bookingFeeStatus === "paid";
+/**
+ * A confirmed session that may have its Meet: volunteer and direct ones (a direct booking is only confirmed once its fee
+ * is paid, or with no fee once it's booked or the parent approved), and a Stripe one once paid.
+ */
+const readyForMeet = (s: { sessionType: string; payMethod: string; paymentStatus: string }) =>
+  s.sessionType === "volunteer" || s.payMethod === "direct" || s.paymentStatus === "held";
 
 /**
  * Runs once a session is confirmed: at booking for volunteer sessions, when the payment first lands for paid
@@ -179,7 +182,7 @@ async function sendBookedEmails(s: Session, meetUrl: string | null) {
   if (s.payMethod === "direct") {
     // FEATURE_SPEC §4: the instructions go only to the payer (the parent for an under-18 learner), never the learner.
     const { text: instructions } = await readPayInstructions({ kind: "email", sessionId: s.id }, s.tutorId);
-    const direct = { price: dollars(s.priceCents ?? 0), fee: dollars(s.bookingFeeCents ?? 0) };
+    const direct = { price: dollars(s.priceCents ?? 0), fee: s.bookingFeeCents ? dollars(s.bookingFeeCents) : null };
     await sendEmailSafely(
       paidBookingEmail({ ...base, to: s.learner.email, audience: "learner", otherName: tutorName, when: learnerWhen, amount: null, direct: { ...direct, instructions: parentPays ? null : instructions, parentPays } }),
     );
@@ -213,7 +216,7 @@ export async function retryMeets(now = new Date()) {
       status: "confirmed",
       meetUrl: null,
       startsAt: { gt: now },
-      OR: [{ sessionType: "volunteer" }, { paymentStatus: "held" }, { bookingFeeStatus: "paid" }],
+      OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }, { paymentStatus: "held" }],
     },
     select: { id: true },
   });
@@ -482,10 +485,11 @@ export async function cancelIndependent(userId: string, sessionId: string, reaso
     }),
   );
   if (direct) {
+    if (!s.bookingFeeCents) return { toast: refundIt ? "Session cancelled." : "Session cancelled. Late cancellations count against your reliability." };
     return {
       toast: feeRefunded
-        ? "Session cancelled. The $1 booking fee is being refunded."
-        : "Session cancelled. Cancelling within 24 hours doesn't refund the $1 booking fee.",
+        ? "Session cancelled. The booking fee is being refunded."
+        : "Session cancelled. Cancelling within 24 hours doesn't refund the booking fee.",
     };
   }
   if (volunteer) {

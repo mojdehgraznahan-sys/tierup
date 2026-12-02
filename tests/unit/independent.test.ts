@@ -7,7 +7,7 @@ const born = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 describe("fee config", () => {
   it("defaults to a 10% platform fee, $1.50 service fee, 1.5% instant payouts and $10–$150 rates", () => {
-    expect(fees).toEqual({ platformFeePct: 10, serviceFeeCents: 150, instantPayoutFeePct: 1.5, bookingFeeCents: 100, minRateCents: 1000, maxRateCents: 15000 });
+    expect(fees).toEqual({ platformFeePct: 10, serviceFeeCents: 150, instantPayoutFeePct: 1.5, bookingFeeCents: 0, minRateCents: 1000, maxRateCents: 15000 });
   });
   it("reads overrides from the environment and ignores junk", () => {
     const env = { PLATFORM_FEE_PCT: "12", SERVICE_FEE_CENTS: "200", RATE_MIN_CENTS: "abc" } as unknown as NodeJS.ProcessEnv;

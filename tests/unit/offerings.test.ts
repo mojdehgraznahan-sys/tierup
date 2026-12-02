@@ -32,8 +32,9 @@ const allPaid = tutor({ paidOn: true, payStripeOn: true, baseRateCents: 1800, pa
 const ctx = { hasInstructions: true, stripeConnect: true };
 
 describe("fee config", () => {
-  it("has a $1 booking fee by default", () => {
-    expect(fees.bookingFeeCents).toBe(100);
+  it("has no booking fee by default for now (decided 2026-12-02); BOOKING_FEE_CENTS turns it on", () => {
+    expect(fees.bookingFeeCents).toBe(0);
+    expect(feeConfig({ BOOKING_FEE_CENTS: "100" } as unknown as NodeJS.ProcessEnv).bookingFeeCents).toBe(100);
     expect(feeConfig({ BOOKING_FEE_CENTS: "150" } as unknown as NodeJS.ProcessEnv).bookingFeeCents).toBe(150);
   });
 });
@@ -87,10 +88,12 @@ describe("priceBooking (§8 rules 1–3)", () => {
       sessionType: "volunteer", payMethod: "none", rateCentsAtBooking: null, priceCents: null, serviceFeeCents: null, platformFeeCents: null, bookingFeeCents: null, chargeCents: 0,
     });
   });
-  it("direct: the rate goes to the tutor's family; only the $1 fee is charged", () => {
-    expect(priceBooking(allPaid, null, 60, { sessionType: "paid", payMethod: "direct" }, ctx, fees)).toEqual({
+  it("direct: the rate goes to the tutor's family; only the booking fee is charged ($1 when on, nothing by default)", () => {
+    const withFee = feeConfig({ BOOKING_FEE_CENTS: "100" } as unknown as NodeJS.ProcessEnv);
+    expect(priceBooking(allPaid, null, 60, { sessionType: "paid", payMethod: "direct" }, ctx, withFee)).toEqual({
       sessionType: "paid", payMethod: "direct", rateCentsAtBooking: 1800, priceCents: 1800, serviceFeeCents: null, platformFeeCents: null, bookingFeeCents: 100, chargeCents: 100,
     });
+    expect(priceBooking(allPaid, null, 60, { sessionType: "paid", payMethod: "direct" }, ctx, fees)).toMatchObject({ bookingFeeCents: 0, chargeCents: 0 });
   });
   it("Stripe: the price + service fee, TierUp's 10%; a per-subject rate wins", () => {
     expect(priceBooking(allPaid, 2000, 30, { sessionType: "paid", payMethod: "stripe" }, ctx, fees)).toEqual({

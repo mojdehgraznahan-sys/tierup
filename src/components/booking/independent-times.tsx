@@ -258,20 +258,27 @@ export function IndependentTimes(props: {
               </dt>
               <dd className="m-0">{money(price)}</dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt>TierUp booking fee (card, now)</dt>
-              <dd className="m-0">{money(props.bookingFeeCents)}</dd>
-            </div>
+            {props.bookingFeeCents > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt>TierUp booking fee (card, now)</dt>
+                <dd className="m-0">{money(props.bookingFeeCents)}</dd>
+              </div>
+            )}
           </dl>
           <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
             You&apos;ll pay {props.tutorName}&apos;s family directly (Venmo, Zelle or cash).{" "}
             {props.parentPays
               ? "Their payment instructions go to your parent after you book."
-              : "Their payment instructions show on your booking, and arrive by email, once you've paid the booking fee."}{" "}
+              : props.bookingFeeCents > 0
+                ? "Their payment instructions show on your booking, and arrive by email, once you've paid the booking fee."
+                : "Their payment instructions show on your booking, and arrive by email, once you book."}{" "}
             TierUp doesn&apos;t handle or refund direct payments.
           </p>
           {props.parentPays ? (
-            <span className="text-[13px]">Your parent approves this booking, ticks the acknowledgement and pays the booking fee from their own link.</span>
+            <span className="text-[13px]">
+              Your parent approves this booking and ticks the acknowledgement{props.bookingFeeCents > 0 ? ", and pays the booking fee," : ""} from their own
+              link.
+            </span>
           ) : (
             <label className="radio items-start text-sm">
               <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
@@ -280,8 +287,8 @@ export function IndependentTimes(props: {
             </label>
           )}
           <span className="muted text-[13px]">
-            Free cancellation up to 24h before, and the {money(props.bookingFeeCents)} booking fee is refunded. TierUp doesn&apos;t handle the direct
-            payment.
+            Free cancellation up to 24h before{props.bookingFeeCents > 0 ? `, and the ${money(props.bookingFeeCents)} booking fee is refunded` : ""}.
+            TierUp doesn&apos;t handle the direct payment.
           </span>
           <button
             type="button"
@@ -289,7 +296,13 @@ export function IndependentTimes(props: {
             disabled={pending || (!props.parentPays && !ack)}
             onClick={() => book(picked)}
           >
-            {pending ? "Booking…" : props.parentPays ? "Send to my parent to approve" : `Pay $${(props.bookingFeeCents / 100).toFixed(2)} booking fee & book`}
+            {pending
+              ? "Booking…"
+              : props.parentPays
+                ? "Send to my parent to approve"
+                : props.bookingFeeCents > 0
+                  ? `Pay $${(props.bookingFeeCents / 100).toFixed(2)} booking fee & book`
+                  : "Confirm booking"}
           </button>
         </div>
       )}

@@ -88,7 +88,10 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
             {r.volunteer ? (
               <Tag tone="neutral">Free · volunteer · no hours yet</Tag>
             ) : r.direct ? (
-              <Tag tone="accent-2">Direct {money(r.direct.priceCents)} · {money(r.direct.feeCents)} fee</Tag>
+              <Tag tone="accent-2">
+                Direct {money(r.direct.priceCents)}
+                {r.direct.feeCents ? ` · ${money(r.direct.feeCents)} fee` : ""}
+              </Tag>
             ) : (
               <Tag tone="accent-2">On hold · {money(r.totalCents)} paid</Tag>
             )}
@@ -235,8 +238,8 @@ function Reports({ reports }: { reports: Awaited<ReturnType<typeof safetyReports
                 </ActionButton>
               ))}
             {r.feeRefundable && (
-              <ActionButton action={refundFeeAction.bind(null, r.feeRefundable)} confirm="Refund this booking's $1 fee?">
-                Refund $1 fee
+              <ActionButton action={refundFeeAction.bind(null, r.feeRefundable)} confirm="Refund this booking's fee?">
+                Refund booking fee
               </ActionButton>
             )}
             {r.against?.hasInstructions && (
@@ -294,7 +297,7 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
                 {s.volunteer
                   ? "Free · volunteer"
                   : s.direct
-                    ? `Direct ${money(s.direct.priceCents)} · ${money(s.direct.feeCents)} fee${s.direct.feeStatus === "refunded" ? " (refunded)" : ""}`
+                    ? `Direct ${money(s.direct.priceCents)}${s.direct.feeCents ? ` · ${money(s.direct.feeCents)} fee${s.direct.feeStatus === "refunded" ? " (refunded)" : ""}` : ""}`
                     : `${money(s.totalCents)} · ${PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus}`}
               </td>
               <td className="pr-3 text-xs">

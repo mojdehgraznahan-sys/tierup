@@ -60,7 +60,9 @@ export default function LandingPage() {
         },
         {
           lead: "You approve payments.",
-          text: "On the independent path, a parent approves each paid booking for learners under 18. Paid tutors are paid through TierUp, or directly between families with a $1 TierUp booking fee. Sessions with volunteer tutors are free.",
+          text: `On the independent path, a parent approves each paid booking for learners under 18. Paid tutors are paid through TierUp, or directly between families${
+            feeConfig().bookingFeeCents ? ` with a ${dollars(feeConfig().bookingFeeCents)} TierUp booking fee` : ""
+          }. Sessions with volunteer tutors are free.`,
         },
       ]
     : [

@@ -468,16 +468,20 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       return { kind: "volunteer" as const, session, tutorName: displayName(tutor.name), subjectName: subject.subject.name, learner };
     }
 
+    // Direct with no booking fee: nothing to charge. An 18+ learner's booking is confirmed now; an under-18
+    // learner's waits for their parent to approve (and acknowledge) from their own link.
+    const noFee = price.payMethod === "direct" && price.chargeCents === 0;
+    const confirmedNow = noFee && !parentPays;
     const holdMin = parentPays ? PARENT_HOLD_MIN : SELF_PAY_HOLD_MIN;
-    const holdExpiresAt = new Date(Math.min(now.getTime() + holdMin * 60000, startsAt.getTime() - 30 * 60000));
-    if (holdExpiresAt.getTime() < now.getTime() + 10 * 60000) {
+    const holdExpiresAt = confirmedNow ? null : new Date(Math.min(now.getTime() + holdMin * 60000, startsAt.getTime() - 30 * 60000));
+    if (holdExpiresAt && holdExpiresAt.getTime() < now.getTime() + 10 * 60000) {
       throw new UserError(parentPays ? "Pick a time at least an hour away, so your parent has time to approve." : "Pick a later time.");
     }
 
     const session = await tx.tutoringSession.create({
       data: {
         ...base,
-        status: "requested",
+        status: confirmedNow ? "confirmed" : "requested",
         sessionType: "paid",
         payMethod: price.payMethod,
         // Direct: TierUp's money is only the $1 fee (bookingFeeStatus); paymentStatus stays "none", so the payout
@@ -488,7 +492,8 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
         serviceFeeCents: price.serviceFeeCents,
         platformFeeCents: price.platformFeeCents,
         bookingFeeCents: price.bookingFeeCents,
-        bookingFeeStatus: price.payMethod === "direct" ? "pending" : "none",
+        // "pending": the fee is waiting to be paid. No fee: "none" (an under-18 booking then waits for the parent).
+        bookingFeeStatus: price.payMethod === "direct" && !noFee ? "pending" : "none",
         ...(price.payMethod === "direct" && !parentPays ? { directAckAt: now, directAckBy: "learner" } : {}),
         holdExpiresAt,
         payToken: parentPays ? randomBytes(24).toString("base64url") : null,
@@ -498,6 +503,8 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       kind: "paid" as const,
       session,
       direct: price.payMethod === "direct",
+      noFee,
+      confirmedNow,
       total: price.chargeCents,
       tutorName: displayName(tutor.name),
       subjectName: subject.subject.name,
@@ -524,11 +531,16 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
         }),
       );
     }
-    return { sessionId: session.id, parentPays: false, volunteer: true };
+    return { sessionId: session.id, parentPays: false, volunteer: true, confirmed: true };
   }
 
   const { session } = created;
-  try {
+  if (created.confirmedNow) {
+    // No fee and an 18+ learner: booked now. The Meet and the booked emails (with the instructions) go out.
+    await afterBooking(session.id);
+    return { sessionId: session.id, parentPays: false, volunteer: false, direct: true, confirmed: true };
+  }
+  if (!created.noFee) try {
     const charge = await (await getPayments()).createCharge({
       sessionId: session.id,
       amountCents: created.total,
@@ -558,11 +570,11 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
         when: sessionWhenText(session.startsAt, session.durationMin, created.learner.timeZone ?? DEFAULT_TZ),
         total: dollars(created.total),
         url: `${appUrl()}/pay/${session.payToken}`,
-        direct: created.direct ? { priceText: dollars(session.priceCents!) } : null,
+        direct: created.direct ? { priceText: dollars(session.priceCents!), noFee: created.noFee } : null,
       }),
     );
   }
-  return { sessionId: session.id, parentPays: !!session.payToken, volunteer: false, direct: created.direct };
+  return { sessionId: session.id, parentPays: !!session.payToken, volunteer: false, direct: created.direct, confirmed: false };
 }
 
 /** The charge this booking is waiting on: the $1 booking fee (direct) or the session payment (Stripe). */
@@ -609,6 +621,8 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     bookingFeeStatus: session.bookingFeeStatus,
     /** Direct: the payer acknowledged the payment is between the families (required before paying the fee). */
     directAcked: !!session.directAckAt,
+    /** Direct with no booking fee, under 18: waiting for the parent to approve (no payment step). */
+    awaitingApproval: session.status === "requested" && session.payMethod === "direct" && session.bookingFeeStatus === "none",
     /** What the card is charged now. */
     totalCents: session.payMethod === "direct" ? session.bookingFeeCents! : session.priceCents! + session.serviceFeeCents!,
     holdExpiresAt: session.holdExpiresAt,
@@ -650,7 +664,16 @@ export async function acknowledgeDirect(payToken: string, now = new Date()) {
     where: { payToken, payMethod: "direct", status: "requested", directAckAt: null },
     data: { directAckAt: now, directAckBy: "parent" },
   });
-  return { acknowledged: count > 0 };
+  // No booking fee: the parent's approval is the last step, so the booking is confirmed now.
+  const approved = await db.tutoringSession.updateMany({
+    where: { payToken, payMethod: "direct", status: "requested", bookingFeeStatus: "none", directAckAt: { not: null } },
+    data: { status: "confirmed", holdExpiresAt: null },
+  });
+  if (approved.count) {
+    const s = await db.tutoringSession.findUniqueOrThrow({ where: { payToken }, select: { id: true } });
+    await afterBooking(s.id);
+  }
+  return { acknowledged: count > 0, confirmed: approved.count > 0 };
 }
 
 /**
@@ -716,7 +739,13 @@ export async function releaseHold(sessionId: string, chargeId: string | null, re
 /** Job: unpaid holds past their time are released. */
 export async function expireCheckouts(now = new Date()) {
   const stale = await db.tutoringSession.findMany({
-    where: { path: "independent", status: "requested", holdExpiresAt: { lt: now }, OR: [{ paymentStatus: "pending" }, { bookingFeeStatus: "pending" }] },
+    // Waiting for a payment, the booking fee, or (no fee, under 18) the parent's approval.
+    where: {
+      path: "independent",
+      status: "requested",
+      holdExpiresAt: { lt: now },
+      OR: [{ paymentStatus: "pending" }, { bookingFeeStatus: "pending" }, { payMethod: "direct", bookingFeeStatus: "none" }],
+    },
     select: { id: true, paymentRef: true, bookingFeeRef: true, payMethod: true },
   });
   for (const s of stale) await releaseHold(s.id, chargeRef(s), "Payment not completed in time");

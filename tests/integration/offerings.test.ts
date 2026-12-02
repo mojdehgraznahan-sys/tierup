@@ -266,7 +266,7 @@ describe("rule 2: charges per type", () => {
     expect(row.directAckAt).toBeNull();
     expect(sent.find((e) => e.to === `parent.${l.email}`)!.text).toMatch(/pay .*family directly/i);
     expect(await clientSecretFor({ payToken: row.payToken! })).toBeNull();
-    expect(await acknowledgeDirect(row.payToken!)).toEqual({ acknowledged: true });
+    expect(await acknowledgeDirect(row.payToken!)).toEqual({ acknowledged: true, confirmed: false });
     expect(await clientSecretFor({ payToken: row.payToken! })).toBeTruthy();
     expect((await session(r.sessionId)).directAckBy).toBe("parent");
   });
@@ -410,7 +410,7 @@ describe("rule 6: refunding the $1 booking fee", () => {
     const l = await learner();
     const early = await bookedDirect(l.id, t.id, s.id, new Date(SLOT.getTime() + 2 * DAY));
     const r1 = await ind.cancelIndependent(l.id, early.id, null, NOW);
-    expect(r1.toast).toContain("$1 booking fee is being refunded");
+    expect(r1.toast).toContain("booking fee is being refunded");
     expect(await session(early.id)).toMatchObject({ status: "cancelled", bookingFeeStatus: "refunded" });
     expect(pay.charges.get(early.bookingFeeRef!)!.refundedCents).toBe(100);
 
@@ -673,5 +673,68 @@ describe("Trust & Safety tools for direct payment (M4)", () => {
     expect(await db.directPayInstructions.findUniqueOrThrow({ where: { tutorId: t.id } })).toMatchObject({ removedAt: expect.any(Date) });
     const l2 = await learner();
     await expect(book(l2.id, t.id, s.id, direct, new Date(SLOT.getTime() + DAY))).rejects.toThrow("can't be paid directly");
+  });
+});
+
+// ─── No booking fee (the default for now, decided 2026-12-02) ───────────────
+
+describe("direct payment with no booking fee", () => {
+  beforeEach(() => {
+    process.env.BOOKING_FEE_CENTS = "0";
+  });
+  afterEach(() => {
+    process.env.BOOKING_FEE_CENTS = "100";
+  });
+
+  it("an 18+ learner's direct booking is confirmed at once, with no charge, and the instructions emailed", async () => {
+    const s = await subject();
+    const t = await tutor(s.id, { direct: true, rate: 1800 });
+    const l = await learner();
+    const charge = vi.spyOn(pay, "createCharge");
+    await expect(book(l.id, t.id, s.id, { ...direct, directAck: false })).rejects.toThrow("understand this payment is between your families");
+    const r = await book(l.id, t.id, s.id, direct);
+    expect(r).toMatchObject({ direct: true, confirmed: true });
+    expect(charge).not.toHaveBeenCalled();
+    expect(await session(r.sessionId)).toMatchObject({
+      status: "confirmed", payMethod: "direct", bookingFeeCents: 0, bookingFeeStatus: "none", bookingFeeRef: null, paymentStatus: "none", holdExpiresAt: null,
+    });
+    expect(meet.created).toHaveLength(1);
+    const email = sent.find((e) => e.to === l.email)!;
+    expect(email.text).toContain("Venmo @tutor-family");
+    expect(email.text).not.toMatch(/booking fee/);
+    expect((await readPayInstructions({ kind: "learner", userId: l.id, sessionId: r.sessionId }, t.id)).text).toBe("Venmo @tutor-family");
+    // Cancelling: no fee to refund.
+    const c = await ind.cancelIndependent(l.id, r.sessionId, null, NOW);
+    expect(c.toast).toBe("Session cancelled. Late cancellations count against your reliability."); // 11 h ahead: late, and no fee to mention
+  });
+
+  it("under 18, the parent approves from their link, which confirms the booking (no payment step)", async () => {
+    const s = await subject();
+    const t = await tutor(s.id, { direct: true });
+    const l = await learner("2011-05-05");
+    const charge = vi.spyOn(pay, "createCharge");
+    const r = await book(l.id, t.id, s.id, { sessionType: "paid", payMethod: "direct" });
+    expect(r).toMatchObject({ parentPays: true, confirmed: false });
+    expect(charge).not.toHaveBeenCalled();
+    const row = await session(r.sessionId);
+    expect(row).toMatchObject({ status: "requested", bookingFeeStatus: "none" });
+    const parentEmail = sent.find((e) => e.to === `parent.${l.email}`)!;
+    expect(parentEmail.text).toContain("Review and approve");
+    expect(parentEmail.text).not.toMatch(/booking fee/);
+    expect(await clientSecretFor({ payToken: row.payToken! })).toBeNull();
+    expect(await acknowledgeDirect(row.payToken!)).toEqual({ acknowledged: true, confirmed: true });
+    expect(await session(r.sessionId)).toMatchObject({ status: "confirmed", directAckBy: "parent", holdExpiresAt: null });
+    expect((await readPayInstructions({ kind: "learner_parent", payToken: row.payToken! }, t.id)).text).toBe("Venmo @tutor-family");
+  });
+
+  it("releases an under-18 booking the parent never approved", async () => {
+    const s = await subject();
+    const t = await tutor(s.id, { direct: true });
+    const l = await learner("2011-05-05");
+    const r = await book(l.id, t.id, s.id, { sessionType: "paid", payMethod: "direct" });
+    const { holdExpiresAt } = await session(r.sessionId);
+    const { expireCheckouts } = await import("@/server/services/independent-booking");
+    expect(await expireCheckouts(new Date(holdExpiresAt!.getTime() + MIN))).toEqual({ released: 1 });
+    expect((await session(r.sessionId)).status).toBe("cancelled");
   });
 });

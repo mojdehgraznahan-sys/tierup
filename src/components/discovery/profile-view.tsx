@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar, Card, Tag } from "@/components/ui/primitives";
+import { dollars, feeConfig } from "@/server/policies/independent";
 import type { ProfilePageData } from "@/server/services/profile-page";
 import { ratingText } from "@/lib/format";
 
@@ -85,7 +86,12 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
             <section>
               <h2 className="kicker m-0">Paid sessions: how you can pay</h2>
               <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-sm">
-                {p.payWays.direct && <li>💵 Directly, parent to parent, plus a $1 TierUp booking fee</li>}
+                {p.payWays.direct && (
+                  <li>
+                    💵 Directly, parent to parent
+                    {feeConfig().bookingFeeCents ? `, plus a ${dollars(feeConfig().bookingFeeCents)} TierUp booking fee` : ""}
+                  </li>
+                )}
                 {p.payWays.stripe && <li>💳 Through TierUp, with Stripe (card, Google Pay or Apple Pay)</li>}
               </ul>
             </section>

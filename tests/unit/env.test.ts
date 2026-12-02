@@ -39,14 +39,16 @@ describe("production env check", () => {
 });
 
 describe("testing switches in production", () => {
-  it("needs TierUp's Stripe keys and the encryption key once the independent path is on (not the Connect secret)", () => {
+  it("needs TierUp's Stripe key, its webhook secret and the encryption key once the independent path is on", () => {
     const problems = productionEnvProblems({ ...good, INDEPENDENT_PATH: "on" }).join("\n");
-    expect(problems).toMatch(
-      /STRIPE_SECRET_KEY is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*DATA_ENCRYPTION_KEY is missing/,
-    );
-    expect(problems).not.toMatch(/STRIPE_CONNECT_WEBHOOK_SECRET/);
-    const on = { ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk", STRIPE_WEBHOOK_SECRET: "whsec", DATA_ENCRYPTION_KEY: "k".repeat(64) };
+    expect(problems).toMatch(/STRIPE_SECRET_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*DATA_ENCRYPTION_KEY is missing/);
+    // No booking fee and no Stripe payouts: no card payments, so no publishable key and no Connect secret.
+    expect(problems).not.toMatch(/NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY|STRIPE_CONNECT_WEBHOOK_SECRET/);
+    const on = { ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", STRIPE_WEBHOOK_SECRET: "whsec", DATA_ENCRYPTION_KEY: "k".repeat(64) };
     expect(productionEnvProblems(on)).toEqual([]);
+    // Turning the booking fee on needs the publishable key for the payment form.
+    expect(productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100" }).join("\n")).toMatch(/NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing/);
+    expect(productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk" })).toEqual([]);
   });
 
   it("STRIPE_CONNECT=on (paying through TierUp) also needs the Connect webhook secret and the independent path", () => {

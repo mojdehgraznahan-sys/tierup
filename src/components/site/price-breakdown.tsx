@@ -12,7 +12,7 @@ export function breakdownLines(rateCents: number, minutes: SessionLength, fees: 
     total: money(p.totalCents),
     note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid out through Stripe.`,
     /** The same session paid directly between families, plus TierUp's booking fee. */
-    direct: { price: money(p.priceCents), bookingFee: money(fees.bookingFeeCents) },
+    direct: { price: money(p.priceCents), bookingFee: money(fees.bookingFeeCents), feeCents: fees.bookingFeeCents },
   };
 }
 
@@ -26,10 +26,12 @@ export function DirectBreakdown({ rateCents, minutes, fees }: { rateCents: numbe
         <span>To the tutor&apos;s family (Venmo, Zelle or cash)</span>
         <span>{b.direct.price}</span>
       </div>
-      <div className="prow">
-        <span>TierUp booking fee (card, at booking)</span>
-        <span>{b.direct.bookingFee}</span>
-      </div>
+      {b.direct.feeCents > 0 && (
+        <div className="prow">
+          <span>TierUp booking fee (card, at booking)</span>
+          <span>{b.direct.bookingFee}</span>
+        </div>
+      )}
       <p className="small">Payment instructions go to your parent after you book. TierUp doesn&apos;t handle or refund direct payments.</p>
     </div>
   );

@@ -143,9 +143,25 @@ export function parentPaymentEmail(opts: {
   when: string;
   total: string;
   url: string;
-  /** Paid directly between families: the price goes to the tutor's family; only TierUp's booking fee (total) is paid here. */
-  direct?: { priceText: string } | null;
+  /**
+   * Paid directly between families: the price goes to the tutor's family; only TierUp's booking fee (total) is paid
+   * here. `noFee`: there's no booking fee, so the parent only approves.
+   */
+  direct?: { priceText: string; noFee?: boolean } | null;
 }): Email {
+  if (opts.direct?.noFee) {
+    return build(opts.to, `Approve ${opts.studentName}'s tutoring session`, {
+      kicker: "Approve a booking",
+      title: `${opts.studentName} wants to book a session`,
+      paragraphs: [
+        `${opts.subjectName} with ${opts.tutorName}, ${opts.when}.`,
+        `${opts.studentName} chose to pay ${opts.tutorName}'s family directly: ${opts.direct.priceText} (Venmo, Zelle or cash).`,
+        `After you approve, you'll see ${opts.tutorName}'s family's payment instructions. TierUp doesn't handle or refund direct payments.`,
+        "The time is held for you for up to 12 hours. If you didn't expect this, you can ignore this email and the time will be released.",
+      ],
+      cta: { label: "Review and approve", url: opts.url },
+    });
+  }
   if (opts.direct) {
     return build(opts.to, `Approve ${opts.studentName}'s tutoring session`, {
       kicker: "Approve a booking",
@@ -301,17 +317,18 @@ export function paidBookingEmail(opts: {
    * Paid directly between families: the price, TierUp's booking fee, and (for the payer only) the tutor's family's
    * payment instructions. `parentPays`: the learner is under 18, so the instructions went to their parent.
    */
-  direct?: { price: string; fee: string; instructions: string | null; parentPays: boolean } | null;
+  /** `fee` is null when there's no booking fee. */
+  direct?: { price: string; fee: string | null; instructions: string | null; parentPays: boolean } | null;
 }): Email {
   const free = opts.amount === null && !opts.direct;
   const d = opts.direct;
   const directMoney = d
     ? {
         learner: d.parentPays
-          ? `Pay directly · ${d.price} to ${opts.otherName}'s family. Your parent paid the ${d.fee} booking fee and has the payment instructions.`
-          : `Pay directly · ${d.price} to ${opts.otherName}'s family. ✓ ${d.fee} booking fee paid. TierUp doesn't handle or refund direct payments.`,
+          ? `Pay directly · ${d.price} to ${opts.otherName}'s family. Your parent ${d.fee ? `paid the ${d.fee} booking fee and ` : "approved, and "}has the payment instructions.`
+          : `Pay directly · ${d.price} to ${opts.otherName}'s family.${d.fee ? ` ✓ ${d.fee} booking fee paid.` : ""} TierUp doesn't handle or refund direct payments.`,
         tutor: `Paid directly · ${d.price} from ${opts.otherName}'s family, as arranged between your families. TierUp doesn't handle this payment.`,
-        parent: `Pay directly · ${d.price} to ${opts.otherName}'s family. ✓ ${d.fee} booking fee paid. TierUp doesn't handle or refund direct payments.`,
+        parent: `Pay directly · ${d.price} to ${opts.otherName}'s family.${d.fee ? ` ✓ ${d.fee} booking fee paid.` : ""} TierUp doesn't handle or refund direct payments.`,
       }[opts.audience]
     : null;
   const head = free || d
@@ -343,7 +360,7 @@ export function paidBookingEmail(opts: {
       directMoney ?? head.money,
       ...(d?.instructions ? [`How to pay ${opts.otherName}'s family: ${d.instructions}`] : []),
       d
-        ? "Free cancellation up to 24 hours before, and the booking fee is refunded."
+        ? `Free cancellation up to 24 hours before${d.fee ? ", and the booking fee is refunded" : ""}.`
         : free
           ? "Please cancel at least 24 hours ahead if you can't make it."
           : "Free cancellation up to 24 hours before the start.",
