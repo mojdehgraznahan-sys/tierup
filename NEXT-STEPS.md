@@ -77,8 +77,8 @@ Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` a
 - **"School hours"** means the school's own bell-time slots, before school included.
 
 **Public site**
-- "Join the waitlist" goes to the `/waitlist` page. "Talk to us" is a `mailto:` link to `SCHOOLS_CONTACT_EMAIL` (address still
-  needed).
+- "Join the waitlist" goes to the `/waitlist` page. "Talk to us" is a `mailto:` link to **info@tieruplearning.org**
+  (decided 2026-12-01; `SCHOOLS_CONTACT_EMAIL` can override it).
 - Pricing is hidden while the paid path is off.
 - There are no analytics.
 
@@ -269,7 +269,6 @@ school account still signs in by email link and adds the independent path by lin
 
 - **Google sign-in:** publish the OAuth consent screen (PLAN.md §8, launch checklist item 6), and try the real Google round trip once
   (PLAN.md §10 › M8 › Not tested by machine).
-- The **`SCHOOLS_CONTACT_EMAIL`** address. Until it's set, "Talk to us" falls back to the teacher sign-up.
 - Approval of the Privacy and Terms draft (above).
 - **Turning on `INDEPENDENT_PATH` in production:** the user wants it on. It's their hosting change, gated on the PLAN.md §8 launch
   checklist (Vercel Pro, real Stripe tested end to end, library booking live after M4, the catalog seeded, T&S staffed).

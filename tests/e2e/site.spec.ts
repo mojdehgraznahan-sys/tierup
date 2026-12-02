@@ -77,6 +77,12 @@ test("copy audit: the school path never mentions online; nothing promises a priv
   expect(await text(page)).not.toMatch(/online|Google Meet/i);
 });
 
+test("for schools: Talk to us emails info@tieruplearning.org", async ({ page }) => {
+  await page.goto("/for-schools");
+  const links = page.locator('a[href^="mailto:"]');
+  await expect(links.first()).toHaveAttribute("href", /^mailto:info@tieruplearning\.org\?subject=/);
+});
+
 test("pricing: the example is worked out from the fee settings", async ({ page }) => {
   await page.goto("/pricing");
   const card = page.locator(".bk");

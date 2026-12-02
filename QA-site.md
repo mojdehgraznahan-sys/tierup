@@ -32,7 +32,7 @@ Reference: `design_handoff_tierup/2026-11-30/tierup-landing-handoff/` (`index.ht
 | Landing, For parents (B) | "Parent consent. Every student under 18…" | "Teachers approve every tutor. A teacher signs off each tutor for each subject before they can be booked." | Same decision: on the school-only site, the consent line would be false. |
 | For schools, card 2 | "…and a parent's consent if they're under 18." | Clause removed | Same decision (also returns with `PARENT_CONSENT=true`). |
 | For schools, CTA | "Talk to us" only | Adds "Already at a TierUp school? Sign up as staff." | The old page was the only way in for teachers at schools that already use TierUp. |
-| "Talk to us" / "Bring TierUp to your school" | `#contact` | `mailto:` to `SCHOOLS_CONTACT_EMAIL`; until that's set, the teacher sign-up | Decision P4. **The address is still needed.** |
+| "Talk to us" / "Bring TierUp to your school" | `#contact` | `mailto:` to info@tieruplearning.org (`SCHOOLS_CONTACT_EMAIL` can override it) | Decision P4. |
 | Footer | For schools · Pricing · Privacy · Terms · Log in | For schools · Pricing · Log in | There are no Privacy or Terms pages yet, and inventing legal text isn't safe. Add the links when the pages exist. |
 | Header, footer | Pricing link always shown | Hidden while the paid path is off | Decision P5 (Pricing 404s then too). |
 | Logo link | `aria-label="TierUp, home"` | No aria-label; visible "TierUp" plus screen-reader-only ", home" | Lighthouse flagged the label for not containing the visible text (WCAG 2.5.3, voice control). |

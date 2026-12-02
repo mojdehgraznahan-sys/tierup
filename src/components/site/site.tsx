@@ -21,11 +21,13 @@ export const SITE_HREF = {
   login: "/login",
 } as const;
 
-/** "Talk to us" on For schools: a mailto link to SCHOOLS_CONTACT_EMAIL, or the teacher sign-up until it's set. */
+/** Where schools reach TierUp ("Talk to us"). SCHOOLS_CONTACT_EMAIL overrides it, for example on a preview. */
+export const SCHOOLS_CONTACT_DEFAULT = "info@tieruplearning.org";
+
+/** "Talk to us" on For schools: a mailto link to the schools contact address. */
 export function schoolsContactHref(): string {
-  const email = process.env.SCHOOLS_CONTACT_EMAIL?.trim();
-  if (email) return `mailto:${email}?subject=${encodeURIComponent("TierUp for our school")}`;
-  return "/login?callbackUrl=/onboarding/staff";
+  const email = process.env.SCHOOLS_CONTACT_EMAIL?.trim() || SCHOOLS_CONTACT_DEFAULT;
+  return `mailto:${email}?subject=${encodeURIComponent("TierUp for our school")}`;
 }
 
 function siteLinks(independent: boolean): SiteLink[] {

@@ -445,8 +445,8 @@ school account still signs in by email link and adds the independent path by lin
     recipient never receives the original, staff and T&S can read it, and other students can't.
 - **P3, "Join the waitlist":** a small public `/waitlist` page (email, school name, student or staff) that saves to the
   existing `SchoolWaitlist` table, which admins already review. Rate-limited like sign-in.
-- **P4, "Talk to us" / "Bring TierUp to your school":** a `mailto:` link to the address in a new `SCHOOLS_CONTACT_EMAIL`
-  setting. **Still needed: the address.** Until it's set, the button falls back to today's teacher sign-up.
+- **P4, "Talk to us" / "Bring TierUp to your school":** a `mailto:` link to **info@tieruplearning.org** (given
+  2026-12-01; built in as the default, and the `SCHOOLS_CONTACT_EMAIL` setting can override it).
 - **P5, Pricing:** production will run with the paid path on, so Pricing shows both cards. While the flag is off
   (local, previews), the page and its link are hidden.
 - **P6, analytics:** none.
@@ -526,7 +526,8 @@ Demo tutors meet at Oakton, Patrick Henry and Dolley Madison.
   - **Tests:** 296 unit and integration tests pass (vitest now runs with `SCHOOL_ONLINE=true` for the online machinery;
     `tests/unit/site.test.ts` covers the default). Playwright (`npm run test:e2e`) has 17 browser checks including axe
     for both variants. Lighthouse mobile scores are 95–96 for performance and 100 for accessibility and SEO.
-  - **Still needed:** the `SCHOOLS_CONTACT_EMAIL` address, and Privacy / Terms pages before their footer links come back.
+  - **Still needed:** Privacy / Terms pages before their footer links come back. (The contact address came on 2026-12-01:
+    info@tieruplearning.org.)
 - **M3 done (2026-12-01, not committed):** profiles, Browse, Match and requests.
   - **Listing rule (SPEC §8 rules 2 and 4):** on both paths a tutor is listed only with a complete, unhidden profile
     (`listedProfile()` in `discoverability.ts`). The independent setup checklist gains a "Your profile" step.
