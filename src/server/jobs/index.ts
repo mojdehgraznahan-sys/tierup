@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
 import { checkInWatchdog } from "@/server/services/checkin";
-import { autoConfirm, confirmNudges, retryMeets, whenText } from "@/server/services/independent-sessions";
+import { autoConfirm, confirmNudges, retryMeets, syncMeetAttendance, whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { alertSafetyTeam } from "@/server/services/trust-safety";
 import { runPayouts } from "@/server/services/earnings";
@@ -257,13 +257,18 @@ export const JOBS = {
   "archive-transcripts": () => archiveOldTranscripts(),
   /** Releases unpaid independent bookings whose hold ran out. */
   "expire-checkouts": () => expireCheckouts(),
-  /** Paid sessions whose Meet failed get another try (refunded after 3). */
+  /** Independent sessions whose Meet failed get another try (cancelled, and refunded if paid, after 3). */
   "independent-meets": () => retryMeets(),
-  /** Paid sessions with no answer 48 h after the end are confirmed and the tutor's share released. */
+  /** After an independent online session: who was in the Meet and when (for volunteer auto-confirm and T&S). */
+  "meet-attendance": () => syncMeetAttendance(),
+  /**
+   * No answer 48 h after the end: paid sessions are confirmed and the tutor's share released; volunteer
+   * sessions only if attendance shows both were there.
+   */
   "auto-confirm": () => autoConfirm(),
   /** Independent tutors' payouts on their payout day (Fridays); failed ones are retried. */
   payouts: () => runPayouts(),
-  /** "How did it go?" emails after paid sessions (at the end, then 24 h later). */
+  /** "How did it go?" emails after independent sessions (at the end, then 24 h later). */
   "confirm-nudges": () => confirmNudges(),
   /** New independent-path reports go to the Trust & Safety team. */
   "safety-alerts": () => alertSafetyTeam(),
@@ -272,4 +277,4 @@ export const JOBS = {
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "meet-attendance", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];

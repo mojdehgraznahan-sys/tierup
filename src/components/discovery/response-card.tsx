@@ -3,7 +3,7 @@ import { ButtonLink, Card } from "@/components/ui/primitives";
 import { timeAgo } from "@/lib/format";
 import { MessageButton } from "./message-button";
 
-export type ResponseData = { id: string; tutorId: string; tutorName: string; message: string; createdAt: Date; rateCents?: number | null };
+export type ResponseData = { id: string; tutorId: string; tutorName: string; message: string; createdAt: Date; rateCents?: number | null; volunteer?: boolean };
 
 /** A tutor's reply to a request: Accept & book / Message / Profile. */
 export function ResponseCard({
@@ -26,7 +26,11 @@ export function ResponseCard({
       <div className="flex justify-between gap-2">
         <b>
           {response.tutorName}
-          {response.rateCents ? <span className="muted font-normal"> · ${response.rateCents / 100}/hr</span> : null}
+          {response.volunteer ? (
+            <span className="muted font-normal"> · Volunteer</span>
+          ) : response.rateCents ? (
+            <span className="muted font-normal"> · ${response.rateCents / 100}/hr</span>
+          ) : null}
         </b>
         <span className="card-meta">{timeAgo(response.createdAt)}</span>
       </div>

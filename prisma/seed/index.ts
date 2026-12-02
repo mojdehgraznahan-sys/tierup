@@ -2,7 +2,7 @@
 // mirrors the v2 prototype:
 // - School path (in person at school): Alex P. (learner) and tutors Maya, Dev, Lena and Priya at
 //   "Lincoln High School (Demo)", with their teachers. Grant High School (Demo) has a teacher only.
-// - Independent path (paid; Google Meet or a public library): tutors Arun, Rosa, Theo and Sam.
+// - Independent path (Google Meet or a public library): paid tutors Arun and Theo, volunteers Rosa and Sam.
 //   Maya also tutors independently and Alex also learns there, so both paths can be demoed.
 // Every tutor has a complete profile per path (Jon, still waiting for approval, doesn't).
 // Dates are relative to when the seed runs, so upcoming sessions always land next week.
@@ -246,7 +246,7 @@ async function main() {
   const library = async (name: string) => (await db.publicPlace.findFirstOrThrow({ where: { name } })).id;
   type Independent = {
     key: string; name: string; role: "learner" | "tutor"; grade: number | null; born: Date; city: string; region: string; timeZone: string;
-    bio?: string; rateCents?: number; subjects: [string, number?][];
+    bio?: string; rateCents?: number; subjects: [string, number?][]; volunteer?: boolean;
     formats?: Format[]; libraries?: string[]; profile?: { headline: string; styles: TeachingStyle[] };
   };
   const independents: Independent[] = [
@@ -257,9 +257,9 @@ async function main() {
       profile: { headline: "Physics and calc, explained like a friend would.", styles: ["visual", "practice_problems", "test_prep"] },
     },
     {
-      key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Silver Spring", region: "MD", timeZone: "America/New_York",
-      bio: "Native speaker and AP Spanish 5. We'll talk in Spanish and fix the grammar as we go.",
-      rateCents: 1500, subjects: [["Spanish"], ["Biology"]], formats: ["online"],
+      key: "rosa", name: "Rosa L.", role: "tutor", grade: 12, born: yearsAgo(17), city: "Fairfax", region: "VA", timeZone: "America/New_York",
+      bio: "Native speaker and AP Spanish 5. I volunteer because a senior did this for me. We'll talk in Spanish and fix the grammar as we go.",
+      volunteer: true, subjects: [["Spanish"], ["Biology"]], formats: ["online"],
       profile: { headline: "Conversación first, grammar second.", styles: ["patient_beginners", "practice_quizzes"] },
     },
     {
@@ -272,19 +272,22 @@ async function main() {
     {
       key: "sam", name: "Sam K.", role: "tutor", grade: 12, born: yearsAgo(18), city: "McLean", region: "VA", timeZone: "America/New_York",
       bio: "Future pre-med. I draw a lot of diagrams, so bring paper, or we'll share a whiteboard on Meet.",
-      rateCents: 2000, subjects: [["Biology"], ["Chemistry"]], formats: ["in_person", "online"], libraries: ["Dolley Madison Library"],
+      volunteer: true, subjects: [["Biology"], ["Chemistry"]], formats: ["in_person", "online"], libraries: ["Dolley Madison Library"],
       profile: { headline: "Future pre-med. I draw a lot of diagrams.", styles: ["visual"] },
     },
     { key: "taylorw", name: "Taylor W.", role: "learner", grade: 11, born: yearsAgo(16), city: "Fairfax", region: "VA", timeZone: "America/New_York", subjects: [["Algebra II"], ["Calculus"]] },
   ];
-  async function setUpIndependentTutor(userId: string, slug: string, p: { rateCents: number; minor: boolean; formats: Format[]; libraries: string[] }) {
-    // Fully set up (ID check, payout) so they're listed and bookable.
+  async function setUpIndependentTutor(userId: string, slug: string, p: { rateCents?: number; volunteer?: boolean; minor: boolean; formats: Format[]; libraries: string[] }) {
+    // Fully set up so they're listed and bookable: an ID check, plus a rate and Stripe payouts when paid.
+    // Volunteers have no rate and no Stripe account.
     await db.independentTutorProfile.create({
-      data: {
-        tutorId: userId, baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
-        payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
-        payoutHolder: p.minor ? "parent" : "tutor", formats: p.formats,
-      },
+      data: p.volunteer
+        ? { tutorId: userId, mode: "volunteer", idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`, formats: p.formats }
+        : {
+            tutorId: userId, mode: "paid", baseRateCents: p.rateCents, idVerificationStatus: "verified", idVerificationRef: `vs_demo_${slug}`,
+            payoutProvider: "stripe_bank", payoutAccountRef: `acct_demo_${slug}`, payoutsEnabled: true, payoutLast4: "4821",
+            payoutHolder: p.minor ? "parent" : "tutor", formats: p.formats,
+          },
     });
     for (const name of p.libraries) await db.tutorPlace.create({ data: { tutorId: userId, publicPlaceId: await library(name) } });
   }
@@ -306,7 +309,7 @@ async function main() {
     });
     users[p.key] = user;
     if (p.role === "tutor") {
-      await setUpIndependentTutor(user.id, slug, { rateCents: p.rateCents!, minor, formats: p.formats ?? ["online"], libraries: p.libraries ?? [] });
+      await setUpIndependentTutor(user.id, slug, { rateCents: p.rateCents, volunteer: p.volunteer, minor, formats: p.formats ?? ["online"], libraries: p.libraries ?? [] });
       await tutorProfile(user.id, "independent", {
         displayName: p.name, headline: p.profile?.headline, bio: p.bio, styles: p.profile?.styles, locationText: `${p.city}, ${p.region}`,
       });
@@ -508,7 +511,7 @@ async function main() {
       await db.tutoringSession.create({
         data: {
           threadId: thread.id, learnerId: taylor, tutorId: arun, subjectId: algebraId, path: "independent", format: "online", locationKind: "online",
-          startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus,
+          startsAt, durationMin: 60, status: startsAt < now ? "completed" : "confirmed", paymentStatus, pricingMode: "paid",
           rateCentsAtBooking: 1800, priceCents: 1800, serviceFeeCents: 150, platformFeeCents: 180, paymentRef: `pi_demo_${thread.id}`,
           meetUrl: fakeMeet(), confirmation: paymentStatus === "captured" ? "happened" : null, confirmedAt: paymentStatus === "captured" ? startsAt : null,
           ...extra,
@@ -539,7 +542,7 @@ async function main() {
         data: {
           threadId: thread.id, learnerId: U("alex"), tutorId: theo, subjectId: chemistry, path: "independent",
           format: "in_person", locationKind: "public_place", publicPlaceId: placeId, location: "Patrick Henry Library",
-          startsAt, durationMin: 60, status: "confirmed", paymentStatus: "held",
+          startsAt, durationMin: 60, status: "confirmed", paymentStatus: "held", pricingMode: "paid",
           rateCentsAtBooking: 2200, priceCents: 2200, serviceFeeCents: 150, platformFeeCents: 220, paymentRef: `pi_demo_${thread.id}`,
         },
       });
@@ -548,6 +551,39 @@ async function main() {
     await db.report.create({
       data: { automatic: true, reporterId: taylor, againstUserId: arun, sessionId: disputed.id, threadId: disputed.threadId, path: "independent", reason: "Learner reported a problem with a paid session (refund review): We only covered 15 minutes, then the tutor left." },
     });
+  }
+
+  // ── Rosa's volunteer sessions (wireframe 2p): two confirmed (in her volunteer log), one waiting for the
+  // learner, and one upcoming. Free: no prices, paymentStatus "none".
+  {
+    const rosa = users.rosa!.id;
+    const taylor = users.taylorw!.id;
+    const spanish = subj("Spanish");
+    const HOUR = 3600000;
+    const free = async (startsAt: Date, durationMin: number, confirmed: boolean | null) => {
+      const thread = await db.thread.create({ data: { learnerId: taylor, tutorId: rosa, subjectId: spanish, path: "independent" } });
+      const past = startsAt < now;
+      const session = await db.tutoringSession.create({
+        data: {
+          threadId: thread.id, learnerId: taylor, tutorId: rosa, subjectId: spanish, path: "independent", format: "online", locationKind: "online",
+          startsAt, durationMin, pricingMode: "volunteer", paymentStatus: "none", meetUrl: fakeMeet(),
+          status: past && confirmed ? "completed" : "confirmed",
+          confirmation: confirmed ? "happened" : null, confirmedAt: confirmed ? new Date(startsAt.getTime() + durationMin * 60000) : null,
+          learnerConfirmedAt: confirmed ? new Date(startsAt.getTime() + durationMin * 60000) : null,
+        },
+      });
+      if (confirmed) {
+        await db.review.create({ data: { sessionId: session.id, learnerId: taylor, happened: "yes", stars: 5, comment: confirmed && durationMin === 60 ? "Rosa made me actually talk in Spanish. So helpful." : null } });
+        await db.volunteerHourEntry.create({
+          data: { tutorId: rosa, sessionId: session.id, minutes: durationMin, source: "learner_confirmed", confirmedAt: new Date(startsAt.getTime() + durationMin * 60000) },
+        });
+      }
+    };
+    await free(new Date(now.getTime() - 9 * 86400000), 60, true);
+    await free(new Date(now.getTime() - 5 * 86400000), 30, true);
+    await free(new Date(now.getTime() - 20 * HOUR), 60, null);
+    // Upcoming, on a later evening this week (Taylor's one free session at a time).
+    await free(slotInstant(weekOffset(1), DAY.Mon, 19 * 60), 60, null);
   }
 
   // Background jobs shouldn't send emails about demo history on their first run.

@@ -26,6 +26,8 @@ const MIN = 60000;
 const HOUR = 60 * MIN;
 
 beforeEach(async () => {
+  // Services that read the real clock (afterPayment → ensureMeet) see the tests' fixed "now".
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   sent.length = 0;
   process.env.INDEPENDENT_PATH = "on";
   pay = new FakePaymentsProvider();
@@ -35,6 +37,7 @@ beforeEach(async () => {
   await resetDb();
 });
 afterEach(() => {
+  vi.useRealTimers();
   delete process.env.INDEPENDENT_PATH;
   setPayments(null);
   setMeetProvider(null);
@@ -154,8 +157,8 @@ describe("after the session (2l)", () => {
     const w = await world();
     const s = await paidSession(w);
     const end = SLOT.getTime() + 60 * MIN;
-    expect(await ind.autoConfirm(new Date(end + 47 * HOUR))).toEqual({ confirmed: 0 });
-    expect(await ind.autoConfirm(new Date(end + 48 * HOUR + MIN))).toEqual({ confirmed: 1 });
+    expect(await ind.autoConfirm(new Date(end + 47 * HOUR))).toMatchObject({ confirmed: 0 });
+    expect(await ind.autoConfirm(new Date(end + 48 * HOUR + MIN))).toMatchObject({ confirmed: 1 });
     expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: s.id } })).toMatchObject({ status: "completed", confirmation: "auto", paymentStatus: "captured" });
   });
 });

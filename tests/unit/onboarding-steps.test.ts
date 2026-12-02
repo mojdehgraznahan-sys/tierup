@@ -26,7 +26,7 @@ describe("onboarding steps per role × path", () => {
 
   it("tutor · independent", () => {
     expect(labels({ role: "tutor", path: "independent", independentEnabled: true, needsConsent: true })).toEqual([
-      "Role", "Path", "About you", "Subjects", "Your profile", "Where & when", "Rate & payout", "Consent",
+      "Role", "Path", "About you", "Subjects", "Your profile", "Where & when", "Paid or volunteer", "Consent",
     ]);
   });
 

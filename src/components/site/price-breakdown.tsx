@@ -10,7 +10,7 @@ export function breakdownLines(rateCents: number, minutes: SessionLength, fees: 
     price: money(p.priceCents),
     serviceFee: money(p.serviceFeeCents),
     total: money(p.totalCents),
-    note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid to their bank or debit card.`,
+    note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid to their bank or debit card through Stripe.`,
   };
 }
 

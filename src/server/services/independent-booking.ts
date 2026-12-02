@@ -1,17 +1,17 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import type { Format } from "@prisma/client";
+import type { Format, Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
-import { parentPaymentEmail } from "@/server/email/templates";
+import { parentPaymentEmail, parentVolunteerBookingEmail } from "@/server/email/templates";
 import { getPayments } from "@/server/integrations/payments";
-import { discoverableIndependentTutor } from "@/server/policies/discoverability";
-import { SESSION_LENGTHS, dollars, isMinor, priceFor, rateFor, type SessionLength } from "@/server/policies/independent";
+import { independentListedWhere } from "@/server/policies/discoverability";
+import { MAX_UPCOMING_FREE_SESSIONS, SESSION_LENGTHS, dollars, isMinor, quote, rateFor, type SessionLength } from "@/server/policies/independent";
 import { independentOpenStarts, nextOpenStart } from "@/server/services/availability";
 import { ratings } from "@/server/services/discovery";
-import { afterPayment } from "@/server/services/independent-sessions";
+import { afterBooking, afterPayment, whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ, startLabel } from "@/lib/windows";
 import { displayName, gradeLabel } from "@/lib/names";
 import { directionsUrl } from "@/lib/places";
@@ -58,7 +58,7 @@ const tutorInclude = {
 /** Discoverable independent tutors this learner may book (never someone from their own school). */
 function bookableWhere(learner: Learner, subjectId?: string) {
   return {
-    ...discoverableIndependentTutor(),
+    ...independentListedWhere(),
     id: { not: learner.id },
     ...(learner.schoolId ? { OR: [{ schoolId: null }, { schoolId: { not: learner.schoolId } }] } : {}),
     ...(subjectId ? { independentSubjects: { some: { subjectId } } } : {}),
@@ -70,9 +70,11 @@ async function findTutors(learner: Learner, subjectId?: string) {
   return db.user.findMany({ where: bookableWhere(learner, subjectId), include: tutorInclude });
 }
 
+/** Per-subject rates; volunteers are free (0), whatever rate they kept from before. */
 function subjectRates(t: TutorRow) {
-  const base = t.independentTutor!.baseRateCents!;
-  return t.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: rateFor(base, s.rateCents)! }));
+  const volunteer = t.independentTutor!.mode === "volunteer";
+  const base = t.independentTutor!.baseRateCents;
+  return t.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: volunteer ? 0 : rateFor(base, s.rateCents)! }));
 }
 
 const place = (t: { city: string | null; region: string | null }) => (t.city && t.region ? `${t.city}, ${t.region}` : null);
@@ -89,7 +91,10 @@ export type IndependentCard = {
   formats: ("online" | "in_person")[];
   level: string;
   place: string | null;
+  /** 0 for volunteers. */
   rateCents: number;
+  /** A volunteer: free for learners ("ID-verified · Volunteer"). */
+  volunteer: boolean;
   rating: { avg: number; count: number } | null;
   next: { label: string; at: number } | null;
   subjects: { id: string; name: string; rateCents: number }[];
@@ -98,7 +103,8 @@ export type IndependentCard = {
 export const browseSchema = z.object({
   subjectId: z.string().optional(),
   minCents: z.number().int().nonnegative().optional(),
-  maxCents: z.number().int().positive().optional(),
+  /** 0 = "Free (volunteers) only". */
+  maxCents: z.number().int().nonnegative().optional(),
   evenings: z.boolean().default(false),
   weekends: z.boolean().default(false),
   sort: z.enum(["price", "soonest", "rating"]).default("price"),
@@ -136,6 +142,7 @@ export async function browseIndependent(learnerId: string, raw: z.input<typeof b
       level: level(t.grade),
       place: place(t),
       rateCents,
+      volunteer: t.independentTutor!.mode === "volunteer",
       rating: rated.get(t.id) ?? null,
       next: next ? { label: startLabel(next, tz), at: next.getTime() } : null,
       subjects,
@@ -192,7 +199,11 @@ export async function matchIndependent(learnerId: string, subjectId: string, lim
     const sharedLibrary = libraries.find((p) => myLibraries.has(p.publicPlaceId));
     const rating = rated.get(t.id) ?? null;
 
-    const reasons = [`${starts.length} open time${starts.length === 1 ? "" : "s"} in the next two weeks fit your schedule`, `$${rateCents / 100}/hr`];
+    const volunteer = t.independentTutor!.mode === "volunteer";
+    const reasons = [
+      `${starts.length} open time${starts.length === 1 ? "" : "s"} in the next two weeks fit your schedule`,
+      volunteer ? "Volunteer, so it’s free" : `$${rateCents / 100}/hr`,
+    ];
     const where = [formats.includes("online") ? "online on Google Meet" : null, (sharedLibrary ?? libraries[0]) ? `at ${(sharedLibrary ?? libraries[0])!.place.name}` : null]
       .filter(Boolean)
       .join(" or ");
@@ -209,6 +220,7 @@ export async function matchIndependent(learnerId: string, subjectId: string, lim
       level: level(t.grade),
       place: place(t),
       rateCents,
+      volunteer,
       rating,
       next: starts[0] ? { label: startLabel(starts[0], tz), at: starts[0].getTime() } : null,
       subjects,
@@ -250,6 +262,7 @@ export async function independentProfile(learnerId: string, tutorId: string) {
     rating: rated.get(tutor.id) ?? null,
     subjects,
     fromCents: Math.min(...subjects.map((s) => s.rateCents)),
+    volunteer: tutor.independentTutor!.mode === "volunteer",
     /** How they meet, and the libraries (active ones) for in-person sessions. */
     formats: tutor.independentTutor!.formats,
     libraries: tutor.independentTutor!.formats.includes("in_person") ? tutor.places.map((p) => ({ id: p.publicPlaceId, name: p.place.name })) : [],
@@ -275,6 +288,33 @@ export async function independentTimes(learnerId: string, tutorId: string, durat
     days.get(label)!.times.push({ iso: s.toISOString(), label: timeFmt.format(s) });
   }
   return { timeZone: tz, days: [...days.values()] };
+}
+
+// ─── The one-free-session cap ───────────────────────────────────────────────
+
+/** Upcoming free (volunteer) sessions of this learner: booked and not over yet. */
+async function upcomingFree(client: Prisma.TransactionClient, learnerId: string, now: Date) {
+  const rows = await client.tutoringSession.findMany({
+    where: { learnerId, path: "independent", pricingMode: "volunteer", status: "confirmed", startsAt: { gt: new Date(now.getTime() - 3 * 3600000) } },
+    include: { tutor: { select: { name: true } }, learner: { select: { timeZone: true } } },
+    orderBy: { startsAt: "asc" },
+  });
+  return rows.filter((r) => r.startsAt.getTime() + r.durationMin * 60000 > now.getTime());
+}
+
+/**
+ * Decided 2026-12-01: a learner holds at most MAX_UPCOMING_FREE_SESSIONS upcoming free session(s). Returns
+ * the message and the booked session when they're at the cap, else null. Paid bookings are never capped.
+ */
+export async function freeSessionLimit(learnerId: string, now = new Date(), client: Prisma.TransactionClient = db) {
+  const upcoming = await upcomingFree(client, learnerId, now);
+  if (upcoming.length < MAX_UPCOMING_FREE_SESSIONS) return null;
+  const first = upcoming[0]!;
+  const when = whenText(first.startsAt, first.durationMin, first.learner.timeZone ?? DEFAULT_TZ);
+  return {
+    threadId: first.threadId,
+    message: `You already have a free session booked (${displayName(first.tutor.name)}, ${when}). You can book another free session after it, or book a paid tutor now.`,
+  };
 }
 
 // ─── Checkout (2h) ──────────────────────────────────────────────────────────
@@ -308,8 +348,10 @@ export function assertIndependentLocation(
 }
 
 /**
- * Holds the slot and creates the charge. The session stays "requested" (payment pending) until
- * the payment succeeds; unpaid holds are released by the expire-checkouts job.
+ * Books an independent session, priced only from the tutor's mode right now (FEATURE_SPEC §3 rule 1).
+ * - Volunteer: confirmed at once, no charge, no hold; the Meet is created now (afterBooking).
+ * - Paid: holds the slot and creates the charge. The session stays "requested" (payment pending) until
+ *   the payment succeeds; unpaid holds are released by the expire-checkouts job.
  */
 export async function startCheckout(learnerId: string, raw: z.input<typeof checkoutSchema>, now = new Date()) {
   const input = checkoutSchema.parse(raw);
@@ -322,7 +364,7 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
 
     const learner = await tx.user.findUniqueOrThrow({ where: { id: learnerId }, include: { paths: true, consent: true } });
     const tutor = await tx.user.findFirst({
-      where: { id: input.tutorId, ...discoverableIndependentTutor(now) },
+      where: { id: input.tutorId, ...independentListedWhere(now) },
       include: { ...tutorInclude, places: { include: { place: true } } },
     });
     if (!tutor) throw new UserError("This tutor isn't available for booking right now.");
@@ -335,8 +377,37 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
     const open = await independentOpenStarts(learnerId, tutor.id, input.durationMin, now, tx);
     if (!open.some((d) => d.getTime() === startsAt.getTime())) throw new UserError("That time was just taken or isn't open any more. Pick another.");
 
-    const rateCents = rateFor(tutor.independentTutor!.baseRateCents, subject.rateCents)!;
-    const price = priceFor(rateCents, input.durationMin);
+    let price;
+    try {
+      price = quote(tutor.independentTutor!, subject.rateCents, input.durationMin);
+    } catch {
+      throw new UserError("This tutor isn't available for booking right now.");
+    }
+
+    const thread =
+      (await tx.thread.findFirst({ where: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent", session: { is: null } } })) ??
+      (await tx.thread.create({ data: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent" } }));
+    const base = {
+      threadId: thread.id,
+      learnerId,
+      tutorId: tutor.id,
+      subjectId: input.subjectId,
+      startsAt,
+      durationMin: input.durationMin,
+      ...where,
+      path: "independent" as const,
+    };
+
+    if (price.pricingMode === "volunteer") {
+      // The learner's advisory lock is held, so two free bookings at once can't both pass the cap.
+      const limit = await freeSessionLimit(learnerId, now, tx);
+      if (limit) throw new UserError(limit.message);
+      const session = await tx.tutoringSession.create({
+        data: { ...base, status: "confirmed", pricingMode: "volunteer", paymentStatus: "none" },
+      });
+      return { kind: "volunteer" as const, session, tutorName: displayName(tutor.name), subjectName: subject.subject.name, learner };
+    }
+
     const parentPays = isMinor(learner.birthDate, now);
     const holdMin = parentPays ? PARENT_HOLD_MIN : SELF_PAY_HOLD_MIN;
     const holdExpiresAt = new Date(Math.min(now.getTime() + holdMin * 60000, startsAt.getTime() - 30 * 60000));
@@ -344,23 +415,13 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       throw new UserError(parentPays ? "Pick a time at least an hour away, so your parent has time to approve." : "Pick a later time.");
     }
 
-    const thread =
-      (await tx.thread.findFirst({ where: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent", session: { is: null } } })) ??
-      (await tx.thread.create({ data: { learnerId, tutorId: tutor.id, subjectId: input.subjectId, path: "independent" } }));
-
     const session = await tx.tutoringSession.create({
       data: {
-        threadId: thread.id,
-        learnerId,
-        tutorId: tutor.id,
-        subjectId: input.subjectId,
-        startsAt,
-        durationMin: input.durationMin,
-        ...where,
-        path: "independent",
+        ...base,
         status: "requested",
+        pricingMode: "paid",
         paymentStatus: "pending",
-        rateCentsAtBooking: rateCents,
+        rateCentsAtBooking: price.rateCentsAtBooking,
         priceCents: price.priceCents,
         serviceFeeCents: price.serviceFeeCents,
         platformFeeCents: price.platformFeeCents,
@@ -369,6 +430,7 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       },
     });
     return {
+      kind: "paid" as const,
       session,
       total: price.totalCents,
       tutorName: displayName(tutor.name),
@@ -377,6 +439,27 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       receiptEmail: parentPays ? learner.consent!.parentEmail : learner.email,
     };
   });
+
+  if (created.kind === "volunteer") {
+    const { session, learner } = created;
+    // Online: the one-time Meet is created now, at booking (paid sessions wait for the payment).
+    await afterBooking(session.id);
+    // Under 18: the parent gets a heads-up. A parent only approves payments, so there's nothing to approve.
+    if (isMinor(learner.birthDate, now) && learner.consent) {
+      await sendEmailSafely(
+        parentVolunteerBookingEmail({
+          to: learner.consent.parentEmail,
+          studentName: displayName(learner.name),
+          tutorName: created.tutorName,
+          subject: created.subjectName,
+          when: sessionWhenText(session.startsAt, session.durationMin, learner.timeZone ?? DEFAULT_TZ),
+          durationMin: session.durationMin,
+          where: session.format === "online" ? "Google Meet" : (session.location ?? "A public library"),
+        }),
+      );
+    }
+    return { sessionId: session.id, parentPays: false, volunteer: true };
+  }
 
   const { session } = created;
   try {
@@ -407,7 +490,7 @@ export async function startCheckout(learnerId: string, raw: z.input<typeof check
       }),
     );
   }
-  return { sessionId: session.id, parentPays: !!session.payToken };
+  return { sessionId: session.id, parentPays: !!session.payToken, volunteer: false };
 }
 
 export function sessionWhenText(startsAt: Date, durationMin: number, tz: string) {

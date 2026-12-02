@@ -43,8 +43,8 @@ Path and Role switches, the app through the demo seed. To redo the app side, run
 
 - **No photos or intro videos** (decided 2026-11-30, to avoid liability for user uploads). Cards and profiles use
   initials, coloured by path. Wireframe 1af's first phone screen (the photo) is "Your name" instead.
-- **No PayPal.** The prototype's "Pay with" list and payout options include PayPal. The app takes payment with Stripe's
-  Payment Element (card, Google Pay, Apple Pay) and pays out to a bank account or debit card.
+- **No PayPal.** The app takes payment with Stripe's Payment Element (card, Google Pay, Apple Pay), labelled "Pay with ·
+  secured by Stripe", and pays out to a bank account or debit card. (The volunteer handoff's prototype drops PayPal too.)
 - **No "Connect Google" in onboarding.** TierUp's Workspace account hosts every Meet. A tutor's Google account is only
   optional calendar sync, so Trust & Safety's ID checks show Google as "Optional".
 - **School sessions are in person only.** Online school sessions, transcripts and AI summaries stay in the code behind
@@ -87,3 +87,36 @@ Path and Role switches, the app through the demo seed. To redo the app side, run
 - **Phone screens** were checked for sideways scrolling and axe on every page, and looked at by eye for the booking pages,
   sessions, dashboards and onboarding. Staff and Trust & Safety tables scroll inside their own box on phones, which
   isn't a wireframe layout.
+
+## Paid or volunteer (volunteer handoff, 2026-12-01)
+
+Compared with `design_handoff_tierup/volunteer/TierUp Prototype.html` and the public HTML in that folder.
+
+**Checked by the tests** (`tests/e2e/volunteer.spec.ts`): a volunteer signs up, is listed with no Stripe, is booked
+with no payment, the session is confirmed and the hours are in the PDF with a verify code that checks out; a paid
+tutor is hidden until Stripe is ready, then booked and paid; switching paid → volunteer keeps the paid booking's price
+and makes the next one free; switching to paid without Stripe keeps the tutor listed as a volunteer; a volunteer
+no-show adds no hours and Trust & Safety closes it.
+
+**Differences on purpose**
+
+- **Stripe in onboarding step 6.** The prototype's "Set up payouts with Stripe" button sits inside the step. The app
+  shows the status line there and runs Stripe onboarding right after Finish (PLAN.md Q9), because a Stripe account needs
+  the tutor's account and profile, which only exist once they finish.
+- **"ID-verified" and "Volunteer" are two tags** on the shared tutor card, as on the public site's Rosa card. The
+  in-app prototype joins them into one "ID-verified · Volunteer" tag; the profile page keeps the joined tag.
+- **The volunteer booking panel confirms first.** Picking a time shows the "Free…" note and "Confirm booking"; nothing
+  is booked until that click (paid bookings go to checkout as before).
+- **Price filter.** The prototype's "Max price" select becomes a "Free (volunteers) only" checkbox next to the existing
+  min/max fields.
+- **The dashboard's free tags follow each booking**, not the current mode: a paid session booked before a switch to
+  volunteer still shows its price.
+- **Not in the e2e run:** the Stripe onboarding page itself and the payout transfer (the payments fake lives inside the
+  server). They're covered by the integration tests and the Stripe test-mode checklist.
+
+**Additions**
+
+- **One free session at a time** per learner (decided 2026-12-01), with the message in place of the times.
+- **`/verify/<code>`** for the volunteer log, and Trust & Safety's "Count the hours / No hours" decision for volunteer
+  no-shows and problems, with the learner's late cancellations and no-shows shown alongside.
+

@@ -46,6 +46,7 @@ export default async function BookedPage({ params }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="kicker">Booked</span>
         {s.paid && <Tag tone="accent-2">✓ Paid · {money(s.paid.totalCents)}</Tag>}
+        {s.volunteer && <Tag tone="neutral">Free · volunteer tutor</Tag>}
       </div>
       <h1>You&apos;re set with {s.otherName}</h1>
       <span className="muted text-base">

@@ -18,9 +18,9 @@ import { releaseHold } from "@/server/services/independent-booking";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
 import { isAdminEmail } from "@/server/policies/admin";
-import { dollars, isIndependentDiscoverable, isMinor, tutorShareCents } from "@/server/policies/independent";
+import { dollars, isIndependentListed, isMinor, tutorShareCents } from "@/server/policies/independent";
 import { checkInState } from "@/server/services/checkin";
-import { whenText } from "@/server/services/independent-sessions";
+import { addVolunteerHours, notifyVolunteerHours, whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
 
@@ -82,16 +82,56 @@ const reviewInclude = {
   attendance: true,
 } as const;
 
-/** Paid sessions on hold after "No-show" or "Problem", oldest first. */
+/**
+ * A learner's reliability on volunteer sessions (FEATURE_SPEC §1: a late cancellation counts against the
+ * learner's reliability, not money): cancellations by the learner under 24 h before the start, and sessions
+ * the tutor said the learner didn't show up to, in the last 90 days. Shown to Trust & Safety only.
+ */
+export async function learnerReliability(learnerIds: string[], now = new Date()) {
+  const since = new Date(now.getTime() - 90 * 86400000);
+  const rows = await db.tutoringSession.findMany({
+    where: {
+      learnerId: { in: learnerIds },
+      path: "independent",
+      pricingMode: "volunteer",
+      startsAt: { gte: since },
+      OR: [{ status: "cancelled", cancelledById: { in: learnerIds } }, { learnerShowedUp: false }],
+    },
+    select: { learnerId: true, startsAt: true, cancelledAt: true, cancelledById: true, learnerShowedUp: true },
+  });
+  const out = new Map<string, { lateCancels: number; noShows: number }>(learnerIds.map((id) => [id, { lateCancels: 0, noShows: 0 }]));
+  for (const r of rows) {
+    const x = out.get(r.learnerId)!;
+    if (r.cancelledById === r.learnerId && r.cancelledAt && isLateCancel(r)) x.lateCancels++;
+    if (r.learnerShowedUp === false) x.noShows++;
+  }
+  return out;
+}
+
+const isLateCancel = (s: { startsAt: Date; cancelledAt: Date | null }) => !!s.cancelledAt && s.startsAt.getTime() - s.cancelledAt.getTime() < 24 * 3600000;
+
+/**
+ * The review queue, oldest first: paid sessions on hold after "No-show" or "Problem" (refund decisions), and
+ * volunteer sessions the learner marked "No-show" or "Problem" (no money: count the hours, or not).
+ */
 export async function reviewQueue(actor: Actor) {
   assertSafety(actor);
   const sessions = await db.tutoringSession.findMany({
-    where: { path: "independent", paymentStatus: "disputed" },
+    where: {
+      path: "independent",
+      OR: [
+        { paymentStatus: "disputed" },
+        { pricingMode: "volunteer", confirmation: { in: ["no_show", "problem"] }, caseDecidedAt: null, volunteerHour: { is: null } },
+      ],
+    },
     include: reviewInclude,
     orderBy: { startsAt: "asc" },
   });
+  const reliability = await learnerReliability([...new Set(sessions.map((s) => s.learnerId))]);
   return sessions.map((s) => ({
     id: s.id,
+    volunteer: s.pricingMode === "volunteer",
+    learnerReliability: reliability.get(s.learnerId)!,
     threadId: s.threadId,
     learner: displayName(s.learner.name),
     tutor: displayName(s.tutor.name),
@@ -173,6 +213,33 @@ export async function decideReview(actor: Actor, sessionId: string, raw: z.input
     }),
   );
   return { toast: input.decision === "release" ? "Released to the tutor" : `Refunded ${dollars(refundCents)}` };
+}
+
+export const volunteerDecisionSchema = z.enum(["count_hours", "no_hours"]);
+
+/**
+ * Decides a volunteer No-show/Problem case. "Count the hours" (for example, the learner tapped No-show by
+ * mistake) adds the session to the tutor's volunteer log, once; "No hours" closes the case.
+ */
+export async function decideVolunteerCase(actor: Actor, sessionId: string, raw: z.input<typeof volunteerDecisionSchema>, now = new Date()) {
+  assertSafety(actor);
+  const decision = volunteerDecisionSchema.parse(raw);
+  const s = await db.tutoringSession.findUnique({ where: { id: sessionId } });
+  if (!s || s.path !== "independent" || s.pricingMode !== "volunteer") throw new UserError("That isn't a volunteer session.");
+  const counted = await db.$transaction(async (tx) => {
+    const { count } = await tx.tutoringSession.updateMany({
+      where: { id: s.id, caseDecidedAt: null },
+      data: { caseDecidedAt: now, ...(decision === "count_hours" ? { status: "completed" as const } : {}) },
+    });
+    if (count === 0) throw new UserError("This case was already decided.");
+    await tx.report.updateMany({
+      where: { sessionId: s.id, path: "independent", status: "new" },
+      data: { status: "dismissed", handledById: actor.id, actions: { push: decision } },
+    });
+    return decision === "count_hours" && (await addVolunteerHours(tx, s, "trust_safety", now));
+  });
+  if (counted) await notifyVolunteerHours(s.id);
+  return { toast: decision === "count_hours" ? "Added to the tutor's volunteer log" : "Closed with no hours" };
 }
 
 // ─── Reports ────────────────────────────────────────────────────────────────
@@ -357,8 +424,9 @@ export async function idChecks(actor: Actor, now = new Date()) {
       const missing = [
         !profile || profile.completeness < 100 ? "profile" : null,
         profile?.hiddenAt ? "profile hidden" : null,
-        !p?.baseRateCents ? "rate" : null,
-        !p?.payoutAccountRef || !p.payoutsEnabled ? "payout" : null,
+        // Volunteers need no rate and no Stripe payout.
+        p?.mode !== "volunteer" && !p?.baseRateCents ? "rate" : null,
+        p?.mode !== "volunteer" && (!p?.payoutAccountRef || !p.payoutsEnabled) ? "payout" : null,
         isMinor(t.birthDate, now) && t.consent?.status !== "approved" ? "parent consent" : null,
         t.tutorStatus?.pausedIndependent ? "paused" : null,
       ].filter((x): x is string => !!x);
@@ -367,12 +435,13 @@ export async function idChecks(actor: Actor, now = new Date()) {
         id: t.id,
         name: profile?.displayName ?? displayName(t.name),
         area: profile?.locationText ?? null,
+        mode: p?.mode ?? "paid",
         rateCents: p?.baseRateCents ?? null,
         payoutSet: !!p?.payoutAccountRef && !!p.payoutsEnabled,
         googleConnected: !!p?.googleConnected || !!p?.googleAccountEmail,
         idStatus: status,
         idStarted: !!p?.idVerificationRef,
-        listed: isIndependentDiscoverable(t, now),
+        listed: isIndependentListed(t, now),
         missing,
       };
     })
@@ -417,6 +486,10 @@ export async function safetySessionLog(actor: Actor, limit = 100) {
     subject: s.subject.name,
     status: s.status,
     paymentStatus: s.paymentStatus,
+    /** "Free · volunteer" in place of the payment. */
+    volunteer: s.pricingMode === "volunteer",
+    /** A volunteer session the learner cancelled under 24 h before (counts against their reliability). */
+    lateCancelByLearner: s.pricingMode === "volunteer" && s.status === "cancelled" && s.cancelledById === s.learnerId && isLateCancel(s),
     totalCents: (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0),
     meetUrl: s.meetUrl,
     attended: s.attendance.length,

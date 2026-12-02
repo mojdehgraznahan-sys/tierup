@@ -50,17 +50,20 @@ export function formatLabel(formats: Format[]): string {
 }
 
 /**
- * The same rule as isIndependentDiscoverable(), as a query: Browse, Match and request fan-out on
- * the independent path all use this.
+ * The same rule as isIndependentListed(), as a query: Browse, Match, booking and request fan-out on
+ * the independent path all use this. Volunteers need no rate and no Stripe; paid tutors need both.
  */
-export function discoverableIndependentTutor(now = new Date()): Prisma.UserWhereInput {
+export function independentListedWhere(now = new Date()): Prisma.UserWhereInput {
   return {
     ...listedProfile("independent"),
     onboardedAt: { not: null },
     roles: { has: "tutor" },
     paths: { some: { role: "tutor", path: "independent" } },
     independentTutor: {
-      is: { baseRateCents: { not: null }, payoutAccountRef: { not: null }, payoutsEnabled: true, idVerificationStatus: "verified" },
+      is: {
+        idVerificationStatus: "verified",
+        OR: [{ mode: "volunteer" }, { mode: "paid", baseRateCents: { not: null }, payoutAccountRef: { not: null }, payoutsEnabled: true }],
+      },
     },
     AND: [
       { OR: [{ birthDate: { lte: adultCutoff(now) } }, { consent: { is: { status: "approved" } } }] },

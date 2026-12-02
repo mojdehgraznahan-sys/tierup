@@ -10,7 +10,8 @@ import "./site.css";
 // The landing page (public-site handoff, index.html = variant A, index-school-only.html = variant B).
 // One page: INDEPENDENT_PATH=on shows both paths (A); off, only the school path (B), with the layout closed up.
 
-const DESCRIPTION = "Peer tutoring for high schoolers in the DMV. Free through your school, or independent tutors online or at a public library.";
+const DESCRIPTION =
+  "Peer tutoring for high schoolers in the DMV. Free through your school, or independent tutors (free volunteers or paid) online or at a public library.";
 
 export function generateMetadata(): Metadata {
   const description = independentPathEnabled() ? DESCRIPTION : "Peer tutoring for high schoolers in the DMV. Free through your school, in person at school.";
@@ -22,7 +23,7 @@ export function generateMetadata(): Metadata {
   };
 }
 
-const EXAMPLES: Record<"maya" | "arun" | "priya", PathTutorCardData> = {
+const EXAMPLES: Record<"maya" | "arun" | "rosa" | "priya", PathTutorCardData> = {
   maya: {
     path: "school", name: "Maya R.", meta: "12th grade · Lincoln HS", price: "Free", headline: "I'll make Algebra make sense.",
     subjects: ["Algebra II", "Precalculus", "Physics"], format: "At school",
@@ -30,6 +31,10 @@ const EXAMPLES: Record<"maya" | "arun" | "priya", PathTutorCardData> = {
   arun: {
     path: "independent", name: "Arun K.", meta: "College freshman · Oakton, VA", price: "$18/hr", headline: "Physics and calc, explained like a friend would.",
     subjects: ["Physics", "Calculus", "Algebra II"], format: "Online + library",
+  },
+  rosa: {
+    path: "independent", name: "Rosa L.", meta: "12th grade · Fairfax, VA", price: "Free", headline: "Conversación first, grammar second.",
+    subjects: ["Spanish", "Biology"], format: "Online", volunteer: true,
   },
   priya: {
     path: "school", name: "Priya S.", meta: "12th grade · Lincoln HS", price: "Free", headline: "AP Bio, one diagram at a time.",
@@ -40,7 +45,7 @@ const EXAMPLES: Record<"maya" | "arun" | "priya", PathTutorCardData> = {
 export default function LandingPage() {
   const independent = independentPathEnabled();
   const schoolConsent = parentConsentEnabled();
-  const examples = independent ? [EXAMPLES.maya, EXAMPLES.arun, EXAMPLES.priya] : [EXAMPLES.maya, EXAMPLES.priya];
+  const examples = independent ? [EXAMPLES.maya, EXAMPLES.arun, EXAMPLES.rosa] : [EXAMPLES.maya, EXAMPLES.priya];
 
   // Decision P1: consent is required on the independent path; on the school path only while PARENT_CONSENT is on.
   const parents = independent
@@ -53,7 +58,10 @@ export default function LandingPage() {
           lead: "Someone's watching.",
           text: "School staff on the school path, TierUp's Trust & Safety team on the independent path. Chats filter out phone numbers and social handles, and there's a Report button everywhere.",
         },
-        { lead: "You approve payments.", text: "On the independent path, a parent approves each payment for learners under 18. Free cancellation up to 24 hours before." },
+        {
+          lead: "You approve payments.",
+          text: "On the independent path, a parent approves each payment for learners under 18. Sessions with volunteer tutors are free. Free cancellation up to 24 hours before.",
+        },
       ]
     : [
         schoolConsent
@@ -115,12 +123,12 @@ export default function LandingPage() {
           {independent && (
             <PathCard
               path="independent"
-              tag="Independent path · Paid"
+              tag="Independent path · Free or paid"
               title="On your own"
-              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Tutors are ID-checked and set their own rate."
+              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Tutors are ID-checked. Some volunteer for free, others set their own rate."
               primary={{ href: SITE_HREF.findTutor, label: "Find a tutor" }}
-              secondary={{ href: SITE_HREF.tutorForPay, label: "Tutor for pay" }}
-              note={`Tutors from ${dollars(feeConfig().minRateCents)}/hr.`}
+              secondary={{ href: SITE_HREF.tutorForPay, label: "Become a tutor" }}
+              note={`Volunteer tutors are free. Paid tutors from ${dollars(feeConfig().minRateCents)}/hr.`}
             />
           )}
         </div>
@@ -155,8 +163,8 @@ export default function LandingPage() {
           {independent && (
             <HowItWorksColumn
               path="independent"
-              steps={["Tell us what you need help with", "Pick a tutor and pay when you book", "Meet on Google Meet or at your local library"]}
-              tutoring="Verify your ID, set your rate, and get paid after each session."
+              steps={["Tell us what you need help with", "Pick a volunteer, or a paid tutor and pay when you book", "Meet on Google Meet or at your local library"]}
+              tutoring="Verify your ID, then volunteer for free, or set your rate and get paid through Stripe after each session."
             />
           )}
         </div>

@@ -13,6 +13,8 @@ import {
   refundFullAction,
   rejectIdAction,
   releaseAction,
+  countHoursAction,
+  noHoursAction,
   unhideProfileAction,
   unpauseAction,
   verifyIdAction,
@@ -67,7 +69,7 @@ export default async function SafetyPage({ searchParams }: Props) {
 }
 
 function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>> }) {
-  if (!reviews.length) return <p className="muted m-0">No paid sessions waiting for a review.</p>;
+  if (!reviews.length) return <p className="muted m-0">No sessions waiting for a review.</p>;
   return (
     <div className="flex flex-col gap-4">
       {reviews.map((r) => (
@@ -79,7 +81,7 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
               </b>
               <span className="muted text-[13px]">{r.when} (Eastern)</span>
             </div>
-            <Tag tone="accent-2">On hold · {money(r.totalCents)} paid</Tag>
+            {r.volunteer ? <Tag tone="neutral">Free · volunteer · no hours yet</Tag> : <Tag tone="accent-2">On hold · {money(r.totalCents)} paid</Tag>}
           </div>
           <dl className="m-0 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[150px_1fr]">
             <dt className="muted">Learner said</dt>
@@ -98,9 +100,34 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
                 ? r.attendance.map((a) => `${a.who} ${time(a.joinedAt)}–${a.leftAt ? time(a.leftAt) : "?"}`).join(" · ")
                 : "No attendance recorded"}
             </dd>
-            <dt className="muted">Tutor&apos;s share</dt>
-            <dd className="m-0">{money(r.tutorCents)}</dd>
+            {r.volunteer ? (
+              <>
+                <dt className="muted">Learner reliability</dt>
+                <dd className="m-0">
+                  {r.learnerReliability.lateCancels} late cancellation{r.learnerReliability.lateCancels === 1 ? "" : "s"} ·{" "}
+                  {r.learnerReliability.noShows} no-show{r.learnerReliability.noShows === 1 ? "" : "s"} on free sessions (90 days)
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt className="muted">Tutor&apos;s share</dt>
+                <dd className="m-0">{money(r.tutorCents)}</dd>
+              </>
+            )}
           </dl>
+          {r.volunteer ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
+              <ActionButton action={countHoursAction.bind(null, r.id)} variant="primary" confirm={`Add this session to ${r.tutor}'s volunteer log?`}>
+                Count the hours
+              </ActionButton>
+              <ActionButton action={noHoursAction.bind(null, r.id)} confirm="Close this case with no volunteer hours?">
+                No hours
+              </ActionButton>
+              <Link href={`/sessions/${r.threadId}`} className="ml-auto text-[13px]">
+                Read the chat →
+              </Link>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
             <ActionButton action={refundFullAction.bind(null, r.id)} variant="primary" confirm={`Refund ${money(r.totalCents)} in full? The tutor gets nothing for this session.`}>
               Refund in full
@@ -113,6 +140,7 @@ function Reviews({ reviews }: { reviews: Awaited<ReturnType<typeof reviewQueue>>
               Read the chat →
             </Link>
           </div>
+          )}
         </Card>
       ))}
     </div>
@@ -196,7 +224,7 @@ const PAYMENT_LABEL: Record<string, string> = { held: "Held", captured: "Release
 
 async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarded>> }) {
   const sessions = await safetySessionLog(actor);
-  if (!sessions.length) return <p className="muted m-0">No paid sessions yet.</p>;
+  if (!sessions.length) return <p className="muted m-0">No independent sessions yet.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
@@ -218,10 +246,11 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
               </td>
               <td className="pr-3">{s.subject}</td>
               <td className="pr-3">{s.where}</td>
-              <td className="pr-3">{s.status}</td>
               <td className="pr-3">
-                {PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus} · {money(s.totalCents)}
+                {s.status}
+                {s.lateCancelByLearner && <span className="muted block text-xs">late, by the learner</span>}
               </td>
+              <td className="pr-3">{s.volunteer ? "Free · volunteer" : `${PAYMENT_LABEL[s.paymentStatus] ?? s.paymentStatus} · ${money(s.totalCents)}`}</td>
               <td className="pr-3 text-xs">
                 {s.meetUrl ? (
                   <span className="font-mono">
@@ -250,7 +279,7 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
 
 const ID_TAG = { pending: ["Pending", "neutral"], failed: ["Rejected", "outline"], verified: ["Verified", "accent-2"] } as const;
 
-/** SPEC §6: ID checks. Tutor, area, rate, payout set, Google connected, status; Verify / Reject. */
+/** SPEC §6: ID checks. Tutor, area, mode, rate, Stripe payout, Google connected, status; Verify / Reject. */
 async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarded>> }) {
   const rows = await idChecks(actor);
   if (!rows.length) return <p className="muted m-0">No independent tutors yet.</p>;
@@ -259,7 +288,7 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
       <table className="w-full min-w-[760px] text-sm">
         <thead>
           <tr className="text-left">
-            {["Tutor", "Area", "Rate", "Payout set", "Google", "Status", ""].map((h) => (
+            {["Tutor", "Area", "Mode", "Rate", "Stripe payout", "Google Meet", "Status", ""].map((h) => (
               <th key={h} scope="col" className="py-2 pr-3 font-semibold">
                 {h}
               </th>
@@ -273,8 +302,9 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
                 <Link href={`/tutors/${t.id}?path=independent`}>{t.name}</Link>
               </td>
               <td className="py-2 pr-3">{t.area ?? "—"}</td>
-              <td className="py-2 pr-3">{t.rateCents ? `$${t.rateCents / 100}/hr` : "—"}</td>
-              <td className="py-2 pr-3">{t.payoutSet ? "✓ Yes" : "Not yet"}</td>
+              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Volunteer" : "Paid"}</td>
+              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Free" : t.rateCents ? `$${t.rateCents / 100}/hr` : "—"}</td>
+              <td className="py-2 pr-3">{t.mode === "volunteer" ? "Not needed" : t.payoutSet ? "✓ Set" : "Missing"}</td>
               <td className="py-2 pr-3">{t.googleConnected ? "✓ Connected" : "Optional"}</td>
               <td className="py-2 pr-3">
                 <Tag tone={ID_TAG[t.idStatus][1]}>{ID_TAG[t.idStatus][0]}</Tag>

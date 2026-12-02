@@ -34,7 +34,7 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
                 {school ? (
                   <Tag tone="accent">{p.endorsers.length ? `Approved by ${p.endorsers.join(", ")}` : "Teacher-approved"}</Tag>
                 ) : (
-                  <Tag tone="accent-2">{p.idVerified ? "ID-verified" : "ID check pending"}</Tag>
+                  <Tag tone="accent-2">{(p.idVerified ? "ID-verified" : "ID check pending") + (p.volunteer ? " · Volunteer" : "")}</Tag>
                 )}
                 <Tag tone="neutral">{ratingText(p.rating)}</Tag>
               </div>
@@ -67,12 +67,12 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
           )}
 
           <section>
-            <h2 className="kicker m-0">{school ? "Subjects" : "Subjects & rates"}</h2>
+            <h2 className="kicker m-0">{school || p.volunteer ? "Subjects" : "Subjects & rates"}</h2>
             <div className="mt-2 flex flex-wrap gap-2">
               {p.subjects.map((s) => (
                 <Tag key={s.id} tone="outline" className="px-3 py-1 text-[13px]">
                   {s.name}
-                  {s.rateCents !== null && ` · ${perHour(s.rateCents)}`}
+                  {s.rateCents !== null && !p.volunteer && ` · ${perHour(s.rateCents)}`}
                 </Tag>
               ))}
               {p.subjects.length === 0 && <span className="muted text-sm">{school ? "No approved subjects yet." : "No subjects yet."}</span>}
@@ -116,7 +116,10 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
   );
 }
 
-/** The booking box's heading line: "Free · 45 min · in person at Lincoln HS" or "$X/hr · 30 or 60 min". */
+/**
+ * The booking box's heading line: "Free · 45 min · in person at Lincoln HS", "$X/hr · 30 or 60 min", or for a
+ * volunteer "Free · Volunteer · 30 or 60 min · Online".
+ */
 export function BookingSummary({ p, nextOpen }: { p: ProfilePageData; nextOpen?: string | null }) {
   const school = p.path === "school";
   return (
@@ -124,6 +127,14 @@ export function BookingSummary({ p, nextOpen }: { p: ProfilePageData; nextOpen?:
       <span className="card-title">Book a session</span>
       {school ? (
         <span className="card-meta">Free · 45 min · in person at {p.where.kind === "school" ? (p.where.schoolName ?? "school") : "school"}</span>
+      ) : p.volunteer ? (
+        <span className="flex items-baseline gap-1">
+          <b className="h text-2xl">Free</b>
+          <span className="muted">
+            · Volunteer · 30 or 60 min
+            {p.where.kind === "independent" && ` · ${p.where.online && p.where.libraries.length ? "Online or library" : p.where.online ? "Online" : "Library"}`}
+          </span>
+        </span>
       ) : (
         <span className="flex items-baseline gap-1">
           <b className="h text-2xl">{p.fromCents !== null ? `$${p.fromCents / 100}` : "—"}</b>

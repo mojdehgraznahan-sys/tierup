@@ -8,7 +8,10 @@ const PATTERNS: [kind: string, re: RegExp][] = [
   ["social handle", /(?:^|\s)@[a-z0-9_.]{3,}/i],
   ["social app", /\b(?:snap(?:chat)?|insta(?:gram)?|tiktok|discord|whats ?app|telegram|signal app|kik)\b/i],
   ["request to talk elsewhere", /\b(?:text|call|dm|facetime) me\b|\bmy (?:number|cell|phone|snap|insta|handle)\b/i],
-  ["payment outside TierUp", /\b(?:venmo|cash ?app|zelle|paypal me)\b|\bpay me (?:directly|in cash|outside)\b|\bskip the (?:app |tierup )?fees?\b/i],
+  [
+    "payment outside TierUp",
+    /\b(?:venmo|cash ?app|zelle|paypal(?: me)?)\b|\bpay (?:me|you) (?:directly|in cash|cash|outside|off(?: the)? app)\b|\bskip the (?:app |tierup )?fees?\b|\b(?:tip|pay) me (?:on|through|via)\b/i,
+  ],
 ];
 
 /** The kinds of off-platform contact a message seems to contain (empty if none). */

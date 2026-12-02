@@ -29,6 +29,15 @@ export type MeetTranscript =
   | { state: "pending" }
   | { state: "ready"; lines: MeetTranscriptLine[] };
 
+/** One person's time in a meeting (one row per join; a rejoin is a second row). */
+export type MeetAttendanceSpan = {
+  /** Meet's signed-in user ID (the number in "users/<id>"), which is the Google account's ID. Null for anonymous guests. */
+  googleUserId: string | null;
+  displayName: string | null;
+  joinedAt: Date;
+  leftAt: Date | null;
+};
+
 export type Meeting = {
   meetUrl: string;
   calendarEventId: string | null;
@@ -48,4 +57,9 @@ export interface MeetProvider {
   setAutoTranscribe(meeting: MeetingRef, on: boolean): Promise<void>;
   /** The meeting's Meet transcript, for schools whose Workspace transcribes. */
   fetchTranscript(meeting: MeetingRef): Promise<MeetTranscript>;
+  /**
+   * Who was in the meeting and when, once the call has ended. "pending" while a call is still running.
+   * Used for volunteer auto-confirm (both in the Meet for 80% of the slot) and Trust & Safety reviews.
+   */
+  fetchAttendance(meeting: MeetingRef): Promise<{ state: "pending" } | { state: "ready"; spans: MeetAttendanceSpan[] }>;
 }

@@ -200,6 +200,8 @@ async function todaySessions(tutorId: string, tz: string, now: Date) {
       learner: displayName(s.learner.name),
       subject: s.subject.name,
       priceCents: s.priceCents ?? 0,
+      /** Booked with a volunteer tutor: free (a mode switch never changes a booked session). */
+      volunteer: s.pricingMode === "volunteer",
       meetUrl: s.meetUrl,
       startsAt: s.startsAt,
       durationMin: s.durationMin,

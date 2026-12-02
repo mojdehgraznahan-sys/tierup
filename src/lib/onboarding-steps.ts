@@ -3,7 +3,7 @@
 //   Learner · School       Role → Path → School → Subjects → Availability → Consent
 //   Tutor · School         Role → Path → School → Subjects → Your profile → Availability → Consent
 //   Learner · Independent  Role → Path → About you → Subjects → Where & when → Consent
-//   Tutor · Independent    Role → Path → About you → Subjects → Your profile → Where & when → Rate & payout → Consent
+//   Tutor · Independent    Role → Path → About you → Subjects → Your profile → Where & when → Paid or volunteer → Consent
 //
 // "About you" isn't in the prototype: the independent path needs a name, date of birth (the age rules and
 // whether consent is needed) and a city, and the prototype never asks for them. The Path step only shows while
@@ -22,7 +22,7 @@ export const STEP_LABELS: Record<StepKey, string> = {
   profile: "Your profile",
   availability: "Availability",
   where: "Where & when",
-  rate: "Rate & payout",
+  rate: "Paid or volunteer",
   consent: "Consent",
 };
 

@@ -7,8 +7,10 @@ import { timeAgo } from "@/lib/format";
 import { ConsentBanner } from "@/components/app/consent-banner";
 import { Card, Tag } from "@/components/ui/primitives";
 import { db } from "@/server/db";
-import { dollars, independentSetup, isMinor, rateFor } from "@/server/policies/independent";
+import { dollars, feeConfig, independentSetup, isMinor, rateFor } from "@/server/policies/independent";
 import { earningsView } from "@/server/services/earnings";
+import { volunteerLogView } from "@/server/services/volunteer-log";
+import { ModeSwitch } from "@/components/dashboard/mode-switch";
 import { SessionAction } from "@/components/sessions/session-action";
 import { firstName } from "@/lib/names";
 
@@ -22,11 +24,12 @@ const PAYOUT_TAG = {
 
 /** "School · 14.5 hrs | Independent" for tutors on both paths (screen 2j). */
 /**
- * Screen 2j: earnings take the place of service hours; today's sessions have Join Meet (online) or Check in (library).
+ * Screen 2j and wireframe 2p: paid tutors see earnings, volunteers their volunteer-hours log, with the
+ * "You teach as: Paid | Volunteer" switch. Today's sessions have Join Meet (online) or Check in (library).
  * Until setup is done, the checklist comes first.
  */
 export async function IndependentDashboard({ userId }: { userId: string }) {
-  const [user, earnings, inbox] = await Promise.all([
+  const [user, earnings, inbox, volunteerLog] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: userId },
       include: {
@@ -39,6 +42,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
     }),
     earningsView(userId),
     tutorInbox(userId, "independent"),
+    volunteerLogView(userId),
   ]);
   const renderedAt = Date.now();
   const minor = isMinor(user.birthDate);
@@ -50,22 +54,41 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
   });
   const left = steps.filter((s) => !s.done);
   const base = user.independentTutor?.baseRateCents ?? null;
+  const volunteer = user.independentTutor?.mode === "volunteer";
+  const paidPending = !!user.independentTutor?.paidRequestedAt;
 
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-end justify-between gap-4 pt-8 pb-5">
         <div>
-          <span className="kicker">Tutor dashboard · Independent</span>
+          <span className="kicker">Tutor dashboard · Independent · {volunteer ? "Volunteer" : "Paid"}</span>
           <h1 className="mt-1">Hey {firstName(user.name)}</h1>
         </div>
         <ProfileLinks tutorId={user.id} />
       </div>
-      <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2 text-sm">
-        <Tag tone="accent-2">Independent</Tag>
-        {base && (
-          <span className="muted">
-            Rate: {dollars(base)}/hr · <Link href="/dashboard/setup/rate">Edit</Link>
-          </span>
+      <div className="-mt-2 mb-6 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Tag tone="accent-2">Independent</Tag>
+          {volunteer ? (
+            <Tag tone="neutral">Volunteer · Free</Tag>
+          ) : (
+            base && (
+              <span className="muted">
+                Rate: {dollars(base)}/hr · <Link href="/dashboard/setup/rate">Edit</Link>
+              </span>
+            )
+          )}
+        </div>
+        {user.independentTutor && (
+          <ModeSwitch mode={user.independentTutor.mode} paidPending={paidPending} rateCents={base} minRateCents={feeConfig().minRateCents} />
+        )}
+        {paidPending && (
+          <p role="status" className="m-0 flex flex-wrap items-center justify-between gap-2 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
+            You&apos;re still listed as a volunteer, and new bookings are free, until Stripe payouts are set up.
+            <Link href="/dashboard/setup" className="btn btn-primary">
+              Finish Stripe setup
+            </Link>
+          </p>
         )}
       </div>
 
@@ -101,6 +124,36 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
 
       <ProfileStrength tutorId={user.id} path="independent" />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
+        {volunteer ? (
+          <Card blueprint kicker={`Volunteer hours · ${volunteerLog.yearLabel}`} className="gap-2.5 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="flex items-baseline gap-2">
+                <span className="h text-[56px] leading-none">{volunteerLog.hoursText}</span>
+                <span className="text-sm">confirmed hours</span>
+              </span>
+              <a href="/api/volunteer-log" download className="text-[13px]">
+                Download log (PDF)
+              </a>
+            </div>
+            {volunteerLog.sessions.length === 0 ? (
+              <span className="muted text-[13px]">Completed sessions show up here. Each one counts once the learner confirms it happened.</span>
+            ) : (
+              <ul className="m-0 flex list-none flex-col p-0">
+                {volunteerLog.sessions.map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-2 border-t border-divider py-2 text-sm first:border-t-0">
+                    <Link href={`/sessions/${s.threadId}`} className="text-ink no-underline hover:text-accent-700">
+                      {s.label}
+                    </Link>
+                    <Tag tone={s.status === "confirmed" ? "accent" : s.status === "review" ? "outline" : "neutral"}>{s.statusText}</Tag>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <span className="muted border-t border-divider pt-2.5 text-xs">
+              Kept by TierUp and confirmed by your learners. Not signed by a school.
+            </span>
+          </Card>
+        ) : (
         <Card blueprint kicker={`Earnings · ${earnings.monthLabel}`} className="gap-2.5 p-5">
           <div className="flex items-baseline gap-2">
             <span className="h text-[56px] leading-none">{money(earnings.earnedCents)}</span>
@@ -117,7 +170,9 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
               <span className="muted text-[13px]">{earnings.nextPayout.destination ?? <Link href="/dashboard/setup/payout">Set up payouts</Link>}</span>
             </div>
           )}
+          <span className="muted text-xs">Payments and payouts run through Stripe.</span>
         </Card>
+        )}
 
         <Card kicker="Today" className="gap-0 p-5">
           {earnings.today.length === 0 && <span className="muted pt-1 text-[13px]">No sessions today.</span>}
@@ -127,7 +182,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
                 <Link href={`/sessions/${s.threadId}`} className="font-semibold text-ink no-underline hover:text-accent-700">
                   {s.time} {s.learner} · {s.subject}
                 </Link>
-                <span>{money(s.priceCents).replace(".00", "")}</span>
+                <span>{s.volunteer ? "Free" : money(s.priceCents).replace(".00", "")}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="muted truncate text-xs">
@@ -151,6 +206,8 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
         </Card>
       </div>
 
+      {(!volunteer || earnings.payouts.length > 0) && (
+        <>
       <div className="mt-9 mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3>Payouts</h3>
         <span className="flex gap-4 text-[13px]">
@@ -191,6 +248,8 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
           </tbody>
         </table>
       )}
+        </>
+      )}
 
       <div className="mt-9 mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3>Open requests in your subjects</h3>
@@ -209,16 +268,20 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
           }))}
         />
       ) : (
-        <p className="muted m-0 border-t border-divider py-3.5 text-sm">Requests show up here once you&apos;re listed: profile, rate, payout and ID check done.</p>
+        <p className="muted m-0 border-t border-divider py-3.5 text-sm">
+          {volunteer
+            ? "Requests show up here once you're listed: profile and ID check done."
+            : "Requests show up here once you're listed: profile, rate, Stripe payouts and ID check done."}
+        </p>
       )}
 
-      <Card kicker="Subjects & rates" className="mt-9 gap-0">
+      <Card kicker={volunteer ? "Subjects" : "Subjects & rates"} className="mt-9 gap-0">
         {user.independentSubjects.map((s) => {
           const rate = rateFor(base, s.rateCents);
           return (
             <div key={s.subjectId} className="flex flex-wrap items-center justify-between gap-2 border-t border-divider py-2.5 first-of-type:border-t-0">
               <b className="h text-lg">{s.subject.name}</b>
-              <Tag tone="accent-2">{rate ? `${dollars(rate)}/hr${s.rateCents ? "" : " · base"}` : "Rate not set"}</Tag>
+              <Tag tone="accent-2">{volunteer ? "Free" : rate ? `${dollars(rate)}/hr${s.rateCents ? "" : " · base"}` : "Rate not set"}</Tag>
             </div>
           );
         })}

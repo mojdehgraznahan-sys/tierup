@@ -76,7 +76,9 @@ export const onboardingSchema = z
     // Independent, "Where & when": how they meet, and the libraries (tutors: where they meet; learners: near them).
     meet: z.enum(["online", "in_person", "both"]).optional(),
     libraryIds: z.array(z.string().min(1)).max(30).default([]),
-    // Independent tutors, "Rate & payout". Stripe account setup itself happens after sign-up.
+    // Independent tutors, "Paid or volunteer". Paid: a rate and payout choice (the Stripe account itself is
+    // set up after sign-up). Volunteer: no rate and no Stripe.
+    mode: z.enum(["paid", "volunteer"]).default("paid"),
     rateCents: z.number().int().optional(),
     payoutProvider: z.enum(["stripe_bank", "debit_instant"]).optional(),
     payoutSchedule: z.enum(["weekly", "biweekly", "monthly"]).optional(),
@@ -101,7 +103,7 @@ export const onboardingSchema = z
       if (v.role === "tutor" && v.meet !== "online" && v.libraryIds.length === 0) {
         ctx.addIssue({ code: "custom", path: ["libraryIds"], message: "Pick at least one library where you'll meet" });
       }
-      if (v.role === "tutor" && v.rateCents == null) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Set your hourly rate" });
+      if (v.role === "tutor" && v.mode === "paid" && v.rateCents == null) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Set your hourly rate" });
     }
     if (v.role === "tutor" && v.path === "school") {
       const missing = v.subjectKeys.filter((k) => !v.endorsements[k]);

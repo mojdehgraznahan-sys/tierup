@@ -235,7 +235,7 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
   const { thread, role } = found;
   if (role === "staff") throw new UserError("Staff can read chats but not post in them.");
 
-  const me = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, include: { consent: true, tutorStatus: true } });
+  const me = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, include: { consent: true, tutorStatus: true, independentTutor: { select: { mode: true } } } });
   if (!MESSAGING_BEFORE_CONSENT && !hasParentConsent(me)) throw new UserError("You can message once your parent approves.");
   // Pauses are per path: a tutor paused on one path can still message on the other.
   const paused = thread.path === "independent" ? me.tutorStatus?.pausedIndependent : me.tutorStatus?.paused;
@@ -267,7 +267,12 @@ export async function sendMessage(viewer: Viewer, threadId: string, rawBody: str
             threadId,
             sessionId: thread.session?.id,
             messageId: m.id,
-            reason: `Possible off-platform contact (auto-flagged: ${flags.join(", ")})`,
+            // A volunteer asking to be paid outside TierUp is worth a closer look (FEATURE_SPEC §1 Trust & Safety).
+            reason: `Possible off-platform contact (auto-flagged: ${flags.join(", ")})${
+              thread.path === "independent" && role === "tutor" && me.independentTutor?.mode === "volunteer" && flags.includes("payment outside TierUp")
+                ? " · from a volunteer tutor"
+                : ""
+            }`,
           },
         });
       }
@@ -307,7 +312,7 @@ function independentWhen(startsAt: Date, tz: string) {
 
 /** Paid-session details for the session panel (independent path only). */
 async function independentDetails(
-  s: { id: string; learnerId: string; tutorId: string; startsAt: Date; durationMin: number; status: string; paymentStatus: string; confirmation: string | null; priceCents: number | null; serviceFeeCents: number | null; platformFeeCents: number | null },
+  s: { id: string; learnerId: string; tutorId: string; startsAt: Date; durationMin: number; status: string; paymentStatus: string; pricingMode: string; confirmation: string | null; priceCents: number | null; serviceFeeCents: number | null; platformFeeCents: number | null },
   role: ThreadRole,
   now = new Date(),
 ) {
@@ -317,6 +322,8 @@ async function independentDetails(
     totalCents: (s.priceCents ?? 0) + (s.serviceFeeCents ?? 0),
     tutorCents: tutorShareCents(s),
     paymentStatus: s.paymentStatus,
+    /** Booked with a volunteer tutor: free, and a confirmation adds to their volunteer log. */
+    volunteer: s.pricingMode === "volunteer",
     confirmation: s.confirmation,
     freeCancel: s.startsAt.getTime() - now.getTime() >= FREE_CANCEL_HOURS * 3600000,
     notAFit: role === "learner" && s.status === "confirmed" && s.paymentStatus === "held" && inFirstMinutes && (await isFirstWithTutor(s)),

@@ -44,9 +44,10 @@ export async function profilePageData(tutorId: string, path: Path) {
     }),
   ]);
   const base = tutor.independentTutor?.baseRateCents ?? null;
+  const volunteer = !school && tutor.independentTutor?.mode === "volunteer";
   const subjects = school
     ? tutor.tutorSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: null as number | null }))
-    : tutor.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: rateFor(base, s.rateCents) }));
+    : tutor.independentSubjects.map((s) => ({ id: s.subjectId, name: s.subject.name, rateCents: volunteer ? 0 : rateFor(base, s.rateCents) }));
   const formats = tutor.independentTutor?.formats ?? ["online"];
   const where: WhereWeMeet = school
     ? { kind: "school", schoolName: tutor.school?.name ?? null, spaces: tutor.schoolSpaces.length ? tutor.schoolSpaces : (tutor.school?.approvedSpaces ?? []) }
@@ -73,6 +74,8 @@ export async function profilePageData(tutorId: string, path: Path) {
     rating: rated.get(tutor.id) ?? null,
     endorsers: [...new Set(tutor.tutorSubjects.map((s) => s.endorser?.name).filter((n): n is string => !!n))],
     idVerified: tutor.independentTutor?.idVerificationStatus === "verified",
+    /** Independent volunteer: "Free", "ID-verified · Volunteer", and "Subjects" instead of "Subjects & rates". */
+    volunteer,
     subjects,
     fromCents: rates.length ? Math.min(...rates) : null,
     where,

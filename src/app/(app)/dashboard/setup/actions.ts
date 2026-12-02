@@ -30,3 +30,8 @@ export async function startIdCheckAction() {
 export async function saveMeetAction(input: z.input<typeof setup.meetSchema>) {
   return run((id) => setup.saveMeetSettings(id, input));
 }
+
+/** Dashboard "You teach as: Paid | Volunteer". Applies to new bookings only. */
+export async function setModeAction(input: z.input<typeof setup.modeSchema>) {
+  return run((id) => setup.setMode(id, input));
+}

@@ -37,7 +37,7 @@ export default function ComponentsPage() {
         <h2 className="mini dev-h">Path cards</h2>
         <div className="pgrid">
           <PathCard path="school" tag="School path · Free" title="Through your school" body="Gold card." primary={action("Primary")} secondary={action("Secondary")} note="A small note." />
-          <PathCard path="independent" tag="Independent path · Paid" title="On your own" body="Pink card." primary={action("Primary")} secondary={action("Secondary")} note="A small note." />
+          <PathCard path="independent" tag="Independent path · Free or paid" title="On your own" body="Pink card." primary={action("Primary")} secondary={action("Secondary")} note="A small note." />
         </div>
       </main>
       <SubjectStrip />

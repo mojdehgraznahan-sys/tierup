@@ -11,7 +11,7 @@ import "../site.css";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Free through your school. On the independent path, tutors set their own rate and you pay when you book.",
+  description: "School path: free. Independent path: free with volunteer tutors, or the tutor’s rate from $10/hr.",
 };
 
 /** The example on the pink card: 60 minutes at $20/hr. */
@@ -57,13 +57,16 @@ export default function PricingPage() {
           <PathCard
             path="independent"
             tag="Independent path"
-            title="The tutor's rate"
-            body={`Tutors set their own rate, from ${dollars(fees.minRateCents)}/hr. You pay when you book.`}
+            title="Free, or the tutor's rate"
+            body={`Volunteer tutors are free. Paid tutors set their own rate, from ${dollars(fees.minRateCents)}/hr, and you pay when you book.`}
             primary={{ href: SITE_HREF.findTutor, label: "Find a tutor" }}
-            secondary={{ href: SITE_HREF.tutorForPay, label: "Tutor for pay" }}
+            secondary={{ href: SITE_HREF.tutorForPay, label: "Become a tutor" }}
           >
             <PriceBreakdown rateCents={EXAMPLE.rateCents} minutes={EXAMPLE.minutes} fees={fees} />
             <ul className="rules">
+              <li>
+                <span>Payments are processed securely by Stripe</span>
+              </li>
               <li>
                 <span>Your payment is held until the session happens</span>
               </li>
@@ -75,6 +78,9 @@ export default function PricingPage() {
               </li>
               <li>
                 <span>Under 18? A parent approves each payment</span>
+              </li>
+              <li>
+                <span>Volunteer sessions: nothing to pay, no fees</span>
               </li>
               <li>
                 <span>Sign in with your Gmail account, through Google</span>

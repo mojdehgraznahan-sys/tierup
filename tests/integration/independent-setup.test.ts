@@ -9,8 +9,8 @@ vi.mock("@/server/email/send", () => ({
 
 import { setPayments } from "@/server/integrations/payments";
 import { FakePaymentsProvider } from "@/server/integrations/payments/fake";
-import { discoverableIndependentTutor } from "@/server/policies/discoverability";
-import { isIndependentDiscoverable } from "@/server/policies/independent";
+import { independentListedWhere } from "@/server/policies/discoverability";
+import { isIndependentListed } from "@/server/policies/independent";
 import { decideConsent } from "@/server/services/consent";
 import * as setup from "@/server/services/independent-setup";
 import { handlePaymentsEvent } from "@/server/services/stripe-webhooks";
@@ -44,11 +44,11 @@ async function tutor(email: string, birthDate = "2000-01-01", subjects = ["Algeb
 
 const discoverable = async (id: string) => {
   const [viaQuery, user] = await Promise.all([
-    db.user.count({ where: { id, ...discoverableIndependentTutor() } }),
+    db.user.count({ where: { id, ...independentListedWhere() } }),
     db.user.findUniqueOrThrow({ where: { id }, include: { paths: true, independentTutor: true, consent: true, tutorStatus: true, tutorProfiles: true } }),
   ]);
   // The query and the pure rule must always agree.
-  expect(viaQuery === 1).toBe(isIndependentDiscoverable(user));
+  expect(viaQuery === 1).toBe(isIndependentListed(user));
   return viaQuery === 1;
 };
 

@@ -12,7 +12,7 @@ import { setMeetProvider } from "@/server/integrations/meet";
 import { FakeMeetProvider } from "@/server/integrations/meet/fake";
 import { setPayments } from "@/server/integrations/payments";
 import { FakePaymentsProvider } from "@/server/integrations/payments/fake";
-import { discoverableIndependentTutor } from "@/server/policies/discoverability";
+import { independentListedWhere } from "@/server/policies/discoverability";
 import { runPayouts } from "@/server/services/earnings";
 import { confirmNudges } from "@/server/services/independent-sessions";
 import { syncIdCheck } from "@/server/services/independent-setup";
@@ -141,13 +141,13 @@ describe("reports", () => {
     expect((await ts.safetyReports(w.safety)).map((x) => x.reason)).toEqual(["Asked to pay off TierUp"]);
 
     await ts.pauseFromSafety(w.safety, r.id, NOW);
-    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(0);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...independentListedWhere(NOW) } })).toBe(0);
     expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: upcoming.id } })).toMatchObject({ status: "cancelled", paymentStatus: "refunded" });
     expect(pay.charges.get(upcoming.paymentRef!)!.refundedCents).toBe(2650);
     expect(sent.some((e) => e.to === w.tutor.email && e.subject.includes("paused"))).toBe(true);
 
     await ts.unpauseFromSafety(w.safety, r.id);
-    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(1);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...independentListedWhere(NOW) } })).toBe(1);
   });
 
   it("alerts the team about new independent reports, once", async () => {
@@ -234,12 +234,12 @@ describe("M6: per-path pause, hiding a profile, ID checks, the session log", () 
     await db.tutorProfile.create({ data: { ...profileCreate("school"), userId: w.tutor.id } });
     const r = await db.report.create({ data: { reporterId: w.learner.id, againstUserId: w.tutor.id, path: "independent", reason: "Odd profile" } });
     await ts.hideProfileFromSafety(w.safety, r.id, NOW);
-    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(0);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...independentListedWhere(NOW) } })).toBe(0);
     expect((await db.tutorProfile.findFirstOrThrow({ where: { userId: w.tutor.id, path: "school" } })).hiddenAt).toBeNull();
     expect((await ts.safetyReports(w.safety))[0]!.against).toMatchObject({ hasProfile: true, profileHidden: true });
     expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "Your tutor profile is hidden for now" });
     await ts.unhideProfileFromSafety(w.safety, r.id);
-    expect(await db.user.count({ where: { id: w.tutor.id, ...discoverableIndependentTutor(NOW) } })).toBe(1);
+    expect(await db.user.count({ where: { id: w.tutor.id, ...independentListedWhere(NOW) } })).toBe(1);
   });
 
   it("lists ID checks with area, rate, payout, Google and whether they're listed; Verify and Reject work", async () => {

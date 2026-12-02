@@ -5,7 +5,7 @@ import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { newRequestEmail, requestResponseEmail } from "@/server/email/templates";
-import { discoverableIndependentTutor, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
+import { independentListedWhere, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 import { rateFor } from "@/server/policies/independent";
 import { displayName, gradeLabel } from "@/lib/names";
 import { redactContactInfo } from "@/lib/moderation";
@@ -35,7 +35,7 @@ const prefFormats = (pref: MeetPreference | null | undefined): Format[] =>
 function independentTutorsFor(learner: { id: string; schoolId: string | null }, subjectId: string, pref: MeetPreference | null | undefined): Prisma.UserWhereInput {
   return {
     AND: [
-      discoverableIndependentTutor(),
+      independentListedWhere(),
       { id: { not: learner.id }, independentSubjects: { some: { subjectId } } },
       { independentTutor: { is: { formats: { hasSome: prefFormats(pref) } } } },
       ...(learner.schoolId ? [{ OR: [{ schoolId: null }, { schoolId: { not: learner.schoolId } }] }] : []),
@@ -115,7 +115,7 @@ export async function myOpenRequests(learnerId: string, path: Path) {
             select: {
               id: true,
               name: true,
-              independentTutor: { select: { baseRateCents: true } },
+              independentTutor: { select: { baseRateCents: true, mode: true } },
               independentSubjects: { select: { subjectId: true, rateCents: true } },
             },
           },
@@ -138,11 +138,15 @@ export async function myOpenRequests(learnerId: string, path: Path) {
       id: x.id,
       tutorId: x.tutor.id,
       tutorName: displayName(x.tutor.name),
-      // Independent: the rate for this subject (the per-subject rate, or the base rate).
+      // Independent: the rate for this subject (the per-subject rate, or the base rate); 0 for volunteers.
       rateCents:
         r.path === "independent"
-          ? rateFor(x.tutor.independentTutor?.baseRateCents ?? null, x.tutor.independentSubjects.find((s) => s.subjectId === r.subjectId)?.rateCents)
+          ? x.tutor.independentTutor?.mode === "volunteer"
+            ? 0
+            : rateFor(x.tutor.independentTutor?.baseRateCents ?? null, x.tutor.independentSubjects.find((s) => s.subjectId === r.subjectId)?.rateCents)
           : null,
+      /** Shown as " · Volunteer" in place of the rate. */
+      volunteer: r.path === "independent" && x.tutor.independentTutor?.mode === "volunteer",
       message: x.message,
       createdAt: x.createdAt,
     })),
@@ -265,7 +269,7 @@ export async function passRequest(tutorId: string, requestId: string) {
 /** Independent tutor dashboard › Open requests: independent requests they could take (SPEC §4). */
 async function independentInbox(tutorId: string) {
   const tutor = await db.user.findFirst({
-    where: { AND: [{ id: tutorId }, discoverableIndependentTutor()] },
+    where: { AND: [{ id: tutorId }, independentListedWhere()] },
     include: { independentSubjects: true, independentTutor: true },
   });
   if (!tutor) return { eligible: false as const, requests: [] };

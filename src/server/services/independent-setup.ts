@@ -6,8 +6,8 @@ import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentPayoutEmail, setupProblemEmail } from "@/server/email/templates";
 import { getPayments } from "@/server/integrations/payments";
-import { discoverableIndependentTutor } from "@/server/policies/discoverability";
-import { feeConfig, independentSetup, isMinor, rateFor, rateProblem } from "@/server/policies/independent";
+import { independentListedWhere } from "@/server/policies/discoverability";
+import { feeConfig, independentSetup, isMinor, rateFor, rateProblem, stripeReady } from "@/server/policies/independent";
 import { displayName } from "@/lib/names";
 
 // Independent tutor setup (screens 2d, 2e, 2f): rate, payout account, ID check and Meet settings.
@@ -41,6 +41,9 @@ export async function setupView(userId: string) {
   const p = user.independentTutor;
   return {
     minor,
+    mode: p.mode,
+    /** Asked to switch to paid; still a volunteer until Stripe is ready ("Finish Stripe setup"). */
+    paidPending: !!p.paidRequestedAt,
     steps: independentSetup({ profile: p, minor, consentApproved: user.consent?.status === "approved", profileListed: user.tutorProfiles.some((t) => t.path === "independent" && t.completeness === 100 && !t.hiddenAt) }),
     // Payouts aren't enabled until Stripe has everything; independentSetup() only checks the account exists.
     payout: { ref: p.payoutAccountRef, enabled: p.payoutsEnabled, provider: p.payoutProvider, last4: p.payoutLast4, schedule: p.payoutSchedule, holder: p.payoutHolder },
@@ -60,7 +63,8 @@ export async function setupView(userId: string) {
 /** "Typical for Algebra II: $18–30": the middle half of active rates, only with 5+ tutors. */
 export async function typicalRange(subjectId: string, excludeTutorId?: string): Promise<[number, number] | null> {
   const rows = await db.independentTutorSubject.findMany({
-    where: { subjectId, tutorId: excludeTutorId ? { not: excludeTutorId } : undefined, tutor: discoverableIndependentTutor() },
+    // Paid tutors only: a volunteer keeps their old rate but doesn't charge it.
+    where: { subjectId, tutorId: excludeTutorId ? { not: excludeTutorId } : undefined, tutor: { AND: [independentListedWhere(), { independentTutor: { is: { mode: "paid" } } }] } },
     select: { rateCents: true, tutor: { select: { independentTutor: { select: { baseRateCents: true } } } } },
   });
   const rates = rows
@@ -155,8 +159,11 @@ export async function syncPayoutAccount(tutorId: string) {
   const profile = await db.independentTutorProfile.findUnique({ where: { tutorId } });
   if (!profile?.payoutAccountRef) return null;
   const status = await (await getPayments()).payoutAccountStatus(profile.payoutAccountRef);
-  // Payouts stopped working: the tutor is hidden until it's fixed, so tell them.
-  if (profile.payoutsEnabled && !status.payoutsEnabled) await notifySetupProblem(tutorId, "payout");
+  // Payouts stopped working: a paid tutor is hidden until it's fixed (never silently made a volunteer), so tell them.
+  if (profile.payoutsEnabled && !status.payoutsEnabled && profile.mode === "paid") await notifySetupProblem(tutorId, "payout");
+  // A volunteer who asked to tutor for pay becomes paid once Stripe is ready. Listing needs no extra step:
+  // independentListedWhere() reads these fields on every query.
+  const flip = !!profile.paidRequestedAt && status.payoutsEnabled && !!profile.baseRateCents;
   await db.independentTutorProfile.update({
     where: { tutorId },
     data: {
@@ -164,9 +171,57 @@ export async function syncPayoutAccount(tutorId: string) {
       payoutLast4: status.last4,
       // What they actually added in Stripe wins over the earlier choice.
       ...(status.kind ? { payoutProvider: status.kind === "card" ? "debit_instant" : "stripe_bank" } : {}),
+      ...(flip ? { mode: "paid" as const, modeChangedAt: new Date(), paidRequestedAt: null } : {}),
     },
   });
   return status;
+}
+
+// ─── Paid or volunteer (dashboard switch) ───────────────────────────────────
+
+export const modeSchema = z.object({
+  mode: z.enum(["paid", "volunteer"]),
+  /** Switching to paid: the hourly rate (pre-filled with the last one). */
+  rateCents: z.number().int().optional(),
+});
+
+/**
+ * The dashboard's "You teach as: Paid | Volunteer" switch. It changes new bookings only: booked sessions
+ * keep the pricingMode and price they were booked with (FEATURE_SPEC §3 rule 2), so this never touches them.
+ * - To volunteer: immediate. The rate is kept, so switching back pre-fills it.
+ * - To paid with Stripe ready: immediate.
+ * - To paid without Stripe: they stay a volunteer (still listed) with paidRequestedAt set, and go to
+ *   Stripe onboarding; syncPayoutAccount() flips them once Stripe is ready.
+ */
+export async function setMode(userId: string, raw: z.input<typeof modeSchema>, now = new Date()) {
+  const input = modeSchema.parse(raw);
+  const user = await independentTutor(userId);
+  const p = user.independentTutor;
+
+  if (input.mode === "volunteer") {
+    if (p.mode === "volunteer" && !p.paidRequestedAt) return { toast: "You already tutor as a volunteer", stripeNeeded: false };
+    await db.independentTutorProfile.update({
+      where: { tutorId: userId },
+      data: { mode: "volunteer", modeChangedAt: p.mode === "volunteer" ? p.modeChangedAt : now, paidRequestedAt: null },
+    });
+    return { toast: "You now tutor as a volunteer. New bookings are free; booked sessions keep their price.", stripeNeeded: false };
+  }
+
+  if (p.mode === "paid") return { toast: "You already tutor for pay", stripeNeeded: false };
+  const rateCents = input.rateCents ?? p.baseRateCents;
+  if (!rateCents) throw new UserError("Set an hourly rate first.");
+  const problem = rateProblem(rateCents);
+  if (problem) throw new UserError(problem);
+
+  if (stripeReady(p)) {
+    await db.independentTutorProfile.update({
+      where: { tutorId: userId },
+      data: { mode: "paid", modeChangedAt: now, paidRequestedAt: null, baseRateCents: rateCents },
+    });
+    return { toast: `You now tutor for pay at $${rateCents / 100}/hr through Stripe. Booked sessions stay free.`, stripeNeeded: false };
+  }
+  await db.independentTutorProfile.update({ where: { tutorId: userId }, data: { paidRequestedAt: now, baseRateCents: rateCents } });
+  return { toast: "Finish Stripe setup to tutor for pay. Until then you stay listed as a volunteer.", stripeNeeded: true };
 }
 
 export async function savePayoutSchedule(userId: string, schedule: PayoutSchedule) {

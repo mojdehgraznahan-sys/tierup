@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ConsentBanner } from "@/components/app/consent-banner";
 import { independentPathEnabled, parentConsentEnabled } from "@/server/policies/rules";
 import { IndependentTimes } from "@/components/booking/independent-times";
-import { independentProfile, independentTimes } from "@/server/services/independent-booking";
+import { freeSessionLimit, independentProfile, independentTimes } from "@/server/services/independent-booking";
 import { US_TIME_ZONES } from "@/lib/windows";
 import { BookingForm } from "@/components/booking/booking-form";
 import { requireOnboarded } from "@/server/policies/session";
@@ -103,13 +103,14 @@ export default async function BookPage({ params, searchParams }: Props) {
   );
 }
 
-/** Independent booking: pick subject, 30 or 60 min, and a time; then checkout (2h). */
+/** Independent booking: pick subject, 30 or 60 min, and a time; then checkout (2h), or for a volunteer, confirm (2o). */
 async function IndependentBook(props: { learnerId: string; tutorId: string; subjectId?: string; durationMin: 30 | 60 }) {
   const tutor = await independentProfile(props.learnerId, props.tutorId);
   if (!tutor) notFound();
   const subjectId = tutor.subjects.some((s) => s.id === props.subjectId) ? props.subjectId! : tutor.subjects[0]!.id;
   const times = tutor.canBook ? null : await independentTimes(props.learnerId, props.tutorId, props.durationMin);
   const tzLabel = US_TIME_ZONES.find((z) => z.value === times?.timeZone)?.label ?? times?.timeZone ?? "";
+  const freeLimit = tutor.volunteer ? await freeSessionLimit(props.learnerId) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -122,6 +123,9 @@ async function IndependentBook(props: { learnerId: string; tutorId: string; subj
       ) : (
         <IndependentTimes
           tutorId={tutor.id}
+          tutorName={tutor.name}
+          volunteer={tutor.volunteer}
+          freeLimit={freeLimit}
           subjects={tutor.subjects}
           subjectId={subjectId}
           durationMin={props.durationMin}

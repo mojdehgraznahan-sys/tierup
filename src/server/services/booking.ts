@@ -350,6 +350,8 @@ export async function bookedView(userId: string, sessionId: string) {
     /** Independent: still waiting for payment (the page sends the learner back to checkout). */
     awaitingPayment: independent && s.paymentStatus === "pending",
     paid: independent && ["held", "captured"].includes(s.paymentStatus) ? { totalCents: total, paymentRef: s.paymentRef } : null,
+    /** Independent, booked with a volunteer tutor: "Free · volunteer tutor". */
+    volunteer: independent && s.pricingMode === "volunteer",
     /** A parent pays for (and can see the check-ins of) an under-18 learner's session. */
     parentSees: independent && !!s.payToken,
     checkIn: s.status !== "cancelled" ? checkInState(s, userId, me.timeZone) : null,

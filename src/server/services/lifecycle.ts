@@ -11,7 +11,7 @@ import { hoursFor } from "@/server/services/hours";
 import { parentEmailFor } from "@/server/policies/rules";
 import { displayName } from "@/lib/names";
 import { LOW_RATING, REVIEW_TAGS } from "@/lib/review";
-import { cancelIndependent, settleIndependentReview } from "@/server/services/independent-sessions";
+import { cancelIndependent, notifyVolunteerHours, settleIndependentReview } from "@/server/services/independent-sessions";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
@@ -45,7 +45,9 @@ function when(s: NonNullable<Awaited<ReturnType<typeof loadSession>>>) {
  * Problem (stored as cut_short), then stars, tags and a comment.
  * - School: "It happened" confirms the session and sends the tutor's hours (durationMin/60) to their teacher.
  *   "Problem" and "No-show" earn no hours here and go privately to staff, as do low ratings.
- * - Independent: "It happened" releases the payment; "No-show" or "Problem" holds it for a Trust & Safety review.
+ * - Independent, paid: "It happened" releases the payment; "No-show" or "Problem" holds it for a Trust & Safety review.
+ * - Independent, volunteer: "It happened" adds the session to the tutor's volunteer log; "No-show" or "Problem"
+ *   opens a Trust & Safety case and adds no hours.
  */
 export async function completeAndReview(learnerId: string, sessionId: string, raw: z.input<typeof reviewSchema>, now = new Date()) {
   const input = reviewSchema.parse(raw);
@@ -56,6 +58,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
 
   const happened = input.happened !== "no_show";
   const independent = s.path === "independent";
+  const volunteer = independent && s.pricingMode === "volunteer";
   // "Problem" (stored as cut_short): on the independent path it pauses the payout and opens a refund review;
   // at school it isn't a confirmation, so no hours go to the teacher and staff follow up.
   const problem = input.happened === "cut_short";
@@ -101,7 +104,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           path: s.path,
           reason: problem
             ? independent
-              ? `Learner reported a problem with a paid session (refund review)${input.comment ? `: ${input.comment}` : ""}`
+              ? `Learner reported a problem with a ${volunteer ? "volunteer" : "paid"} session${volunteer ? "" : " (refund review)"}${input.comment ? `: ${input.comment}` : ""}`
               : `Learner reported a problem with the session${input.comment ? `: ${input.comment}` : ""}`
             : happened
               ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
@@ -112,6 +115,10 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
   });
 
   const hours = hoursFor(s.durationMin).toString();
+  if (volunteer) {
+    if (confirmed) await notifyVolunteerHours(s.id);
+    return { toast: confirmed ? `Thanks! Added to ${tutorName}'s volunteer log` : "Thanks. Trust & Safety will follow up." };
+  }
   if (independent) {
     return {
       toast: confirmed ? `Thanks! Your payment was released to ${tutorName}` : "Payment on hold. Trust & Safety will review it within 24h.",

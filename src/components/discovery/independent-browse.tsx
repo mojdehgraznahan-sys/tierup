@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/primitives";
 import type { IndependentCard } from "@/server/services/independent-booking";
 import { independentFormatLabel } from "@/lib/tutor-profile";
 
-type Filters = { subjectId?: string; min?: string; max?: string; evenings: boolean; weekends: boolean; sort: string; meet: string };
+type Filters = { subjectId?: string; min?: string; max?: string; free?: boolean; evenings: boolean; weekends: boolean; sort: string; meet: string };
 
 /** Screen 2g's filter column. A plain GET form, so filters are shareable URLs and work without JS. */
 export function IndependentFilters({ subjects, f }: { subjects: { id: string; name: string }[]; f: Filters }) {
@@ -43,6 +43,11 @@ export function IndependentFilters({ subjects, f }: { subjects: { id: string; na
           <span className="muted">–</span>
           <input name="max" aria-label="Maximum $ per hour" inputMode="numeric" className="input w-[72px]" placeholder="$150" defaultValue={f.max} />
         </div>
+        <label className="radio">
+          <input type="checkbox" name="free" value="1" defaultChecked={f.free} />
+          <span className="dot" />
+          Free (volunteers) only
+        </label>
       </fieldset>
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
         <legend className="field-label mb-1.5">When</legend>
@@ -74,7 +79,7 @@ export function IndependentFilters({ subjects, f }: { subjects: { id: string; na
 
 const perHour = (cents: number) => `$${cents / 100}/hr`;
 
-/** Screen 2g's card, drawn with the shared card: pink, the rate, "ID-verified" and how they meet. */
+/** Screen 2g's card, drawn with the shared card: pink, the rate ("Free" for volunteers), "ID-verified" and how they meet. */
 export function IndependentTutorCard({ tutor, subjectId }: { tutor: IndependentCard; subjectId?: string }) {
   return (
     <PathTutorCard
@@ -82,7 +87,8 @@ export function IndependentTutorCard({ tutor, subjectId }: { tutor: IndependentC
         path: "independent",
         name: tutor.name,
         meta: [tutor.level, tutor.place].filter(Boolean).join(" · "),
-        price: perHour(tutor.rateCents),
+        price: tutor.volunteer ? "Free" : perHour(tutor.rateCents),
+        volunteer: tutor.volunteer,
         headline: tutor.headline,
         subjects: tutor.subjects.map((s) => s.name),
         format: independentFormatLabel(tutor.formats),
@@ -113,8 +119,8 @@ export function IndependentResults({ tutors, subjectName, subjectId }: { tutors:
         </div>
       )}
       <p className="muted m-0 text-[13px]">
-        Independent tutors meet online on Google Meet or in person at a public library. The first 15 minutes of a first session can be refunded if
-        it&apos;s not a fit.
+        Independent tutors are ID-verified. Some volunteer for free, others charge a rate. They meet online on Google Meet or in person at a public
+        library. With a paid tutor, the first 15 minutes of a first session can be refunded if it&apos;s not a fit.
       </p>
     </div>
   );

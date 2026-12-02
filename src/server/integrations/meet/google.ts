@@ -2,7 +2,7 @@ import "server-only";
 import { calendar, type calendar_v3 } from "@googleapis/calendar";
 import { meet } from "@googleapis/meet";
 import { EDUCATION_SCOPES, organizerAuth } from "./google-auth";
-import type { Meeting, MeetingRef, MeetingRequest, MeetProvider, MeetTranscript, MeetTranscriptLine } from "./types";
+import type { MeetAttendanceSpan, Meeting, MeetingRef, MeetingRequest, MeetProvider, MeetTranscript, MeetTranscriptLine } from "./types";
 
 // Needs a Google Workspace account that owns the events (BACKEND.md open question #3): a service
 // account with domain-wide delegation, impersonating GOOGLE_MEET_ORGANIZER. See google-auth.ts for
@@ -132,6 +132,35 @@ export class GoogleMeetProvider implements MeetProvider {
       const code = (err as { code?: number }).code;
       if (code !== 400 && code !== 404) throw err;
     }
+  }
+
+  /** Every participant session (join to leave) across the calls in this space, once they've all ended. */
+  async fetchAttendance(meeting: MeetingRef): Promise<{ state: "pending" } | { state: "ready"; spans: MeetAttendanceSpan[] }> {
+    if (!meeting.spaceName) return { state: "ready", spans: [] };
+    const api = meet({ version: "v2", auth: await this.auth(meeting.organizer) });
+    const records = (await api.conferenceRecords.list({ filter: `space.name = "${meeting.spaceName}"` })).data.conferenceRecords ?? [];
+    if (records.some((r) => !r.endTime)) return { state: "pending" };
+    const spans: MeetAttendanceSpan[] = [];
+    for (const record of records) {
+      if (!record.name) continue;
+      let pageToken: string | undefined;
+      do {
+        const page = (await api.conferenceRecords.participants.list({ parent: record.name, pageSize: 100, pageToken })).data;
+        for (const p of page.participants ?? []) {
+          if (!p.name) continue;
+          // "users/123…": the signed-in Google account's ID, the same ID Google sign-in gives us.
+          const googleUserId = p.signedinUser?.user?.replace(/^users\//, "") ?? null;
+          const displayName = p.signedinUser?.displayName ?? p.anonymousUser?.displayName ?? p.phoneUser?.displayName ?? null;
+          const sessions = (await api.conferenceRecords.participants.participantSessions.list({ parent: p.name, pageSize: 100 })).data.participantSessions ?? [];
+          for (const s of sessions) {
+            if (!s.startTime) continue;
+            spans.push({ googleUserId, displayName, joinedAt: new Date(s.startTime), leftAt: s.endTime ? new Date(s.endTime) : null });
+          }
+        }
+        pageToken = page.nextPageToken ?? undefined;
+      } while (pageToken);
+    }
+    return { state: "ready", spans };
   }
 
   /** Reads Meet's transcript of the (latest) call in this space, line by line with speaker names. */

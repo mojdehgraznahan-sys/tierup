@@ -10,6 +10,7 @@ import { hoursQueue, reportsQueue, sessionLog } from "@/server/services/moderati
 import { myOpenRequests, tutorInbox } from "@/server/services/requests";
 import { awaitingReview, awaitingTutorWrapUp, tutorWeekCount, upcomingForLearner, upcomingForTutor } from "@/server/services/sessions";
 import { safetyReports, safetySessionLog } from "@/server/services/trust-safety";
+import { tutorHours } from "@/server/services/hours";
 import { db, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
 
 const HOUR = 3600000;
@@ -143,5 +144,23 @@ describe("Trust & Safety sees only independent-path data", () => {
   it("refuses school staff, and staff functions refuse Trust & Safety", async () => {
     await expect(safetySessionLog(w.staff)).rejects.toThrow("Trust & Safety only.");
     await expect(sessionLog(w.safety)).rejects.toThrow("Staff only.");
+  });
+});
+
+describe("volunteer hours stay on the independent path (FEATURE_SPEC §3 rule 6)", () => {
+  it("never show up in school staff's hours, session log or the tutor's school service hours", async () => {
+    await db.tutoringSession.update({ where: { id: w.ids.independent.past }, data: { pricingMode: "volunteer", status: "completed" } });
+    await db.volunteerHourEntry.create({
+      data: { tutorId: w.maya.id, sessionId: w.ids.independent.past, minutes: 60, source: "learner_confirmed", confirmedAt: new Date() },
+    });
+    await db.volunteerLogExport.create({
+      data: { tutorId: w.maya.id, periodStart: new Date(Date.now() - 86400000 * 30), periodEnd: new Date(), totalMinutes: 60, sessionCount: 1, verifyCode: "TU-ABCD-EFGH" },
+    });
+    expect(JSON.stringify(await hoursQueue(w.staff))).not.toContain(w.ids.independent.past);
+    expect((await sessionLog(w.staff)).map((s) => s.id)).not.toContain(w.ids.independent.past);
+    const school = await tutorHours(w.maya.id);
+    expect(JSON.stringify(school)).not.toContain(w.ids.independent.past);
+    // Trust & Safety does see the volunteer session.
+    expect((await safetySessionLog(w.safety)).find((s) => s.id === w.ids.independent.past)).toMatchObject({ volunteer: true });
   });
 });

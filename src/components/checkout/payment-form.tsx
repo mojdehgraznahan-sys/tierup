@@ -62,6 +62,7 @@ function Inner({ returnUrl, totalLabel }: { returnUrl: string; totalLabel: strin
 
   return (
     <div className="flex flex-col gap-3.5">
+      <span className="field-label">Pay with · secured by Stripe</span>
       <PaymentElement options={{ layout: "accordion" }} />
       {error && (
         <p role="alert" className="m-0 border border-accent-2-300 bg-accent-2-100 px-3 py-2 text-sm text-accent-2-800">

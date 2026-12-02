@@ -93,7 +93,7 @@ export class StripePaymentsProvider implements PaymentsProvider {
         amount: opts.amountCents,
         currency: "usd",
         // Which methods show is set in the Stripe Dashboard (Settings › Payment methods): keep it to
-        // cards, Google Pay and Apple Pay (and PayPal once available). No redirect-based methods here,
+        // cards, Google Pay and Apple Pay. No redirect-based methods here,
         // so the payment finishes on TierUp's checkout page.
         automatic_payment_methods: { enabled: true, allow_redirects: "never" },
         description: opts.description,

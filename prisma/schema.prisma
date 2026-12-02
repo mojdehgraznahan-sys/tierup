@@ -41,8 +41,26 @@ enum IdVerificationStatus {
 
 enum PayoutProvider {
   stripe_bank
-  paypal
   debit_instant
+}
+
+/// Independent tutors teach for pay (Stripe) or as volunteers (free, with a volunteer-hours log).
+enum TeachingMode {
+  paid
+  volunteer
+}
+
+/// How a session was priced, fixed when it was booked (a later mode switch never changes it).
+enum PricingMode {
+  free_school
+  paid
+  volunteer
+}
+
+enum VolunteerHourSource {
+  learner_confirmed
+  auto_attendance
+  trust_safety
 }
 
 enum PayoutSchedule {
@@ -344,6 +362,8 @@ model User {
   independentTutor    IndependentTutorProfile?
   independentSubjects IndependentTutorSubject[]
   payouts             Payout[]
+  volunteerHours      VolunteerHourEntry[]      @relation("VolunteerHours")
+  volunteerLogs       VolunteerLogExport[]
   tutorProfiles       TutorProfile[]
   places              TutorPlace[]
 
@@ -373,7 +393,12 @@ model PathProfile {
 /// Independent tutor setup. Only provider account/token IDs are stored, never bank or card details.
 model IndependentTutorProfile {
   tutorId              String               @id
-  /// USD cents; null until the tutor sets a rate.
+  /// Paid or volunteer. One mode per tutor; a switch applies to new bookings only.
+  mode                 TeachingMode         @default(paid)
+  modeChangedAt        DateTime?
+  /// Asked to switch to paid before Stripe was ready: they stay a volunteer until Stripe is ready.
+  paidRequestedAt      DateTime?
+  /// USD cents; null until the tutor sets a rate. Kept while volunteering, so switching back pre-fills it.
   baseRateCents        Int?
   idVerificationStatus IdVerificationStatus @default(pending)
   idVerificationRef    String?
@@ -724,60 +749,66 @@ model Message {
 }
 
 model TutoringSession {
-  id                 String        @id @default(cuid())
-  threadId           String        @unique
-  learnerId          String
-  tutorId            String
-  subjectId          String
-  requestId          String?
-  source             SessionSource @default(direct)
-  startsAt           DateTime
-  durationMin        Int           @default(45)
-  format             Format
+  id                    String        @id @default(cuid())
+  threadId              String        @unique
+  learnerId             String
+  tutorId               String
+  subjectId             String
+  requestId             String?
+  source                SessionSource @default(direct)
+  startsAt              DateTime
+  durationMin           Int           @default(45)
+  format                Format
   /// School space name (school_space) or the library's name (public_place), copied at booking.
-  location           String?
-  locationKind       LocationKind?
+  location              String?
+  locationKind          LocationKind?
   /// Independent in-person sessions: one of the tutor's libraries.
-  publicPlaceId      String?
+  publicPlaceId         String?
   /// In-person check-in ("I'm here"), opens 15 minutes before the start.
-  learnerCheckInAt   DateTime?
-  tutorCheckInAt     DateTime?
+  learnerCheckInAt      DateTime?
+  tutorCheckInAt        DateTime?
   /// Set when only one side checked in 15 minutes after the start (possible no-show).
-  noShowFlaggedAt    DateTime?
-  meetUrl            String?
-  meetSpaceName      String?
-  calendarEventId    String?
-  status             SessionStatus @default(confirmed)
-  learnerConfirmedAt DateTime?
-  tutorNotes         String?
+  noShowFlaggedAt       DateTime?
+  meetUrl               String?
+  meetSpaceName         String?
+  calendarEventId       String?
+  status                SessionStatus @default(confirmed)
+  learnerConfirmedAt    DateTime?
+  tutorNotes            String?
   /// Tutor's wrap-up: did the learner show up? Null until the tutor answers.
-  learnerShowedUp    Boolean?
+  learnerShowedUp       Boolean?
   /// Tutor's private feedback about the session, for school staff only.
-  tutorFeedback      String?
-  tutorWrappedUpAt   DateTime?
+  tutorFeedback         String?
+  tutorWrappedUpAt      DateTime?
   /// Decided at booking: transcription is on (both students consented, same school) and
   /// stays on unless either student turns it off before the start.
-  transcribe         Boolean       @default(false)
+  transcribe            Boolean       @default(false)
   /// "google_meet" (the school's Google Workspace transcribes) or "mic" (TierUp records each
   /// student's mic and runs speech-to-text). Null when not transcribed.
-  transcriptSource   String?
+  transcriptSource      String?
   /// Google path: the school's Workspace user that owns the meeting.
-  meetOrganizer      String?
-  transcriptReadyAt  DateTime?
+  meetOrganizer         String?
+  transcriptReadyAt     DateTime?
   /// Why there's no transcript: "empty", "not_found", "consent_withdrawn".
-  transcriptFailure  String?
-  cancelledAt        DateTime?
-  cancelledById      String?
-  cancelReason       String?
+  transcriptFailure     String?
+  cancelledAt           DateTime?
+  cancelledById         String?
+  cancelReason          String?
   /// Set by the reminder job (1 h before start), so each session is reminded once.
-  reminderSentAt     DateTime?
+  reminderSentAt        DateTime?
   /// In person: set when the "check in now" email went out (as check-in opens, 15 min before start).
   checkInReminderSentAt DateTime?
   /// Set once the Meet conference has been ended after the session.
-  meetEndedAt        DateTime?
+  meetEndedAt           DateTime?
+  /// Independent online sessions: when Meet's participant list was read into MeetAttendance (once, after the call).
+  attendanceSyncedAt    DateTime?
 
-  /// Independent sessions are paid, earn no service hours and never reach school staff.
+  /// Independent sessions earn no service hours and never reach school staff.
   path               Path                 @default(school)
+  /// Fixed at booking from the tutor's mode. Volunteer sessions have no prices and paymentStatus "none".
+  pricingMode        PricingMode          @default(free_school)
+  /// Volunteer sessions: when Trust & Safety decided a "No-show" or "Problem" case.
+  caseDecidedAt      DateTime?
   /// The tutor's hourly rate when booked (a later rate change never touches this session).
   rateCentsAtBooking Int?
   /// The tutor-side price for this session's length, before fees.
@@ -808,20 +839,21 @@ model TutoringSession {
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 
-  thread      Thread              @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  cancelledBy User?               @relation("CancelledSessions", fields: [cancelledById], references: [id], onDelete: SetNull)
-  learner     User                @relation("LearnerSessions", fields: [learnerId], references: [id], onDelete: Cascade)
-  tutor       User                @relation("TutorSessions", fields: [tutorId], references: [id], onDelete: Cascade)
-  subject     Subject             @relation(fields: [subjectId], references: [id])
-  request     HelpRequest?        @relation(fields: [requestId], references: [id], onDelete: SetNull)
-  attendance  MeetAttendance[]
-  review      Review?
-  summary     SessionSummary?
-  transcript  TranscriptSegment[]
-  hourLog     HourLog?
-  reports     Report[]
-  payout      Payout?             @relation(fields: [payoutId], references: [id], onDelete: SetNull)
-  publicPlace PublicPlace?        @relation(fields: [publicPlaceId], references: [id], onDelete: SetNull)
+  thread        Thread              @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  cancelledBy   User?               @relation("CancelledSessions", fields: [cancelledById], references: [id], onDelete: SetNull)
+  learner       User                @relation("LearnerSessions", fields: [learnerId], references: [id], onDelete: Cascade)
+  tutor         User                @relation("TutorSessions", fields: [tutorId], references: [id], onDelete: Cascade)
+  subject       Subject             @relation(fields: [subjectId], references: [id])
+  request       HelpRequest?        @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  attendance    MeetAttendance[]
+  review        Review?
+  summary       SessionSummary?
+  transcript    TranscriptSegment[]
+  hourLog       HourLog?
+  volunteerHour VolunteerHourEntry?
+  reports       Report[]
+  payout        Payout?             @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  publicPlace   PublicPlace?        @relation(fields: [publicPlaceId], references: [id], onDelete: SetNull)
 
   @@index([tutorId, startsAt])
   @@index([learnerId, startsAt])
@@ -929,6 +961,38 @@ model HourLog {
   reviewedBy User?           @relation("HourReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([tutorId, status])
+}
+
+/// One per confirmed volunteer session (never "service hours": those are teacher-signed, school path only).
+model VolunteerHourEntry {
+  id          String              @id @default(cuid())
+  tutorId     String
+  sessionId   String              @unique
+  minutes     Int
+  source      VolunteerHourSource
+  confirmedAt DateTime
+
+  session TutoringSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tutor   User            @relation("VolunteerHours", fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@index([tutorId, confirmedAt])
+}
+
+/// A downloaded volunteer log. The PDF is rebuilt from this on request (no stored files); the verify code
+/// shows the snapshot totals, never learner details.
+model VolunteerLogExport {
+  id           String   @id @default(cuid())
+  tutorId      String
+  periodStart  DateTime
+  periodEnd    DateTime
+  totalMinutes Int
+  sessionCount Int
+  verifyCode   String   @unique
+  createdAt    DateTime @default(now())
+
+  tutor User @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@index([tutorId, createdAt])
 }
 
 // ─── Moderation ─────────────────────────────────────────────────────────────

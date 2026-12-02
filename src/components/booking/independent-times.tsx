@@ -12,10 +12,17 @@ type Day = { label: string; times: { iso: string; label: string }[] };
 /**
  * Independent booking: 30 or 60 min, online (Google Meet) or at one of the tutor's libraries (whichever
  * the tutor doesn't offer is disabled), and times both people are free in the learner's time zone.
- * Picking a time holds it and opens checkout.
+ * - Paid: picking a time holds it and opens checkout.
+ * - Volunteer (wireframe 2o): picking a time shows "Free. {Tutor} volunteers their time…" and "Confirm booking";
+ *   no price and no payment. A learner who already has an upcoming free session sees why they can't book another.
  */
 export function IndependentTimes(props: {
   tutorId: string;
+  tutorName: string;
+  /** A volunteer tutor: free, no payment step. */
+  volunteer: boolean;
+  /** At the one-free-session cap: the message, and the booked session's thread. */
+  freeLimit: { message: string; threadId: string } | null;
   subjects: { id: string; name: string; rateCents: number }[];
   subjectId: string;
   durationMin: 30 | 60;
@@ -40,6 +47,11 @@ export function IndependentTimes(props: {
   function pick(iso: string) {
     setPicked(iso);
     setError(null);
+    // Volunteers: confirm first (there's no checkout page to back out of).
+    if (!props.volunteer) book(iso);
+  }
+
+  function book(iso: string) {
     startTransition(async () => {
       const result = await startCheckoutAction({
         tutorId: props.tutorId,
@@ -64,7 +76,7 @@ export function IndependentTimes(props: {
           <nav className="seg flex-wrap" aria-label="Subject">
             {props.subjects.map((s) => (
               <Link key={s.id} href={href(s.id, props.durationMin)} className="seg-opt" aria-current={s.id === props.subjectId ? "page" : undefined}>
-                {s.name} · ${s.rateCents / 100}/hr
+                {props.volunteer ? s.name : `${s.name} · $${s.rateCents / 100}/hr`}
               </Link>
             ))}
           </nav>
@@ -74,7 +86,7 @@ export function IndependentTimes(props: {
           <nav className="seg" aria-label="Length">
             {([30, 60] as const).map((len) => (
               <Link key={len} href={href(props.subjectId, len)} className="seg-opt" aria-current={len === props.durationMin ? "page" : undefined}>
-                {len} min · ${((rate * len) / 60 / 100).toFixed(2).replace(".00", "")}
+                {props.volunteer ? `${len} min · Free` : `${len} min · $${((rate * len) / 60 / 100).toFixed(2).replace(".00", "")}`}
               </Link>
             ))}
           </nav>
@@ -114,7 +126,8 @@ export function IndependentTimes(props: {
       <p className="muted m-0 text-[13px]">
         {format === "online" ? (
           <>
-            We&apos;ll create a <b>one-time Google Meet</b> after you pay. It only works for this slot and expires when the session ends.
+            We&apos;ll create a <b>one-time Google Meet</b> {props.volunteer ? "when you book" : "after you pay"}. It only works for this slot and
+            expires when the session ends.
           </>
         ) : (
           "Public libraries only. Meet in the open study area or a booked study room, and check in on the app when you arrive."
@@ -122,7 +135,11 @@ export function IndependentTimes(props: {
         Times are in your time zone ({props.timeZoneLabel}).
       </p>
 
-      {props.days.length === 0 ? (
+      {props.volunteer && props.freeLimit ? (
+        <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
+          {props.freeLimit.message} <Link href={`/sessions/${props.freeLimit.threadId}`}>See your booked session</Link>
+        </p>
+      ) : props.days.length === 0 ? (
         <p className="muted m-0 text-sm">No times you&apos;re both free in the next two weeks. Add more times in Settings, or message the tutor.</p>
       ) : (
         <div className="flex flex-col gap-4">
@@ -139,7 +156,7 @@ export function IndependentTimes(props: {
                     aria-pressed={picked === t.iso}
                     onClick={() => pick(t.iso)}
                   >
-                    {picked === t.iso && pending ? "Holding…" : t.label}
+                    {picked === t.iso && pending ? (props.volunteer ? "Booking…" : "Holding…") : t.label}
                   </button>
                 ))}
               </div>
@@ -150,6 +167,19 @@ export function IndependentTimes(props: {
               Show more days ({props.days.length - FIRST_DAYS} more)
             </button>
           )}
+        </div>
+      )}
+      {props.volunteer && picked && !props.freeLimit && (
+        <div className="card gap-3 p-4" aria-live="polite">
+          <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
+            <b>Free.</b> {props.tutorName} volunteers their time, so there&apos;s nothing to pay.
+          </p>
+          <span className="muted text-[13px]">
+            Please cancel at least 24 hours ahead if you can&apos;t make it. Late cancellations count against your reliability.
+          </span>
+          <button type="button" className="btn btn-primary self-start" disabled={pending} onClick={() => book(picked)}>
+            {pending ? "Booking…" : "Confirm booking"}
+          </button>
         </div>
       )}
       {error && (

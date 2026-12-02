@@ -55,6 +55,53 @@ export function priceFor(hourlyRateCents: number, minutes: SessionLength, fees: 
   };
 }
 
+// ─── Paid or volunteer ───────────────────────────────────────────────────────
+
+export type TeachingMode = "paid" | "volunteer";
+
+/** A learner may hold this many upcoming free (volunteer) sessions at a time (decided 2026-12-01). */
+export const MAX_UPCOMING_FREE_SESSIONS = 1;
+
+/**
+ * Stripe can take this tutor's share: the connected account exists and transfers and payouts are active.
+ * (TierUp is the merchant under separate charges and transfers, so a tutor's account never takes charges
+ * itself: payoutsEnabled is the spec's "charges and payouts enabled".)
+ */
+export function stripeReady(p: { payoutAccountRef: string | null; payoutsEnabled: boolean } | null | undefined): boolean {
+  return !!p?.payoutAccountRef && !!p.payoutsEnabled;
+}
+
+export type Quote =
+  | { pricingMode: "volunteer"; rateCentsAtBooking: null; priceCents: null; serviceFeeCents: null; platformFeeCents: null; totalCents: 0 }
+  | { pricingMode: "paid"; rateCentsAtBooking: number; priceCents: number; serviceFeeCents: number; platformFeeCents: number; totalCents: number };
+
+/**
+ * FEATURE_SPEC §3 rules 1 and 3: the one place a session's price comes from, using the tutor's mode at
+ * booking time. A volunteer session has no price at all; a paid one needs a rate and Stripe ready.
+ */
+export function quote(
+  tutor: { mode: TeachingMode; baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean },
+  subjectRateCents: number | null | undefined,
+  minutes: SessionLength,
+  fees: FeeConfig = feeConfig(),
+): Quote {
+  if (tutor.mode === "volunteer") {
+    return { pricingMode: "volunteer", rateCentsAtBooking: null, priceCents: null, serviceFeeCents: null, platformFeeCents: null, totalCents: 0 };
+  }
+  const rate = rateFor(tutor.baseRateCents, subjectRateCents);
+  if (!rate) throw new Error("This tutor hasn't set a rate.");
+  if (!stripeReady(tutor)) throw new Error("This tutor's Stripe payouts aren't set up.");
+  const p = priceFor(rate, minutes, fees);
+  return {
+    pricingMode: "paid",
+    rateCentsAtBooking: rate,
+    priceCents: p.priceCents,
+    serviceFeeCents: p.serviceFeeCents,
+    platformFeeCents: p.platformFeeCents,
+    totalCents: p.totalCents,
+  };
+}
+
 /** A per-subject override wins over the base rate. */
 export function rateFor(baseRateCents: number | null, overrideCents: number | null | undefined): number | null {
   return overrideCents ?? baseRateCents;
@@ -111,12 +158,12 @@ export const US_STATES = [
 export type SetupStep = { key: "profile" | "rate" | "payout" | "id" | "consent"; label: string; done: boolean };
 
 /**
- * What an independent tutor still has to finish before learners can find them (rule 3): a rate,
- * a payout method, a passed ID check and, under 18, an approved parent consent. Google is optional
- * (TierUp's organizer hosts the Meets). Pausing is checked separately.
+ * What an independent tutor still has to finish before learners can find them: a passed ID check, under 18
+ * an approved parent consent and, when they tutor for pay, a rate and Stripe payouts. Volunteers need no
+ * rate and no Stripe. Google is optional (TierUp's organizer hosts the Meets). Pausing is checked separately.
  */
 export function independentSetup(p: {
-  profile: { baseRateCents: number | null; payoutsEnabled: boolean; idVerificationStatus: "pending" | "verified" | "failed" } | null;
+  profile: { mode?: TeachingMode; baseRateCents: number | null; payoutsEnabled: boolean; idVerificationStatus: "pending" | "verified" | "failed" } | null;
   minor: boolean;
   consentApproved: boolean;
   /** The tutor profile (SPEC §3) is complete and not hidden. Left out by older callers: counted as done. */
@@ -124,25 +171,29 @@ export function independentSetup(p: {
 }): SetupStep[] {
   return [
     ...(p.profileListed === undefined ? [] : [{ key: "profile" as const, label: "Your profile", done: p.profileListed }]),
-    { key: "rate", label: "Hourly rate", done: !!p.profile?.baseRateCents },
-    { key: "payout", label: "Payout method", done: !!p.profile?.payoutsEnabled },
+    ...(p.profile?.mode === "volunteer"
+      ? []
+      : [
+          { key: "rate" as const, label: "Hourly rate", done: !!p.profile?.baseRateCents },
+          { key: "payout" as const, label: "Payout method", done: !!p.profile?.payoutsEnabled },
+        ]),
     { key: "id", label: "ID check", done: p.profile?.idVerificationStatus === "verified" },
     ...(p.minor ? [{ key: "consent" as const, label: "Parent consent", done: p.consentApproved }] : []),
   ];
 }
 
 /**
- * Rule 4: an independent tutor is discoverable only with a complete, unhidden profile, a rate, a payout
- * account Stripe can pay out to, a passed ID check, an approved parent consent if under 18, and not paused by
- * Trust & Safety (pauses are per path).
- * (Google is optional: TierUp's organizer hosts the Meets.)
+ * FEATURE_SPEC §1 "Listing": an independent tutor is listed only with a complete, unhidden profile, a passed
+ * ID check, an approved parent consent if under 18, and not paused by Trust & Safety (pauses are per path).
+ * Tutoring for pay also needs a rate and Stripe ready; volunteers need neither.
+ * (Google is optional: TierUp's organizer hosts the Meets. independentListedWhere() is the same rule as a query.)
  */
-export function isIndependentDiscoverable(
+export function isIndependentListed(
   t: {
     onboardedAt: Date | null;
     birthDate: Date | null;
     paths: { role: string; path: string }[];
-    independentTutor: { baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
+    independentTutor: { mode: TeachingMode; baseRateCents: number | null; payoutAccountRef: string | null; payoutsEnabled: boolean; idVerificationStatus: string } | null;
     consent: { status: string } | null;
     tutorStatus: { pausedIndependent: boolean } | null;
     tutorProfiles: { path: string; completeness: number; hiddenAt: Date | null }[];
@@ -154,9 +205,8 @@ export function isIndependentDiscoverable(
     t.tutorProfiles.some((x) => x.path === "independent" && x.completeness === 100 && !x.hiddenAt) &&
     !!t.onboardedAt &&
     t.paths.some((x) => x.role === "tutor" && x.path === "independent") &&
-    !!p?.baseRateCents &&
-    !!p.payoutAccountRef &&
-    p.payoutsEnabled &&
+    !!p &&
+    (p.mode === "volunteer" || (!!p.baseRateCents && stripeReady(p))) &&
     p.idVerificationStatus === "verified" &&
     (!isMinor(t.birthDate, now) || t.consent?.status === "approved") &&
     !t.tutorStatus?.pausedIndependent
@@ -220,4 +270,53 @@ export function tutorShareCents(s: { priceCents: number | null; platformFeeCents
   const kept = Math.max(0, price - (s.refundedCents ?? 0));
   const fee = Math.round(((s.platformFeeCents ?? 0) * kept) / price);
   return kept - fee;
+}
+
+// ─── Attendance (volunteer auto-confirm) ─────────────────────────────────────
+
+/** Share of the booked slot both people must have been in the Meet for. */
+export const MEET_ATTENDANCE_SHARE = 0.8;
+
+type Interval = { joinedAt: Date; leftAt: Date | null };
+
+/** Minutes of the slot [start, end) covered by these intervals (overlaps counted once). */
+export function minutesInSlot(intervals: Interval[], start: Date, end: Date): number {
+  const clipped = intervals
+    .map((i) => [Math.max(i.joinedAt.getTime(), start.getTime()), Math.min((i.leftAt ?? end).getTime(), end.getTime())] as const)
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0]);
+  let total = 0;
+  let curA = -1;
+  let curB = -1;
+  for (const [a, b] of clipped) {
+    if (a > curB) {
+      total += curB - curA;
+      curA = a;
+      curB = b;
+    } else curB = Math.max(curB, b);
+  }
+  total += curB - curA;
+  return total / 60000;
+}
+
+/**
+ * FEATURE_SPEC §1 "After the session": a volunteer session confirms itself after 48 h only if attendance
+ * shows both people were there: both checked in at the library, or both were in the Meet for at least 80%
+ * of the booked slot.
+ */
+export function attendanceProves(s: {
+  format: "online" | "in_person";
+  startsAt: Date;
+  durationMin: number;
+  learnerId: string;
+  tutorId: string;
+  learnerCheckInAt: Date | null;
+  tutorCheckInAt: Date | null;
+  attendance: (Interval & { userId: string })[];
+}): boolean {
+  if (s.format === "in_person") return !!s.learnerCheckInAt && !!s.tutorCheckInAt;
+  const end = new Date(s.startsAt.getTime() + s.durationMin * 60000);
+  const need = s.durationMin * MEET_ATTENDANCE_SHARE;
+  const mins = (userId: string) => minutesInSlot(s.attendance.filter((a) => a.userId === userId), s.startsAt, end);
+  return mins(s.learnerId) >= need - 1e-9 && mins(s.tutorId) >= need - 1e-9;
 }

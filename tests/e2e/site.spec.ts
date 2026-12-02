@@ -57,7 +57,7 @@ test("landing: both path cards link to the right onboarding", async ({ page }) =
     "Get help": "/onboarding?role=learner&path=school",
     "Tutor for service hours": "/onboarding?role=tutor&path=school",
     "Find a tutor": "/onboarding?role=learner&path=independent",
-    "Tutor for pay": "/onboarding?role=tutor&path=independent",
+    "Become a tutor": "/onboarding?role=tutor&path=independent",
     "Join the waitlist": "/waitlist",
   };
   for (const [name, href] of Object.entries(links)) {

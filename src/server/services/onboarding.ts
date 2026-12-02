@@ -115,7 +115,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
     const found = await db.publicPlace.count({ where: { id: { in: libraryIds }, active: true } });
     if (found !== libraryIds.length) throw new UserError("One of those libraries isn't available. Please reselect.");
   }
-  if (independent && input.role === "tutor") {
+  if (independent && input.role === "tutor" && input.mode === "paid") {
     const problem = rateProblem(input.rateCents ?? NaN);
     if (problem) throw new UserError(problem);
   }
@@ -180,15 +180,18 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
       });
       if (parentFyi) await tx.user.update({ where: { id: userId }, data: { parentEmail: parentFyi, parentOptOutToken: newToken() } });
     } else if (independent) {
-      // No teacher approval: the subjects are active once the tutor finishes setup (rate, payout, ID).
+      // No teacher approval: the subjects are active once the tutor finishes setup (ID check, plus rate and
+      // Stripe payouts when they tutor for pay).
+      const volunteer = input.mode === "volunteer";
       await tx.independentTutorProfile.create({
         data: {
           tutorId: userId,
-          baseRateCents: input.rateCents,
+          mode: input.mode,
+          modeChangedAt: new Date(),
+          baseRateCents: volunteer ? null : input.rateCents,
           formats: meetFormats,
           // Their choice; the account itself is connected through Stripe after sign-up.
-          payoutProvider: input.payoutProvider ?? "stripe_bank",
-          payoutSchedule: input.payoutSchedule ?? "weekly",
+          ...(volunteer ? {} : { payoutProvider: input.payoutProvider ?? "stripe_bank", payoutSchedule: input.payoutSchedule ?? "weekly" }),
         },
       });
       await tx.independentTutorSubject.createMany({
@@ -247,8 +250,16 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
   }
 
   if (input.role === "tutor") {
+    const next = input.mode === "volunteer" ? "a quick ID check" : "your Stripe payout account and ID check";
     return independent
-      ? { redirectTo: "/dashboard/setup", toast: consentOn ? "Consent link sent to your parent. Next: your payout account and ID check" : "You're signed up. Next: your payout account and ID check" }
+      ? {
+          redirectTo: "/dashboard/setup",
+          toast: consentOn
+            ? `Consent link sent to your parent. Next: ${next}`
+            : input.mode === "volunteer"
+              ? "Profile saved as a volunteer. Next: a quick ID check"
+              : `You're signed up. Next: ${next}`,
+        }
       : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
   }
   return { redirectTo: "/home", toast: consentOn ? "Consent link sent to your parent" : "You're all set" };

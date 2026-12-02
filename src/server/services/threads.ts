@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
 import { UserError } from "@/server/errors";
-import { discoverableIndependentTutor, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
+import { independentListedWhere, discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 
 /**
  * Opens (or reuses) the learner's pre-booking chat with a tutor about a subject.
@@ -65,7 +65,7 @@ async function independentThread(
     throw new UserError("Add the independent path in Settings to message paid tutors.");
   }
   const tutor = await db.user.findFirst({
-    where: { AND: [{ id: tutorId }, discoverableIndependentTutor()] },
+    where: { AND: [{ id: tutorId }, independentListedWhere()] },
     include: { independentSubjects: { orderBy: { subject: { name: "asc" } } } },
   });
   if (!tutor || (learner.schoolId && tutor.schoolId === learner.schoolId)) throw new UserError("This tutor isn't available right now.");

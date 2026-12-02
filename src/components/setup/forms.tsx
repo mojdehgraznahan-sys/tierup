@@ -150,7 +150,7 @@ export function PayoutForm(props: {
   minor: boolean;
   parentEmail: string | null;
   instantFeePct: number;
-  current: { ref: string | null; enabled: boolean; provider: "stripe_bank" | "paypal" | "debit_instant" | null; last4: string | null; schedule: Schedule; holder: string | null };
+  current: { ref: string | null; enabled: boolean; provider: "stripe_bank" | "debit_instant" | null; last4: string | null; schedule: Schedule; holder: string | null };
 }) {
   const flash = useToast();
   const [pending, startTransition] = useTransition();

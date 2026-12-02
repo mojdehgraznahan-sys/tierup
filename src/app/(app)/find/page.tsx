@@ -230,8 +230,9 @@ async function IndependentBrowse({ learnerId, params }: { learnerId: string; par
   const subjectId = subjects.some((s) => s.id === params.subject) ? params.subject : undefined;
   const sort = params.sort === "soonest" || params.sort === "rating" ? params.sort : "price";
   const meet = params.meet === "online" || params.meet === "library" ? params.meet : "any";
-  const f = { subjectId, min: params.min, max: params.max, evenings: params.evenings === "1", weekends: params.weekends === "1", sort, meet };
-  const tutors = await browseIndependent(learnerId, { subjectId, minCents: cents(params.min), maxCents: cents(params.max), evenings: f.evenings, weekends: f.weekends, sort, meet });
+  const free = params.free === "1";
+  const f = { subjectId, min: params.min, max: params.max, free, evenings: params.evenings === "1", weekends: params.weekends === "1", sort, meet };
+  const tutors = await browseIndependent(learnerId, { subjectId, minCents: free ? undefined : cents(params.min), maxCents: free ? 0 : cents(params.max), evenings: f.evenings, weekends: f.weekends, sort, meet });
   return (
     <div className="grid gap-7 pt-5 md:grid-cols-[200px_minmax(0,1fr)]">
       <IndependentFilters subjects={subjects} f={f} />

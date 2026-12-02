@@ -79,7 +79,14 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
           {s.format === "in_person" && <PlaceBox view={view} session={s} />}
           {s.status === "confirmed" && s.started && !s.review && (
             view.role === "learner" ? (
-              <ReviewButton sessionId={s.id} subjectName={view.subject.name} tutorName={view.tutor.name} defaultOpen={openWrapUp} independent={!!s.independent} />
+              <ReviewButton
+                sessionId={s.id}
+                subjectName={view.subject.name}
+                tutorName={view.tutor.name}
+                defaultOpen={openWrapUp}
+                independent={!!s.independent}
+                volunteer={!!s.independent?.volunteer}
+              />
             ) : (
               <p className="muted m-0 text-[13px]">Waiting for {view.learner.name} to mark it complete and review.</p>
             )
@@ -99,7 +106,7 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
               summary={`${s.when} · ${view.subject.name} with ${other.name}`}
               notify={cancelNotify(view)}
               online={s.format === "online"}
-              moneyNote={s.independent ? cancelMoneyNote(view.role, s.independent.freeCancel) : undefined}
+              moneyNote={s.independent ? cancelMoneyNote(view.role, s.independent.freeCancel, s.independent.volunteer) : undefined}
             />
           )}
           {view.role !== "staff" && <TranscriptBox view={view} session={s} />}
@@ -129,8 +136,16 @@ const PAYMENT_TEXT: Record<string, { learner: string; tutor: string }> = {
   refunded: { learner: "Refunded", tutor: "Refunded to the learner" },
 };
 
-/** Paid sessions: the amount and where the money is. */
+/** Paid sessions: the amount and where the money is. Volunteer sessions: "Free · volunteer". */
 function PaidLine({ paid, role, tutorName }: { paid: NonNullable<NonNullable<View["session"]>["independent"]>; role: View["role"]; tutorName: string }) {
+  if (paid.volunteer) {
+    return (
+      <p className="m-0 flex flex-wrap items-center gap-2 text-[13px]">
+        <Tag tone="neutral">Free · volunteer</Tag>
+        {role === "tutor" ? "Once the learner confirms it happened, it goes into your volunteer log." : `${tutorName} volunteers their time. Nothing to pay.`}
+      </p>
+    );
+  }
   const text = PAYMENT_TEXT[paid.paymentStatus];
   if (!text) return null;
   const tutor = role === "tutor";
@@ -143,8 +158,9 @@ function PaidLine({ paid, role, tutorName }: { paid: NonNullable<NonNullable<Vie
   );
 }
 
-/** What cancelling a paid session does to the money (rule 9). */
-function cancelMoneyNote(role: View["role"], freeCancel: boolean) {
+/** What cancelling a paid session does to the money (rule 9); a volunteer session has no money. */
+function cancelMoneyNote(role: View["role"], freeCancel: boolean, volunteer: boolean) {
+  if (volunteer) return role === "learner" && !freeCancel ? "It's less than 24 hours away, so it counts against your reliability." : undefined;
   if (role === "tutor") return "The learner gets a full refund.";
   return freeCancel ? "You'll get a full refund." : "It's less than 24 hours away, so it won't be refunded.";
 }

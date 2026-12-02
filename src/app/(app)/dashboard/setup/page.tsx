@@ -24,6 +24,9 @@ export default async function SetupPage({ searchParams }: Props) {
   const v = await setupView(user.id);
   const done = Object.fromEntries(v.steps.map((s) => [s.key, s.done]));
   const left = v.steps.filter((s) => !s.done).length;
+  // Volunteers need no rate and no Stripe, unless they've asked to switch to paid ("Finish Stripe setup").
+  const paidSteps = v.mode === "paid" || v.paidPending;
+  let n = 0;
 
   return (
     <div className="flex max-w-[720px] flex-col gap-6">
@@ -46,16 +49,24 @@ export default async function SetupPage({ searchParams }: Props) {
 
       {v.minor && v.consent && v.consent.status !== "approved" && <ConsentBanner status={v.consent.status} parentEmail={v.consent.parentEmail} blocked="tutor" />}
 
-      <Card kicker="1 · Hourly rate" className="flex-row flex-wrap items-center justify-between gap-3">
+      {v.paidPending && (
+        <p className="m-0 border border-accent-300 bg-accent-100 px-3 py-2 text-sm text-accent-800">
+          You asked to tutor for pay. Finish Stripe setup below; until then you stay listed as a volunteer, and new bookings are free.
+        </p>
+      )}
+
+      {paidSteps && (
+        <>
+      <Card kicker={`${++n} · Hourly rate`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="text-sm">{done.rate ? "Set. You can change it any time." : "Set what you charge per hour, and per subject if you like."}</span>
         <Link href="/dashboard/setup/rate" className={`btn ${done.rate ? "" : "btn-primary"}`}>
           {done.rate ? "Edit rates" : "Set my rate"}
         </Link>
       </Card>
 
-      <Card kicker="2 · Payout method" className="flex-row flex-wrap items-center justify-between gap-3">
+      <Card kicker={`${++n} · Payouts with Stripe`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="text-sm">
-          {done.payout
+          {done.payout || (v.payout.enabled && v.payout.ref)
             ? `${v.payout.provider === "debit_instant" ? "Debit card" : "Bank"} ${v.payout.last4 ? `••${v.payout.last4}` : ""}${v.payout.holder === "parent" ? " · held by your parent or guardian" : ""}`
             : v.payout.ref
               ? "Stripe still needs a few details."
@@ -64,11 +75,13 @@ export default async function SetupPage({ searchParams }: Props) {
                 : "Add a bank account or debit card with Stripe."}
         </span>
         <Link href="/dashboard/setup/payout" className={`btn ${done.payout ? "" : "btn-primary"}`}>
-          {done.payout ? "Payout settings" : v.payout.ref ? "Finish in Stripe" : "Set up payouts"}
+          {done.payout || (v.payout.enabled && v.payout.ref) ? "Payout settings" : v.payout.ref ? "Finish in Stripe" : "Set up payouts with Stripe"}
         </Link>
       </Card>
+        </>
+      )}
 
-      <Card kicker="3 · ID check" className="flex-row flex-wrap items-center justify-between gap-3">
+      <Card kicker={`${++n} · ID check`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm">
           {v.idStatus === "verified" && <Tag tone="accent-2">ID-verified</Tag>}
           {ID_TEXT[v.idStatus]}

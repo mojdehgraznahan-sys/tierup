@@ -15,7 +15,7 @@ describe("Pricing example", () => {
       price: "$20.00",
       serviceFee: "$1.50",
       total: "$21.50",
-      note: "The tutor receives $18.00 after TierUp's 10% fee, paid to their bank or debit card.",
+      note: "The tutor receives $18.00 after TierUp's 10% fee, paid to their bank or debit card through Stripe.",
     });
   });
 

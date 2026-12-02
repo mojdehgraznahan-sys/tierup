@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Meeting, MeetingRef, MeetingRequest, MeetProvider, MeetTranscript } from "./types";
+import type { MeetAttendanceSpan, Meeting, MeetingRef, MeetingRequest, MeetProvider, MeetTranscript } from "./types";
 
 const LETTERS = "abcdefghijkmnopqrstuvwxyz";
 
@@ -45,5 +45,12 @@ export class FakeMeetProvider implements MeetProvider {
 
   async fetchTranscript(meeting: MeetingRef): Promise<MeetTranscript> {
     return (meeting.spaceName && this.transcripts.get(meeting.spaceName)) || { state: "none" };
+  }
+
+  /** Tests set who was in a space; unset means nobody joined. */
+  readonly attendance = new Map<string, MeetAttendanceSpan[]>();
+
+  async fetchAttendance(meeting: MeetingRef) {
+    return { state: "ready" as const, spans: (meeting.spaceName && this.attendance.get(meeting.spaceName)) || [] };
   }
 }

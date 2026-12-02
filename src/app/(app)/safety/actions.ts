@@ -21,6 +21,13 @@ export async function refundPartialAction(sessionId: string, amountCents: number
 export async function releaseAction(sessionId: string) {
   return run((a) => ts.decideReview(a, sessionId, { decision: "release" }));
 }
+/** Volunteer No-show/Problem cases: no money, just whether the hours count. */
+export async function countHoursAction(sessionId: string) {
+  return run((a) => ts.decideVolunteerCase(a, sessionId, "count_hours"));
+}
+export async function noHoursAction(sessionId: string) {
+  return run((a) => ts.decideVolunteerCase(a, sessionId, "no_hours"));
+}
 export async function dismissReportAction(id: string) {
   return run((a) => ts.dismissSafetyReport(a, id));
 }

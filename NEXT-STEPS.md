@@ -6,16 +6,16 @@ the next session needs to finish M4–M7 without re-deriving context or re-askin
 ## Paste this to start the next session
 
 ```
-Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN.md §5a–§10 and
+Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN-v2.md §5a–§10 and
 design_handoff_tierup/2026-11-30/SPEC.md. Don't re-ask anything listed under "Decisions already made".
-All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN.md §10 (Progress) up to date
+All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN-v2.md §10 (Progress) up to date
 as you go, run the full checks before saying a milestone is done, and don't commit until I ask.
 ```
 
 ## Read first, in this order
 
 1. **This file.**
-2. **`PLAN.md`**: §1 (what changes), §4 (the SPEC §8 rules and where each is enforced), §5a (public site), §6 (milestones),
+2. **`PLAN-v2.md`**: §1 (what changes), §4 (the SPEC §8 rules and where each is enforced), §5a (public site), §6 (milestones),
    §8 (decisions and the production launch checklist), §10 (progress, with every deliberate difference from the design).
 3. **`design_handoff_tierup/2026-11-30/SPEC.md`**, the source of truth for the app. `TierUp Prototype.html` is the source of
    truth for UI and copy; open it in a browser and use the Path and Role switches.
@@ -36,11 +36,17 @@ Older handoffs (`design_handoff_tierup/*.md`, `2026-11-27/`) are background only
 | M5 | Done | Sessions page, confirm-it-happened, dashboards |
 | M6 | Done | Staff and Trust & Safety deltas |
 | M7 | Done | Notifications, mobile, accessibility, end-to-end tests, QA against the prototype |
-| M8 | Done | Sign-in by path: the independent path uses Google with a Gmail address only (PLAN.md §5b) |
+| M8 | Done | Sign-in by path: the independent path uses Google with a Gmail address only (PLAN-v2.md §5b) |
 
 Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` and `eslint .` are clean.
 
 **M1–M8 are done.** What's left is under "Smaller leftovers" and "Waiting on the user" below, plus QA.md › Not compared.
+
+**Paid or volunteer (volunteer handoff, 2026-12-01):** built in four milestones; the plan and progress are in `PLAN.md`
+(the v2 plan moved to `PLAN-v2.md`). Built to the recommendations in PLAN.md §9; the free-session cap is 1 per learner.
+Not committed yet. Before production: run the migrations `20261202015000_volunteer_mode` and
+`20261202030000_meet_attendance_synced`, and check one real Meet that participant IDs match Google sign-in IDs
+(PLAN.md §8), or volunteer online sessions only auto-confirm from learner answers.
 
 ## Decisions already made (don't re-ask)
 
@@ -110,7 +116,7 @@ Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` a
 - **Onboarding:** the steps come from `src/lib/onboarding-steps.ts`; the wizard is `src/components/onboarding/wizard.tsx`;
   the server side is `completeOnboarding()` in `src/server/services/onboarding.ts`.
 
-## M4: booking, payment, Meet and check-in (done 2026-12-01; see PLAN.md §10)
+## M4: booking, payment, Meet and check-in (done 2026-12-01; see PLAN-v2.md §10)
 
 **What M5 can build on:** `checkInState()` and `CheckInBox` (`src/components/sessions/check-in-box.tsx`) show check-ins anywhere;
 the session panel already has a place box with Directions and check-in; `bookedView()` returns `kind`
@@ -161,7 +167,7 @@ refund, `notAFit` within 15 minutes of a first session). Make sure "not a fit" w
 
 **Demo:** book at school, at a library and online, then check in from two browsers.
 
-## M5: sessions, confirmation, dashboards (done 2026-12-01; see PLAN.md §10)
+## M5: sessions, confirmation, dashboards (done 2026-12-01; see PLAN-v2.md §10)
 
 **What M6 can build on:** `hoursBacking()` in `hours.ts` (the staff hours queue already shows it), `checkInState()`
 for the staff session log's check-in columns, and `sessionPlaceTag()` / `sessionListTag()` in `src/lib/format.ts`.
@@ -185,7 +191,7 @@ The original M5 brief, for reference:
   - The independent dashboard's "Today" card needs library sessions.
 - **Optional:** the profile-strength meter (wireframe 1ag) on both dashboards, using `profileChecklist()`.
 
-## M6: staff and Trust & Safety (done 2026-12-01; see PLAN.md §10)
+## M6: staff and Trust & Safety (done 2026-12-01; see PLAN-v2.md §10)
 
 **Decided in M6 (don't re-ask):** pauses are per path (`TutorStatus.paused` = school, `pausedIndependent` =
 independent), and the 3rd refused profile save in 24 hours files an automatic report. **For M7:** the "profile hidden" email
@@ -207,7 +213,7 @@ The original M6 brief, for reference:
 - **Automatic flags:** profile text with contact details is already refused. Decide whether repeated attempts should create a
   report.
 
-## M7: notifications, mobile, accessibility, QA (done 2026-12-01; see PLAN.md §10 and QA.md)
+## M7: notifications, mobile, accessibility, QA (done 2026-12-01; see PLAN-v2.md §10 and QA.md)
 
 The original M7 brief, for reference:
 
@@ -228,16 +234,16 @@ The original M7 brief, for reference:
   - T&S ID verification
   The sign-in trick is under "Working notes" below.
 - **QA.md:** open the prototype next to the app, compare them screen by screen, and fix each difference or explain why it's
-  intentional. Carry over the deliberate ones from PLAN.md §10.
+  intentional. Carry over the deliberate ones from PLAN-v2.md §10.
 
-## M8: sign-in by path (done 2026-12-01; see PLAN.md §10)
+## M8: sign-in by path (done 2026-12-01; see PLAN-v2.md §10)
 
 The original M8 brief, for reference:
 
 
 The independent path signs in with **Google using a Gmail address only**; the school path keeps the email link and
 Google. Google is for authentication only. The full plan, the reasons, and the three open choices (with my defaults) are in
-PLAN.md §5b and §8 › "Still open: sign-in (M8)".
+PLAN-v2.md §5b and §8 › "Still open: sign-in (M8)".
 
 - **The rule:** `independentSignInOk(user, accounts)`, a verified `@gmail.com` / `@googlemail.com` Google login linked to
   the account.
@@ -250,7 +256,7 @@ PLAN.md §5b and §8 › "Still open: sign-in (M8)".
 - **Copy:** the Path card, For schools, Pricing, waitlist, parent consent page and email, and the Privacy draft.
 - **Tests:** unit tests for the rule and the refusals; `signIn(page, baseURL, email, { google: true })` in
   `tests/e2e/helpers.ts` seeds the Google `Account` row; browser tests for both refusals and the Google-only login.
-- **No code:** the Google OAuth consent screen (PLAN.md §8, launch checklist item 6).
+- **No code:** the Google OAuth consent screen (PLAN-v2.md §8, launch checklist item 6).
 
 **Demo:** sign up for the independent path with a Gmail Google login; an email link is turned away for that account; a
 school account still signs in by email link and adds the independent path by linking Gmail.
@@ -267,10 +273,10 @@ school account still signs in by email link and adds the independent path by lin
 
 ## Waiting on the user
 
-- **Google sign-in:** publish the OAuth consent screen (PLAN.md §8, launch checklist item 6), and try the real Google round trip once
-  (PLAN.md §10 › M8 › Not tested by machine).
+- **Google sign-in:** publish the OAuth consent screen (PLAN-v2.md §8, launch checklist item 6), and try the real Google round trip once
+  (PLAN-v2.md §10 › M8 › Not tested by machine).
 - Approval of the Privacy and Terms draft (above).
-- **Turning on `INDEPENDENT_PATH` in production:** the user wants it on. It's their hosting change, gated on the PLAN.md §8 launch
+- **Turning on `INDEPENDENT_PATH` in production:** the user wants it on. It's their hosting change, gated on the PLAN-v2.md §8 launch
   checklist (Vercel Pro, real Stripe tested end to end, library booking live after M4, the catalog seeded, T&S staffed).
 - **Production database:** run `npm run db:seed:catalog` once, to load the libraries. The schema migrations run automatically
   on Vercel production builds.

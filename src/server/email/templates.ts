@@ -228,7 +228,11 @@ export function parentBookingEmail(opts: { to: string; studentName: string; tuto
   });
 }
 
-/** Independent: a paid booking is confirmed, with its Meet or its library (learner, tutor, or parent). */
+/**
+ * Independent: a booking is confirmed, with its Meet or its library (learner, tutor, or parent).
+ * amount null = a volunteer session ("Free · volunteer"); parents of volunteer sessions get
+ * parentVolunteerBookingEmail instead.
+ */
 export function paidBookingEmail(opts: {
   to: string;
   audience: "learner" | "tutor" | "parent";
@@ -237,14 +241,21 @@ export function paidBookingEmail(opts: {
   subject: string;
   when: string;
   durationMin: number;
-  amount: string;
+  amount: string | null;
   /** Online sessions: the one-time Meet. Library sessions have none. */
   meetUrl: string | null;
   /** Library sessions: the library's name and a Google Maps link. */
   place?: { name: string; directionsUrl: string } | null;
   url: string;
 }): Email {
-  const head = {
+  const free = opts.amount === null;
+  const head = free
+    ? {
+        learner: { subject: `Booked: ${opts.subject} with ${opts.otherName}`, title: `You're booked with ${opts.otherName}`, money: `Free · volunteer. ${opts.otherName} volunteers their time, so there's nothing to pay.` },
+        tutor: { subject: `New booking: ${opts.subject} with ${opts.otherName}`, title: `${opts.otherName} booked you`, money: "Free · volunteer. Once the learner confirms it happened, it goes into your volunteer log." },
+        parent: { subject: `${opts.studentName} is booked: ${opts.subject}`, title: `${opts.studentName} is booked with ${opts.otherName}`, money: "Free · volunteer tutor. There's nothing to pay." },
+      }[opts.audience]
+    : {
     learner: { subject: `Booked: ${opts.subject} with ${opts.otherName}`, title: `You're booked with ${opts.otherName}`, money: `Paid ${opts.amount}. Payment is held until the session happens.` },
     tutor: { subject: `New paid booking: ${opts.subject} with ${opts.otherName}`, title: `${opts.otherName} booked you`, money: `You'll receive ${opts.amount} once the session is confirmed.` },
     parent: { subject: `${opts.studentName} is booked: ${opts.subject}`, title: `${opts.studentName} is booked with ${opts.otherName}`, money: `You paid ${opts.amount}. It's held until the session happens.` },
@@ -265,9 +276,37 @@ export function paidBookingEmail(opts: {
           ? [`Private Google Meet: ${opts.meetUrl}`, "It opens 10 minutes before the start, only works for this session, and expires when it ends."]
           : []),
       head.money,
-      "Free cancellation up to 24 hours before the start.",
+      free ? "Please cancel at least 24 hours ahead if you can't make it." : "Free cancellation up to 24 hours before the start.",
     ],
     cta: opts.audience === "parent" ? undefined : { label: "Go to session", url: opts.url },
+  });
+}
+
+/** Independent, under 18: the parent's heads-up for a free (volunteer) booking. Nothing to approve. */
+export function parentVolunteerBookingEmail(opts: { to: string; studentName: string; tutorName: string; subject: string; when: string; durationMin: number; where: string }): Email {
+  return build(opts.to, `${opts.studentName} booked a free ${opts.subject} session`, {
+    kicker: "Booking",
+    title: `${opts.studentName} booked a free tutoring session`,
+    paragraphs: [
+      `${opts.subject} with ${opts.tutorName}, an ID-verified volunteer tutor.`,
+      `${opts.when} · ${opts.durationMin} min · ${opts.where}`,
+      "Free · volunteer tutor. There's nothing to pay and nothing to approve: this is just so you know.",
+      opts.where === "Google Meet"
+        ? "Online sessions use a private, one-time Google Meet that only works for this session."
+        : "In-person sessions happen only at public libraries, and both of them check in on the app when they arrive.",
+    ],
+  });
+}
+
+/** Independent volunteer tutor: a confirmed session was added to their volunteer log. */
+export function volunteerHoursAddedEmail(opts: { to: string; minutes: number; subject: string; url: string }): Email {
+  const h = opts.minutes / 60;
+  const amount = `${Number.isInteger(h) ? h : h.toFixed(1)}h`;
+  return build(opts.to, `${amount} added to your volunteer log`, {
+    kicker: "Volunteer log",
+    title: `${amount} added to your volunteer log`,
+    paragraphs: [`Your ${opts.subject} session was confirmed, so it's now in your volunteer-hours log. You can download the log from your dashboard.`],
+    cta: { label: "Open dashboard", url: opts.url },
   });
 }
 
