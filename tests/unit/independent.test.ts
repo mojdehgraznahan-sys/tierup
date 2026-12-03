@@ -50,9 +50,9 @@ describe("ages", () => {
     expect(isMinor(born("2008-11-27"), NOW)).toBe(false);
     expect(isMinor(null, NOW)).toBe(true);
   });
-  it("independent tutors are 16+, learners 13+", () => {
-    expect(independentAgeProblem("tutor", born("2010-11-28"), NOW)).toBe("Independent tutors need to be at least 16.");
-    expect(independentAgeProblem("tutor", born("2010-11-27"), NOW)).toBeNull();
+  it("independent tutors and learners are 13+", () => {
+    expect(independentAgeProblem("tutor", born("2013-11-28"), NOW)).toBe("Independent tutors need to be at least 13.");
+    expect(independentAgeProblem("tutor", born("2013-11-27"), NOW)).toBeNull();
     expect(independentAgeProblem("learner", born("2014-01-01"), NOW)).toBe("You need to be at least 13 to sign up on your own.");
     expect(independentAgeProblem("learner", born("2030-01-01"), NOW)).toBe("Check your date of birth.");
   });

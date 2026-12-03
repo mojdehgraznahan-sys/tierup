@@ -228,8 +228,8 @@ export function ageOn(birthDate: Date, now = new Date()): number {
   return age;
 }
 
-/** Independent tutors: 16+ (16–17 are paid to a parent-held account). */
-export const MIN_INDEPENDENT_TUTOR_AGE = 16;
+/** Independent tutors: 13+, like learners (decided 2026-12-02; was 16). Under 18 needs parent consent and TierUp's approval. */
+export const MIN_INDEPENDENT_TUTOR_AGE = 13;
 /** Independent learners: 13+ (COPPA). */
 export const MIN_INDEPENDENT_LEARNER_AGE = 13;
 

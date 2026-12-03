@@ -99,12 +99,12 @@ describe("onboarding on the two paths", () => {
     }
   });
 
-  it("rejects independent tutors under 16, and the independent path while the flag is off", async () => {
+  it("rejects independent tutors under 13, and the independent path while the flag is off", async () => {
     const [algebra] = await makeSubjects("Algebra II");
     const account = await makeAccount("kid@gmail.test");
     await expect(
-      signUp(account.id, independent({ birthDate: "2011-01-01", subjectKeys: [algebra!.id], parentEmail: "p@example.com" }), NOW),
-    ).rejects.toThrow("at least 16");
+      signUp(account.id, independent({ birthDate: "2014-01-01", subjectKeys: [algebra!.id], parentEmail: "p@example.com" }), NOW),
+    ).rejects.toThrow("at least 13");
     delete process.env.INDEPENDENT_PATH;
     await expect(signUp(account.id, independent({ subjectKeys: [algebra!.id] }), NOW)).rejects.toThrow("isn't open yet");
   });
