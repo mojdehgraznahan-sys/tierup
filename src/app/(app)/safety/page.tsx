@@ -31,7 +31,7 @@ type Tab = "reviews" | "reports" | "ids" | "log";
 const TABS: [Tab, string][] = [
   ["reviews", "Refund reviews"],
   ["reports", "Reports"],
-  ["ids", "ID checks"],
+  ["ids", "New tutors"],
   ["log", "Sessions"],
 ];
 type Props = { searchParams: Promise<{ tab?: string }> };
@@ -326,9 +326,9 @@ async function Log({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarde
   );
 }
 
-const ID_TAG = { pending: ["Pending", "neutral"], failed: ["Rejected", "outline"], verified: ["Verified", "accent-2"] } as const;
+const ID_TAG = { pending: ["Waiting", "neutral"], failed: ["Not approved", "outline"], verified: ["Approved", "accent-2"] } as const;
 
-/** SPEC §6: ID checks. Tutor, area, mode, rate, Stripe payout, Google connected, status; Verify / Reject. */
+/** New independent tutors (decided 2026-12-02: approved by hand, no Stripe Identity). Tutor, area, mode, rate, Google, status; Approve / Don't approve. */
 async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnboarded>> }) {
   const rows = await idChecks(actor);
   if (!rows.length) return <p className="muted m-0">No independent tutors yet.</p>;
@@ -337,7 +337,7 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
       <table className="w-full min-w-[760px] text-sm">
         <thead>
           <tr className="text-left">
-            {["Tutor", "Area", "Mode", "Rate", "Stripe payout", "Google Meet", "Status", ""].map((h) => (
+            {["Tutor", "Area", "Mode", "Rate", "Google Meet", "Status", ""].map((h) => (
               <th key={h} scope="col" className="py-2 pr-3 font-semibold">
                 {h}
               </th>
@@ -353,29 +353,30 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
               <td className="py-2 pr-3">{t.area ?? "—"}</td>
               <td className="py-2 pr-3">{t.offers}</td>
               <td className="py-2 pr-3">{t.rateCents ? `$${t.rateCents / 100}/hr` : "Free"}</td>
-              <td className="py-2 pr-3">{{ not_used: "Not used", setting_up: "⏳ Setting up", ready: "✓ Ready" }[t.stripe]}</td>
               <td className="py-2 pr-3">{t.googleConnected ? "✓ Connected" : "Optional"}</td>
               <td className="py-2 pr-3">
                 <Tag tone={ID_TAG[t.idStatus][1]}>{ID_TAG[t.idStatus][0]}</Tag>
                 <span className="muted mt-1 block text-xs">
-                  {t.idStatus !== "verified"
-                    ? t.idStarted
-                      ? "Stripe Identity check started"
-                      : "Hasn't started the ID check"
-                    : t.listed
-                      ? "Verified · listed"
-                      : `Verified · hidden until setup done (${t.missing.join(", ")})`}
+                  {t.idStatus === "pending"
+                    ? t.missing.length
+                      ? `Still to do: ${t.missing.join(", ")}`
+                      : "Ready to review"
+                    : t.idStatus === "failed"
+                      ? "Asked to update their profile"
+                      : t.listed
+                        ? "Approved · listed"
+                        : `Approved · hidden until setup done (${t.missing.join(", ")})`}
                 </span>
               </td>
               <td className="py-2 text-right whitespace-nowrap">
                 {t.idStatus !== "verified" && (
-                  <ActionButton action={verifyIdAction.bind(null, t.id)} variant="primary" confirm={`Mark ${t.name}'s ID as verified?`}>
-                    Verify
+                  <ActionButton action={verifyIdAction.bind(null, t.id)} variant="primary" confirm={`Approve ${t.name}? Learners can find them once their setup is done.`}>
+                    Approve
                   </ActionButton>
                 )}{" "}
                 {t.idStatus !== "failed" && (
-                  <ActionButton action={rejectIdAction.bind(null, t.id)} variant="ghost" confirm={`Reject ${t.name}'s ID check? They'll be asked to try again.`}>
-                    Reject
+                  <ActionButton action={rejectIdAction.bind(null, t.id)} variant="ghost" confirm={`Don't approve ${t.name} yet? They'll get an email asking them to update their profile.`}>
+                    Don&apos;t approve
                   </ActionButton>
                 )}
               </td>
@@ -384,7 +385,8 @@ async function IdChecks({ actor }: { actor: Awaited<ReturnType<typeof requireOnb
         </tbody>
       </table>
       <p className="muted text-xs">
-        Stripe Identity sets most results on its own. Verify or reject by hand after reviewing a result in the Stripe Dashboard.
+        Open each new tutor&apos;s profile and check their subjects, area, headline and age, and parent consent if they&apos;re under 18. Approve them
+        before learners can find them.
       </p>
     </div>
   );

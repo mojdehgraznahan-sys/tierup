@@ -278,7 +278,7 @@ export function independentSetup(p: {
     ...(p.profile?.paidOn && p.profile.payDirectOn && p.hasInstructions !== undefined
       ? [{ key: "instructions" as const, label: "Payment instructions (from your parent)", done: p.hasInstructions }]
       : []),
-    { key: "id", label: "ID check", done: p.profile?.idVerificationStatus === "verified" },
+    { key: "id", label: "Approved by TierUp", done: p.profile?.idVerificationStatus === "verified" },
     ...(p.minor ? [{ key: "consent" as const, label: "Parent consent", done: p.consentApproved }] : []),
   ];
 }

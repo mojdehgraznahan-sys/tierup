@@ -119,8 +119,8 @@ export function IndependentResults({ tutors, subjectName, subjectId }: { tutors:
         </div>
       )}
       <p className="muted m-0 text-[13px]">
-        Independent tutors are ID-verified. Some volunteer for free, others charge a rate. They meet online on Google Meet or in person at a public
-        library. With a paid tutor, the first 15 minutes of a first session can be refunded if it&apos;s not a fit.
+        Every independent tutor is approved by TierUp. Volunteers are free; some tutors charge a rate, paid directly between families. They meet
+        online on Google Meet or in person at a public library.
       </p>
     </div>
   );

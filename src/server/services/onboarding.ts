@@ -11,6 +11,7 @@ import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentConsentEmail } from "@/server/email/templates";
 import { notifyTeachersOfRequests } from "@/server/services/approval-notifications";
+import { notifySafetyOfNewTutor } from "@/server/services/tutor-review";
 import { displayName } from "@/lib/names";
 import { windowsFromBlocks } from "@/lib/windows";
 import {
@@ -181,7 +182,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
       });
       if (parentFyi) await tx.user.update({ where: { id: userId }, data: { parentEmail: parentFyi, parentOptOutToken: newToken() } });
     } else if (independent) {
-      // No teacher approval: listed once the ID check (and, under 18, consent) is done. Offerings never affect listing.
+      // No teacher approval: listed once TierUp approves them (and, under 18, consent) is done. Offerings never affect listing.
       await tx.independentTutorProfile.create({
         data: {
           tutorId: userId,
@@ -251,8 +252,10 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
   }
 
   if (input.role === "tutor") {
+    // Decided 2026-12-02: TierUp's Trust & Safety team approves each new independent tutor by hand.
+    if (independent) await notifySafetyOfNewTutor(userId);
     const stripe = input.paidOn && input.payStripeOn;
-    const next = stripe ? "a quick ID check, then Stripe setup" : "a quick ID check";
+    const next = stripe ? "approval by TierUp, then Stripe setup" : "approval by TierUp";
     return independent
       ? {
           redirectTo: "/dashboard/setup",
@@ -260,7 +263,7 @@ export async function completeOnboarding(userId: string, raw: OnboardingInput, n
             ? `Consent link sent to your parent. Next: ${next}`
             : input.paidOn
               ? `Profile saved. Next: ${next}`
-              : "Profile saved as a volunteer. Next: a quick ID check",
+              : "Profile saved as a volunteer. Next: approval by TierUp",
         }
       : { redirectTo: "/dashboard", toast: "Approval requests sent to your teachers" };
   }

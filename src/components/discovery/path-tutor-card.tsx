@@ -81,7 +81,7 @@ export function PathTutorCard({ tutor, label }: { tutor: PathTutorCardData; labe
       <p className="m-0 text-[13.5px] text-muted">{tutor.subjects.join(" · ")}</p>
       <div className="flex flex-wrap gap-1.5">
         <span className={clsx(tag, school ? "border-accent-300 bg-accent-100 text-accent-800" : "border-accent-2-300 bg-accent-2-100 text-accent-2-800")}>
-          {tutor.pendingTag ?? (school ? "Teacher-approved" : "ID-verified")}
+          {tutor.pendingTag ?? (school ? "Teacher-approved" : "TierUp-approved")}
         </span>
         {tutor.offerTag && !tutor.pendingTag && (
           <span className={clsx(tag, "border-accent-2-300 bg-accent-2-100 text-accent-2-800")}>{tutor.offerTag}</span>

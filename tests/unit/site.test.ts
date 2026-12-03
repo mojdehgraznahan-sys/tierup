@@ -17,7 +17,13 @@ describe("Pricing example", () => {
       total: "$21.50",
       note: "The tutor receives $18.00 after TierUp's 10% fee, paid out through Stripe.",
       // No booking fee by default for now (decided 2026-12-02).
-      direct: { price: "$20.00", bookingFee: "$0.00", feeCents: 0 },
+      direct: {
+        heading: "Or pay the tutor's family directly",
+        headingAlone: "Example: 60 minutes at $20/hr, paid directly",
+        price: "$20.00",
+        bookingFee: "$0.00",
+        feeCents: 0,
+      },
     });
   });
 

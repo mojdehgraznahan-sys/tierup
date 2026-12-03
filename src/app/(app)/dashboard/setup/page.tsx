@@ -1,31 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ConsentBanner } from "@/components/app/consent-banner";
-import { IdCheckButton, MeetForm } from "@/components/setup/forms";
+import { MeetForm } from "@/components/setup/forms";
 import { Card, Tag } from "@/components/ui/primitives";
 import { requireOnboarded } from "@/server/policies/session";
-import { setupView, syncIdCheck } from "@/server/services/independent-setup";
+import { setupView } from "@/server/services/independent-setup";
 
 export const metadata: Metadata = { title: "Independent setup" };
 
-type Props = { searchParams: Promise<{ id?: string }> };
-
-const ID_TEXT = {
-  pending: "Stripe checks a photo ID and a selfie. It takes a few minutes.",
-  verified: "Your ID is verified.",
-  failed: "The check didn't go through. You can try again.",
+// Decided 2026-12-02: no Stripe Identity. TierUp's Trust & Safety team approves each independent tutor by hand.
+const REVIEW_TEXT = {
+  pending: "TierUp's safety team looks at every new tutor's profile before learners can find them. We'll email you when you're approved.",
+  verified: "You're approved by TierUp.",
+  failed: "Not approved yet. Check your email from TierUp, update your profile, and the safety team will look at it again.",
 } as const;
 
 /** Independent tutor setup overview: what's left before learners can find you. */
-export default async function SetupPage({ searchParams }: Props) {
+export default async function SetupPage() {
   const user = await requireOnboarded(["tutor"]);
-  // Back from Stripe Identity: read the result now rather than waiting for the webhook.
-  if ((await searchParams).id === "done") await syncIdCheck(user.id).catch(() => null);
   const v = await setupView(user.id);
   const done = Object.fromEntries(v.steps.map((s) => [s.key, s.done]));
   const left = v.steps.filter((s) => !s.done).length;
   // The rate card shows when paid is on, the instructions card when paid directly, the Stripe card when paid through
-  // TierUp. None of them affects listing: that's the ID check (and consent under 18).
+  // TierUp. None of them affects listing: that's TierUp's approval (and consent under 18).
   const paid = v.offerings.paidOn;
   const direct = paid && v.offerings.payDirectOn;
   const stripe = paid && v.offerings.payStripeOn && v.stripeConnect;
@@ -102,12 +99,16 @@ export default async function SetupPage({ searchParams }: Props) {
       </Card>
       )}
 
-      <Card kicker={`${++n} · ID check`} className="flex-row flex-wrap items-center justify-between gap-3">
+      <Card kicker={`${++n} · Approved by TierUp`} className="flex-row flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm">
-          {v.idStatus === "verified" && <Tag tone="accent-2">ID-verified</Tag>}
-          {ID_TEXT[v.idStatus]}
+          {v.idStatus === "verified" && <Tag tone="accent-2">Approved</Tag>}
+          {REVIEW_TEXT[v.idStatus]}
         </span>
-        {v.idStatus !== "verified" && <IdCheckButton retry={v.idStatus === "failed"} />}
+        {v.idStatus === "failed" && (
+          <Link href="/dashboard/profile" className="btn btn-primary">
+            Edit my profile
+          </Link>
+        )}
       </Card>
 
       <Card kicker="Google Meet (optional)" className="gap-3">

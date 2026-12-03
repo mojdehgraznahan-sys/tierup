@@ -25,9 +25,6 @@ export async function startPayoutAction(input: z.input<typeof setup.payoutSchema
 export async function savePayoutScheduleAction(schedule: PayoutSchedule) {
   return run((id) => setup.savePayoutSchedule(id, schedule));
 }
-export async function startIdCheckAction() {
-  return run((id) => setup.startIdCheck(id));
-}
 export async function saveMeetAction(input: z.input<typeof setup.meetSchema>) {
   return run((id) => setup.saveMeetSettings(id, input));
 }

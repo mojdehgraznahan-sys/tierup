@@ -8,7 +8,6 @@ import {
   saveMeetAction,
   savePayoutScheduleAction,
   saveRatesAction,
-  startIdCheckAction,
   startPayoutAction,
 } from "@/app/(app)/dashboard/setup/actions";
 import { Button, Field, Tag } from "@/components/ui/primitives";
@@ -246,31 +245,6 @@ export function PayoutForm(props: {
         )}
       </div>
     </div>
-  );
-}
-
-// ─── ID check ────────────────────────────────────────────────────────────────
-
-export function IdCheckButton({ retry }: { retry: boolean }) {
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <span className="flex flex-col items-end gap-1">
-      <Button
-        variant="primary"
-        disabled={pending}
-        onClick={() =>
-          startTransition(async () => {
-            const result = await startIdCheckAction();
-            if (!result.ok) return setError(result.error);
-            window.location.href = result.url;
-          })
-        }
-      >
-        {pending ? "One moment…" : retry ? "Try the ID check again" : "Verify my ID"}
-      </Button>
-      <ErrorLine error={error} />
-    </span>
   );
 }
 

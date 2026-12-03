@@ -6,6 +6,8 @@ export const dynamic = "force-dynamic";
 
 /** POST /api/stripe/webhook: account.updated and identity.verification_session.* from Stripe. */
 export async function POST(req: NextRequest) {
+  // Without Stripe (decided 2026-12-02: family-to-family payments only), there's nothing to receive.
+  if (!process.env.STRIPE_SECRET_KEY) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const signature = req.headers.get("stripe-signature");
   if (!signature) return NextResponse.json({ error: "Missing signature" }, { status: 400 });
   const body = await req.text();

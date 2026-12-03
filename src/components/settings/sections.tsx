@@ -593,8 +593,8 @@ export function PathsSection(props: {
       </div>
       <p className="muted m-0 text-[13px]">
         {props.isTutor
-          ? "School: teachers approve each subject, sessions are free and you earn service hours. Independent: no teacher approval, you set a rate and get paid."
-          : "School: free tutors approved by your teachers. Independent: paid, ID-verified tutors, online on Google Meet or at a public library."}
+          ? "School: teachers approve each subject, sessions are free and you earn service hours. Independent: TierUp approves you, and you volunteer or set a rate."
+          : "School: free tutors approved by your teachers. Independent: volunteer or paid tutors approved by TierUp, online on Google Meet or at a public library."}
       </p>
 
       {!adding && (

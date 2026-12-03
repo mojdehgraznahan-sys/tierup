@@ -52,7 +52,7 @@ export default async function EditProfilePage() {
         subjects={subjects}
         priceLabel={rate ? `${dollars(rate)}/hr` : undefined}
         formatLabel={independentFormatLabel(extra.independentTutor?.formats ?? ["online"])}
-        pendingTag={school ? (approved ? undefined : "Teacher approval pending") : verified ? undefined : "ID check pending"}
+        pendingTag={school ? (approved ? undefined : "Teacher approval pending") : verified ? undefined : "Approval by TierUp pending"}
       />
     </div>
   );

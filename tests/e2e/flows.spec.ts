@@ -3,7 +3,7 @@ import { db, signIn, startIn, USERS } from "./helpers";
 
 // The main flows end to end, in a real browser against the demo world (PLAN.md M7):
 // a keyboard-only school booking and the teacher signing off its hours; a library booking with check-in from two
-// browsers; an online booking whose learner reports a no-show and Trust & Safety refunds it; and an ID check.
+// browsers; an online booking whose learner reports a no-show and Trust & Safety refunds it; and Trust & Safety approving a new tutor.
 // Payments use the in-memory fake's test-mode button; under-18 learners' parents pay from their emailed link.
 test.describe.configure({ mode: "serial" });
 
@@ -84,7 +84,7 @@ test("school: keyboard-only booking, then the learner confirms and the teacher s
     .filter({ hasText: "Alex P." })
     .filter({ has: ortiz.getByRole("button", { name: "Approve" }) });
   await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: "Approve" }).click();
+  await row.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.poll(async () => (await db.hourLog.findUniqueOrThrow({ where: { sessionId } })).status).toBe("approved");
 });
 
@@ -136,14 +136,14 @@ test("online: a Meet after payment; the learner reports a no-show and Trust & Sa
   await expect.poll(async () => (await db.tutoringSession.findUniqueOrThrow({ where: { id: sessionId } })).paymentStatus).toBe("refunded");
 });
 
-test("Trust & Safety verifies a tutor's ID, and they're listed", async ({ browser, baseURL }) => {
+test("Trust & Safety approves a new tutor, and they're listed", async ({ browser, baseURL }) => {
   const rosa = await db.user.findFirstOrThrow({ where: { name: "Rosa L." } });
   await db.independentTutorProfile.update({ where: { tutorId: rosa.id }, data: { idVerificationStatus: "pending" } });
   const safety = await as(browser, baseURL, USERS.safety);
   await safety.goto("/safety?tab=ids");
   const row = safety.locator("tr", { hasText: "Rosa L." });
-  await expect(row.getByText("Pending")).toBeVisible();
-  await row.getByRole("button", { name: "Verify" }).click();
-  await expect(row.getByText("Verified · listed")).toBeVisible();
+  await expect(row.getByText("Waiting")).toBeVisible();
+  await row.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(row.getByText("Approved · listed")).toBeVisible();
   expect((await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: rosa.id } })).idVerificationStatus).toBe("verified");
 });

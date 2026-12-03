@@ -93,7 +93,7 @@ describe("onboarding on the two paths", () => {
       expect(consent.status).toBe("pending");
       expect(sent).toHaveLength(1);
       expect(sent[0]!.to).toBe("mom@example.com");
-      expect(sent[0]!.text).toContain("tutor for pay");
+      expect(sent[0]!.text).toContain("as an independent tutor");
     } finally {
       process.env.PARENT_CONSENT = prev;
     }

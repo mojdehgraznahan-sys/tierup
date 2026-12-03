@@ -13,11 +13,13 @@ import {
   safetyWarningEmail,
   sessionCancelledEmail,
   setupProblemEmail,
+  tutorApprovedEmail,
 } from "@/server/email/templates";
 import { releaseHold } from "@/server/services/independent-booking";
 import { getMeetProvider } from "@/server/integrations/meet";
 import { getPayments } from "@/server/integrations/payments";
 import { isAdminEmail } from "@/server/policies/admin";
+import { stripeConnectEnabled } from "@/server/policies/rules";
 import { dollars, isIndependentListed, isMinor, stripeStatus, tutorShareCents } from "@/server/policies/independent";
 import { checkInState } from "@/server/services/checkin";
 import { addVolunteerHours, notifyVolunteerHours, refundBookingFee, whenText } from "@/server/services/independent-sessions";
@@ -384,7 +386,6 @@ export async function pauseFromSafety(actor: Actor, id: string, now = new Date()
     where: { tutorId: tutor.id, path: "independent", status: "confirmed", startsAt: { gt: now } },
     include: { subject: true, learner: { include: { consent: true } } },
   });
-  const payments = await getPayments();
   for (const s of upcoming) {
     const { count } = await db.tutoringSession.updateMany({
       where: { id: s.id, status: "confirmed" },
@@ -392,7 +393,7 @@ export async function pauseFromSafety(actor: Actor, id: string, now = new Date()
     });
     if (!count) continue;
     if (s.paymentStatus === "held" && s.paymentRef) {
-      await payments.refundCharge(s.paymentRef, { key: `pause-${s.id}` });
+      await (await getPayments()).refundCharge(s.paymentRef, { key: `pause-${s.id}` });
       const payer = isMinor(s.learner.birthDate) && s.learner.consent ? s.learner.consent.parentEmail : s.learner.email;
       await sendEmailSafely(
         paymentRefundedEmail({
@@ -502,20 +503,21 @@ export async function idChecks(actor: Actor, now = new Date()) {
     .sort((a, b) => rank[a.idStatus] - rank[b.idStatus] || a.name.localeCompare(b.name));
 }
 
-/** Verify or reject a tutor's ID by hand (for example after reviewing a Stripe Identity result). */
+/** Approve a new independent tutor, or ask them to update their profile (decided 2026-12-02: by hand, no Stripe Identity). */
 export async function decideIdCheck(actor: Actor, tutorId: string, decision: "verify" | "reject") {
   assertSafety(actor);
   const profile = await db.independentTutorProfile.findUnique({ where: { tutorId }, include: { tutor: true } });
   if (!profile) throw new UserError("That tutor hasn't set up the independent path.");
   const status = decision === "verify" ? "verified" : "failed";
-  if (profile.idVerificationStatus === status) throw new UserError(decision === "verify" ? "Already verified." : "Already rejected.");
+  if (profile.idVerificationStatus === status) throw new UserError(decision === "verify" ? "Already approved." : "Already not approved.");
   await db.independentTutorProfile.update({ where: { tutorId }, data: { idVerificationStatus: status } });
   const name = displayName(profile.tutor.name);
   if (decision === "reject") {
-    await sendEmailSafely(setupProblemEmail({ to: profile.tutor.email, problem: "id", url: `${appUrl()}/dashboard/setup` }));
-    return { toast: `${name}'s ID check was rejected. They've been asked to try again.` };
+    await sendEmailSafely(setupProblemEmail({ to: profile.tutor.email, problem: "id", url: `${appUrl()}/dashboard/profile` }));
+    return { toast: `${name} wasn't approved. They've been asked to update their profile.` };
   }
-  return { toast: `${name} is ID-verified` };
+  await sendEmailSafely(tutorApprovedEmail({ to: profile.tutor.email, name, url: `${appUrl()}/dashboard` }));
+  return { toast: `${name} is approved` };
 }
 
 // ─── Session log ────────────────────────────────────────────────────────────
@@ -556,9 +558,10 @@ export async function safetySessionLog(actor: Actor, limit = 100) {
 /** "Volunteer", "Volunteer + paid (direct)", "Paid (direct + Stripe)", … */
 function offersText(p: { volunteerOn: boolean; paidOn: boolean; payDirectOn: boolean; payStripeOn: boolean } | null): string {
   if (!p) return "—";
-  const ways = [p.payDirectOn ? "direct" : null, p.payStripeOn ? "Stripe" : null].filter(Boolean).join(" + ");
+  // With Stripe payouts off (decided 2026-12-02), paid means paid directly between families.
+  const ways = [p.payDirectOn ? "direct" : null, p.payStripeOn && stripeConnectEnabled() ? "Stripe" : null].filter(Boolean).join(" + ");
   if (!p.paidOn) return "Volunteer";
-  return `${p.volunteerOn ? "Volunteer + paid" : "Paid"} (${ways})`;
+  return `${p.volunteerOn ? "Volunteer + paid" : "Paid"}${ways ? ` (${ways})` : ""}`;
 }
 
 // ─── Alerts ─────────────────────────────────────────────────────────────────

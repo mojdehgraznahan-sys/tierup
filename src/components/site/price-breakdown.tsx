@@ -12,16 +12,23 @@ export function breakdownLines(rateCents: number, minutes: SessionLength, fees: 
     total: money(p.totalCents),
     note: `The tutor receives ${money(p.tutorCents)} after TierUp's ${fees.platformFeePct}% fee, paid out through Stripe.`,
     /** The same session paid directly between families, plus TierUp's booking fee. */
-    direct: { price: money(p.priceCents), bookingFee: money(fees.bookingFeeCents), feeCents: fees.bookingFeeCents },
+    direct: {
+      heading: `Or pay the tutor's family directly`,
+      /** When it's the only example (no Stripe). */
+      headingAlone: `Example: ${minutes} minutes at ${dollars(rateCents)}/hr, paid directly`,
+      price: money(p.priceCents),
+      bookingFee: money(fees.bookingFeeCents),
+      feeCents: fees.bookingFeeCents,
+    },
   };
 }
 
 /** "Or pay the tutor's family directly": the same example, paid between families, plus TierUp's booking fee. */
-export function DirectBreakdown({ rateCents, minutes, fees }: { rateCents: number; minutes: SessionLength; fees?: FeeConfig }) {
+export function DirectBreakdown({ rateCents, minutes, fees, alone = false }: { rateCents: number; minutes: SessionLength; fees?: FeeConfig; alone?: boolean }) {
   const b = breakdownLines(rateCents, minutes, fees);
   return (
     <div className="bk">
-      <div className="bk-h">Or pay the tutor&apos;s family directly</div>
+      <div className="bk-h">{alone ? b.direct.headingAlone : b.direct.heading}</div>
       <div className="prow">
         <span>To the tutor&apos;s family (Venmo, Zelle or cash)</span>
         <span>{b.direct.price}</span>

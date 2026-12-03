@@ -65,6 +65,14 @@ export function stripeConnectEnabled(): boolean {
 }
 
 /**
+ * Card payments through Stripe: the TierUp booking fee (BOOKING_FEE_CENTS > 0) or Stripe payouts (STRIPE_CONNECT=on).
+ * Off (decided 2026-12-02), the independent path runs without Stripe: volunteers, and paid tutors paid family to family.
+ */
+export function cardPaymentsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Number(env.BOOKING_FEE_CENTS ?? 0) > 0 || env.STRIPE_CONNECT === "on";
+}
+
+/**
  * Session transcripts for AI summaries: TRANSCRIPTS=on. Sessions are only transcribed when both
  * students opted in and they're at the same school.
  */

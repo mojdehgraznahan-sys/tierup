@@ -1,4 +1,5 @@
 import "server-only";
+import { stripeConnectEnabled } from "@/server/policies/rules";
 import type { Path } from "@prisma/client";
 import { db } from "@/server/db";
 import { rateFor } from "@/server/policies/independent";
@@ -82,7 +83,7 @@ export async function profilePageData(tutorId: string, path: Path) {
     /** Independent: offers paid sessions (the rates, and "Paid sessions: how you can pay"). */
     paid,
     /** Paid sessions can be paid directly and/or through TierUp (the profile's "how you can pay" list). */
-    payWays: { direct: paid && !!it?.payDirectOn, stripe: paid && !!it?.payStripeOn },
+    payWays: { direct: paid && !!it?.payDirectOn, stripe: paid && !!it?.payStripeOn && stripeConnectEnabled() },
     subjects,
     fromCents: rates.length ? Math.min(...rates) : null,
     where,

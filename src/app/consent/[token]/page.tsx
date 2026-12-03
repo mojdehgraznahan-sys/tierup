@@ -7,7 +7,7 @@ import { startParentPayoutSetup, syncPayoutAccount } from "@/server/services/ind
 import { readPayInstructions, savePayInstructions } from "@/server/services/pay-instructions";
 import { UserError } from "@/server/errors";
 import { isMinor } from "@/server/policies/independent";
-import { parentConsentEnabled } from "@/server/policies/rules";
+import { parentConsentEnabled, stripeConnectEnabled } from "@/server/policies/rules";
 import { displayName, gradeLabel } from "@/lib/names";
 
 export const metadata: Metadata = { title: "Parent consent", robots: { index: false } };
@@ -23,11 +23,11 @@ const SAFETY = [
 
 /** The independent (paid) path: no school, so the safety story is different. */
 const INDEPENDENT_SAFETY = [
-  "Independent tutors pass an ID check before anyone can book them.",
+  "TierUp's safety team approves every independent tutor before anyone can book them.",
   "Paid sessions happen online, on a private, one-time Google Meet, or in person at a public library, never at someone's home. Both people check in when they arrive.",
   "TierUp's safety team can see every chat, and anyone can report a problem.",
   "Your child signs in to the paid path with their Gmail account, through Google. TierUp only gets their name and email address.",
-  "Volunteer sessions are free. Paid sessions are paid through TierUp (held until the session happens), or directly between families with payment instructions only a learner's parent sees.",
+  "Volunteer sessions are free. Paid sessions are paid directly between families, outside TierUp, with payment instructions only a learner's parent sees.",
 ];
 
 export default async function ConsentPage({ params, searchParams }: Props) {
@@ -52,7 +52,7 @@ export default async function ConsentPage({ params, searchParams }: Props) {
 
   const minorIndependentTutor = independent && tutor && isMinor(student.birthDate) ? student.independentTutor : null;
   // Under-18 tutors paid through TierUp: the parent owns the Stripe payout account (decided 2026-12-02).
-  const payoutProfile = minorIndependentTutor?.paidOn && minorIndependentTutor.payStripeOn ? minorIndependentTutor : null;
+  const payoutProfile = stripeConnectEnabled() && minorIndependentTutor?.paidOn && minorIndependentTutor.payStripeOn ? minorIndependentTutor : null;
   // Under-18 tutors paid directly: the parent adds the payment instructions here (decided 2026-12-02).
   const directProfile = minorIndependentTutor?.paidOn && minorIndependentTutor.payDirectOn ? minorIndependentTutor : null;
   const instructions = directProfile && consent.status !== "declined" ? await readPayInstructions({ kind: "tutor_parent", consentToken: token }, student.id) : null;
@@ -108,7 +108,9 @@ export default async function ConsentPage({ params, searchParams }: Props) {
           </ul>
           <p className="muted m-0 text-sm">
             {tutor && !schoolPath
-              ? "If they're paid through TierUp, the Stripe payout account is yours. If they're paid directly, you add the payment instructions."
+              ? stripeConnectEnabled()
+                ? "If they're paid through TierUp, the Stripe payout account is yours. If they're paid directly, you add the payment instructions."
+                : "If they tutor for pay, families pay them directly, and you add the payment instructions here."
               : tutor
               ? "Tutors earn volunteer service hours that their teachers sign off on."
               : "You'll get an email whenever they book a session"}

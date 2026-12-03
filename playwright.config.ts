@@ -1,14 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_DB } from "./tests/e2e/db-url";
 
-// End-to-end checks in a real browser (tests/e2e). Two servers, because the public site has two variants:
-//   "paid"   INDEPENDENT_PATH=on   (landing variant A, Pricing, and the signed-in app flows)
-//   "school" independent path off  (landing variant B)
+// End-to-end checks in a real browser (tests/e2e). Three servers:
+//   "paid"      INDEPENDENT_PATH=on, with Stripe payouts and the $1 booking fee (landing variant A, Pricing, app flows)
+//   "school"    independent path off  (landing variant B)
+//   "no-stripe" INDEPENDENT_PATH=on with no Stripe at all: production as decided 2026-12-02
 // Both use their own database, `tierup_e2e`, freshly demo-seeded by tests/e2e/global-setup.ts, so a run never
 // touches the local `tierup` data. Stripe, Resend and Google are switched off: payments use the in-memory fake
 // (with its one-click test payment), emails print to the server log, and Meets are fake.
 // Run: npm run test:e2e   (needs the local Postgres from `npm run db:start`)
-const server = (port: number, independent: boolean) => ({
+const server = (port: number, independent: boolean, stripe = independent) => ({
   command: `npx next dev -p ${port}`,
   port,
   reuseExistingServer: !process.env.CI,
@@ -17,13 +18,13 @@ const server = (port: number, independent: boolean) => ({
   // Empty strings win over .env (Next only fills in variables that aren't set).
   env: {
     INDEPENDENT_PATH: independent ? "on" : "off",
-    STRIPE_CONNECT: independent ? "on" : "",
+    STRIPE_CONNECT: stripe ? "on" : "",
     // The e2e flows check the $1 booking fee (production defaults to no fee for now).
-    BOOKING_FEE_CENTS: "100",
+    BOOKING_FEE_CENTS: stripe ? "100" : "0",
     SCHOOL_ONLINE: "",
     PARENT_CONSENT: "",
     NEXT_TELEMETRY_DISABLED: "1",
-    NEXT_DIST_DIR: independent ? ".next-e2e-paid" : ".next-e2e-school",
+    NEXT_DIST_DIR: !independent ? ".next-e2e-school" : stripe ? ".next-e2e-paid" : ".next-e2e-nostripe",
     DATABASE_URL: E2E_DB,
     DIRECT_URL: E2E_DB,
     APP_URL: `http://localhost:${port}`,
@@ -44,9 +45,10 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
-  webServer: [server(3210, true), server(3211, false)],
+  webServer: [server(3210, true), server(3211, false), server(3212, true, false)],
   projects: [
-    { name: "paid", use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3210" }, testIgnore: /school-only/ },
+    { name: "paid", use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3210" }, testIgnore: /school-only|no-stripe/ },
     { name: "school", use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3211" }, testMatch: /school-only/ },
+    { name: "no-stripe", use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3212" }, testMatch: /no-stripe/ },
   ],
 });

@@ -62,17 +62,17 @@ export function parentConsentEmail(opts: {
   if (opts.path === "independent") {
     const what =
       opts.role === "tutor"
-        ? `${opts.studentName} wants to tutor for pay on TierUp, as an independent tutor.`
-        : `${opts.studentName} wants to book paid sessions with independent student tutors on TierUp.`;
+        ? `${opts.studentName} wants to tutor other students on TierUp, as an independent tutor.`
+        : `${opts.studentName} wants to get help from independent student tutors on TierUp.`;
     return build(opts.to, `${opts.studentName} needs your consent to use TierUp`, {
       kicker: "Parent consent",
       title: `Approve ${opts.studentName} for TierUp`,
       paragraphs: [
         what,
-        "Independent sessions are paid and happen online, on a private one-time Google Meet, or in person at a public library (never at someone's home). Tutors pass an ID check, TierUp's safety team can see every chat, and anyone can report a problem. Your child signs in with their Gmail account, through Google.",
+        "Independent sessions happen online, on a private one-time Google Meet, or in person at a public library (never at someone's home). TierUp's safety team approves every tutor and can see every chat, and anyone can report a problem. Your child signs in with their Gmail account, through Google.",
         opts.role === "tutor"
-          ? "Payouts for tutors under 18 go to an account a parent or guardian holds, which you'll confirm."
-          : "You'll approve and pay for each session before it's booked.",
+          ? "Tutors can volunteer for free or charge a rate. If your child charges, families pay them directly (TierUp doesn't handle the money), and you add the payment instructions."
+          : "Sessions with volunteer tutors are free. You'll approve each paid session before it's booked, and pay the tutor's family directly.",
         `Your child can browse now, but can't ${opts.role === "tutor" ? "tutor" : "book"} until you approve.`,
       ],
       cta: { label: "Review and respond", url: opts.url },
@@ -375,7 +375,7 @@ export function parentVolunteerBookingEmail(opts: { to: string; studentName: str
     kicker: "Booking",
     title: `${opts.studentName} booked a free tutoring session`,
     paragraphs: [
-      `${opts.subject} with ${opts.tutorName}, an ID-verified volunteer tutor.`,
+      `${opts.subject} with ${opts.tutorName}, a volunteer tutor approved by TierUp.`,
       `${opts.when} · ${opts.durationMin} min · ${opts.where}`,
       "Free · volunteer tutor. There's nothing to pay and nothing to approve: this is just so you know.",
       opts.where === "Google Meet"
@@ -511,16 +511,42 @@ export function profileHiddenEmail(opts: { to: string; name: string; hidden: boo
 
 export function setupProblemEmail(opts: { to: string; problem: "id" | "payout"; url: string }): Email {
   const id = opts.problem === "id";
-  return build(opts.to, id ? "Your ID check didn't go through" : "Your TierUp payouts need attention", {
+  return build(opts.to, id ? "Your TierUp tutor profile isn't approved yet" : "Your TierUp payouts need attention", {
     kicker: "Action needed",
-    title: id ? "Your ID check didn't go through" : "Stripe needs more information",
+    title: id ? "Your profile isn't approved yet" : "Stripe needs more information",
     paragraphs: [
       id
-        ? "Stripe couldn't verify your ID. You can try again with a clear photo of a valid ID and a selfie."
+        ? "TierUp's safety team looked at your tutor profile and couldn't approve it yet. Check that your name, age, subjects and headline are accurate, then update your profile and we'll take another look. Questions? Reply to this email."
         : "Stripe paused payouts to your account until it gets a few more details.",
       "Learners can't find you until this is fixed.",
     ],
-    cta: { label: "Fix it", url: opts.url },
+    cta: { label: id ? "Update my profile" : "Fix it", url: opts.url },
+  });
+}
+
+/** Trust & Safety approved a new independent tutor. */
+export function tutorApprovedEmail(opts: { to: string; name: string; url: string }): Email {
+  return build(opts.to, "You're approved to tutor on TierUp", {
+    kicker: "Approved",
+    title: `You're approved, ${opts.name}`,
+    paragraphs: [
+      "TierUp's safety team approved your tutor profile. Once the rest of your setup is done, learners can find and book you.",
+      "Thanks for helping other students.",
+    ],
+    cta: { label: "Go to your dashboard", url: opts.url },
+    footer: "You're receiving this because you tutor on TierUp.",
+  });
+}
+
+/** Trust & Safety: a new independent tutor signed up and is waiting for approval. */
+export function newTutorReviewEmail(opts: { to: string; name: string; area: string | null; url: string }): Email {
+  return build(opts.to, `New tutor to review: ${opts.name}`, {
+    kicker: "Trust & Safety",
+    title: `${opts.name} is waiting for approval`,
+    paragraphs: [
+      `${opts.name}${opts.area ? ` (${opts.area})` : ""} signed up as an independent tutor. Learners can't find them until you approve them.`,
+    ],
+    cta: { label: "Review new tutors", url: opts.url },
   });
 }
 

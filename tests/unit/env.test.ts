@@ -39,16 +39,20 @@ describe("production env check", () => {
 });
 
 describe("testing switches in production", () => {
-  it("needs TierUp's Stripe key, its webhook secret and the encryption key once the independent path is on", () => {
+  it("the independent path needs only the encryption key; Stripe only once card payments are on", () => {
     const problems = productionEnvProblems({ ...good, INDEPENDENT_PATH: "on" }).join("\n");
-    expect(problems).toMatch(/STRIPE_SECRET_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*DATA_ENCRYPTION_KEY is missing/);
-    // No booking fee and no Stripe payouts: no card payments, so no publishable key and no Connect secret.
-    expect(problems).not.toMatch(/NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY|STRIPE_CONNECT_WEBHOOK_SECRET/);
-    const on = { ...good, INDEPENDENT_PATH: "on", STRIPE_SECRET_KEY: "sk", STRIPE_WEBHOOK_SECRET: "whsec", DATA_ENCRYPTION_KEY: "k".repeat(64) };
+    expect(problems).toMatch(/DATA_ENCRYPTION_KEY is missing/);
+    // No booking fee and no Stripe payouts (decided 2026-12-02): no Stripe at all.
+    expect(problems).not.toMatch(/STRIPE/);
+    const on = { ...good, INDEPENDENT_PATH: "on", DATA_ENCRYPTION_KEY: "k".repeat(64) };
     expect(productionEnvProblems(on)).toEqual([]);
-    // Turning the booking fee on needs the publishable key for the payment form.
-    expect(productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100" }).join("\n")).toMatch(/NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing/);
-    expect(productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk" })).toEqual([]);
+    // Turning the booking fee on needs TierUp's Stripe key, its webhook secret and the publishable key.
+    expect(productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100" }).join("\n")).toMatch(
+      /STRIPE_SECRET_KEY is missing[\s\S]*STRIPE_WEBHOOK_SECRET is missing[\s\S]*NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing/,
+    );
+    expect(
+      productionEnvProblems({ ...on, BOOKING_FEE_CENTS: "100", STRIPE_SECRET_KEY: "sk", STRIPE_WEBHOOK_SECRET: "whsec", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk" }),
+    ).toEqual([]);
   });
 
   it("STRIPE_CONNECT=on (paying through TierUp) also needs the Connect webhook secret and the independent path", () => {

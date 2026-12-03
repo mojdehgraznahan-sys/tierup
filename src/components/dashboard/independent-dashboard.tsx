@@ -246,7 +246,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
         </Card>
       </div>
 
-      {((p.paidOn && p.payStripeOn) || earnings.payouts.length > 0) && (
+      {((p.paidOn && p.payStripeOn && stripeConnect) || earnings.payouts.length > 0) && (
         <>
       <div className="mt-9 mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3>Payouts</h3>
@@ -310,7 +310,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
         />
       ) : (
         <p className="muted m-0 border-t border-divider py-3.5 text-sm">
-          Requests show up here once you&apos;re listed: profile and ID check done.
+          Requests show up here once you&apos;re listed: profile done and approved by TierUp.
         </p>
       )}
 

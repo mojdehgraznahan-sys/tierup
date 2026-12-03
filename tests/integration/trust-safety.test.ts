@@ -190,12 +190,12 @@ describe("notifications", () => {
     expect(paidMail[1]!.text).toContain("Tia T.'s earnings");
   });
 
-  it("tells the tutor when their ID check fails", async () => {
+  it("tells the tutor when a (legacy Stripe) ID check fails", async () => {
     const w = await world();
     await db.independentTutorProfile.update({ where: { tutorId: w.tutor.id }, data: { idVerificationStatus: "pending", idVerificationRef: "vs_1" } });
     pay.idChecks.set("vs_1", "failed");
     await syncIdCheck(w.tutor.id);
-    expect(sent.map((e) => e.subject)).toEqual(["Your ID check didn't go through"]);
+    expect(sent.map((e) => e.subject)).toEqual(["Your TierUp tutor profile isn't approved yet"]);
   });
 });
 
@@ -242,21 +242,23 @@ describe("M6: per-path pause, hiding a profile, ID checks, the session log", () 
     expect(await db.user.count({ where: { id: w.tutor.id, ...independentListedWhere(NOW) } })).toBe(1);
   });
 
-  it("lists ID checks with area, rate, payout, Google and whether they're listed; Verify and Reject work", async () => {
+  it("lists new tutors with area, rate, Google and whether they're listed; Approve and Don't approve work", async () => {
     const w = await world();
     const [row] = await ts.idChecks(w.safety, NOW);
     expect(row).toMatchObject({ name: "Tia T.", area: "Austin, TX", offers: "Paid (Stripe)", rateCents: 2500, stripe: "ready", googleConnected: false, idStatus: "verified", listed: true, missing: [] });
 
     await ts.decideIdCheck(w.safety, w.tutor.id, "reject");
     expect((await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: w.tutor.id } })).idVerificationStatus).toBe("failed");
-    expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "Your ID check didn't go through" });
+    expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "Your TierUp tutor profile isn't approved yet" });
+    expect(sent.at(-1)!.text).toContain("/dashboard/profile");
     expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "failed", listed: false });
 
-    await ts.decideIdCheck(w.safety, w.tutor.id, "verify");
+    expect(await ts.decideIdCheck(w.safety, w.tutor.id, "verify")).toEqual({ toast: "Tia T. is approved" });
+    expect(sent.at(-1)).toMatchObject({ to: w.tutor.email, subject: "You're approved to tutor on TierUp" });
     await db.independentTutorProfile.update({ where: { tutorId: w.tutor.id }, data: { payoutsEnabled: false } });
     // Stripe never affects listing (FEATURE_SPEC 2026-12-02 §5): only the Stripe option stops.
     expect((await ts.idChecks(w.safety, NOW))[0]).toMatchObject({ idStatus: "verified", listed: true, stripe: "setting_up", missing: [] });
-    await expect(ts.decideIdCheck(w.safety, w.tutor.id, "verify")).rejects.toThrow(/Already verified/);
+    await expect(ts.decideIdCheck(w.safety, w.tutor.id, "verify")).rejects.toThrow(/Already approved/);
     await expect(ts.idChecks({ id: w.learner.id, roles: ["learner"] })).rejects.toThrow(/Trust & Safety only/);
   });
 

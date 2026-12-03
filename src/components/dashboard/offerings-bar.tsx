@@ -122,7 +122,7 @@ export function OfferingsBar(props: {
           )}
         </div>
       )}
-      <span className="muted text-xs">Changes apply to new bookings only. Stripe setup never blocks volunteer or direct sessions.</span>
+      <span className="muted text-xs">Changes apply to new bookings only.{props.stripeConnect ? " Stripe setup never blocks volunteer or direct sessions." : ""}</span>
       {error && (
         <p role="alert" className="m-0 border border-accent-2-300 bg-accent-2-100 px-3 py-2 text-sm text-accent-2-800">
           {error}

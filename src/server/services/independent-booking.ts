@@ -720,8 +720,8 @@ export async function cancelCheckout(learnerId: string, sessionId: string) {
 
 /** Releases an unpaid hold: cancels the charge (unless it just succeeded) and the session. */
 export async function releaseHold(sessionId: string, chargeId: string | null, reason: string) {
-  const payments = await getPayments();
   if (chargeId) {
+    const payments = await getPayments();
     const status = await payments.chargeStatus(chargeId);
     // Paid at the last moment: keep it.
     if (status === "succeeded") return syncPayment(sessionId);

@@ -8,6 +8,7 @@ import { passRequest, respondToRequest } from "@/server/services/requests";
 import { resendApprovalRequest } from "@/server/services/approval-notifications";
 import { requirePathScope } from "@/server/scope";
 import { saveTutorProfile } from "@/server/services/tutor-profile";
+import { reviewAgainAfterEdit } from "@/server/services/tutor-review";
 import type { TutorProfileInput } from "@/lib/validation/tutor-profile";
 
 /** Dashboard › Edit profile: saves the profile for the active path (the builder is the same as at sign-up). */
@@ -17,6 +18,8 @@ export async function saveProfileAction(input: TutorProfileInput) {
   const result = await toActionResult(async () => {
     if (!held.includes(path)) throw new UserError("You don't tutor on this path yet. Add it in Settings first.");
     await saveTutorProfile(user.id, path, input);
+    // Not approved yet: the edit puts them back in Trust & Safety's queue.
+    if (path === "independent" && (await reviewAgainAfterEdit(user.id))) return { toast: "Profile saved. TierUp's safety team will look at it again." };
     return { toast: "Profile saved" };
   });
   if (result.ok) {

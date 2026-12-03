@@ -103,7 +103,7 @@ export default function LandingPage() {
               path="independent"
               tag="Independent path · Online or library"
               title="On your own"
-              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Every tutor is ID-checked."
+              body="No school sign-up needed. Meet online on Google Meet or at a public library near you. Every tutor is approved by TierUp."
               primary={{ href: SITE_HREF.findTutor, label: "Find a tutor" }}
               secondary={{ href: SITE_HREF.tutorForPay, label: "Become a tutor" }}
               note={

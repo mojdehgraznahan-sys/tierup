@@ -619,16 +619,16 @@ export function OnboardingWizard(props: Props) {
               pendingTag={
                 independent
                   ? d.volunteerOn && d.paidOn
-                    ? "ID check pending · Volunteer + paid"
+                    ? "Approval pending · Volunteer + paid"
                     : d.volunteerOn
-                      ? "ID check pending · Volunteer"
-                      : "ID check pending"
+                      ? "Approval pending · Volunteer"
+                      : "Approval pending"
                   : "Teacher approval pending"
               }
               phonePage={profilePage}
               previewNote={
                 independent
-                  ? "Your profile goes live after your ID check. Stripe, if you add it, never holds that up."
+                  ? "Your profile goes live once TierUp's safety team approves it."
                   : "Your profile goes live once a teacher approves your first subject."
               }
             />
@@ -868,7 +868,7 @@ export function OnboardingWizard(props: Props) {
         {current === "consent" && (
           <>
             <h2>Parent or guardian consent</h2>
-            <p className="muted m-0">{consentCopy(role, independent)}</p>
+            <p className="muted m-0">{consentCopy(role, independent, props.stripeConnect)}</p>
             <Field label="Parent email" htmlFor="pemail">
               <input id="pemail" type="email" className="input" placeholder="parent@email.com" value={d.parentEmail} onChange={(e) => set({ parentEmail: e.target.value })} />
             </Field>
@@ -906,10 +906,12 @@ export function OnboardingWizard(props: Props) {
 }
 
 /** The consent step's explanation, per role and path (prototype). */
-function consentCopy(role: Role, independent: boolean): string {
+function consentCopy(role: Role, independent: boolean, stripeConnect: boolean): string {
   if (independent) {
     return role === "tutor"
-      ? "We'll send them a consent link. If you're paid directly, they add the payment instructions there; if you use Stripe, they own that account. You can finish your profile now, but you won't be listed until they approve."
+      ? stripeConnect
+        ? "We'll send them a consent link. If you're paid directly, they add the payment instructions there; if you use Stripe, they own that account. You can finish your profile now, but you won't be listed until they approve."
+        : "We'll send them a consent link. If you tutor for pay, they add the payment instructions there. You can finish your profile now, but you won't be listed until they approve."
       : "We'll send them a consent link. They approve each paid booking before it's confirmed. You can browse in the meantime.";
   }
   return role === "tutor"
@@ -981,7 +983,7 @@ function SubjectsStep(p: {
 
       {p.role === "tutor" && p.independent && (
         <p className="muted m-0 border-t border-divider pt-4 text-[13px]">
-          No teacher approval on the independent path. Your subjects go live once your ID check and profile are done, plus Stripe payouts if you tutor for pay.
+          No teacher approval on the independent path. Your subjects go live once your profile is done and TierUp&apos;s safety team approves it.
         </p>
       )}
 
@@ -1053,11 +1055,11 @@ const PATH_COPY: Record<Role, Record<PathChoice, string>> = {
     school:
       "Tutor students at your school, in person in the library or a classroom. Each subject is approved by one of your teachers, and they sign off your service hours. Unpaid.",
     independent:
-      "No school or teacher approval needed. Start as a volunteer, and add paid tutoring at your own rate if you like, paid directly or through TierUp. Meet online on Google Meet or in person at a public library. Requires an ID check, and signing in with your Gmail account.",
+      "No school or teacher approval needed. Start as a volunteer, and add paid tutoring at your own rate if you like, paid directly between families. Meet online on Google Meet or in person at a public library. TierUp's safety team approves every tutor, and you sign in with your Gmail account.",
   },
   learner: {
     school: "Free help from teacher-approved students at your school. Sessions happen in person at school: the library, the learning commons or a classroom.",
-    independent: "Book ID-verified tutors from anywhere in the DMV. Pay per session, and meet online on Google Meet or in person at a public library. You sign in with your Gmail account.",
+    independent: "Book tutors approved by TierUp from anywhere in the DMV. Volunteers are free; some tutors charge a rate, paid directly between families. Meet online on Google Meet or in person at a public library. You sign in with your Gmail account.",
   },
 };
 

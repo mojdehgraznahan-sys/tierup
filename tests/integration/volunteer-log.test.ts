@@ -86,14 +86,14 @@ async function volunteerWithSessions() {
 }
 
 describe("onboarding as a volunteer", () => {
-  it("needs no rate and no payout choice, and lands on a checklist with only the ID check", async () => {
+  it("needs no rate and no payout choice, and lands on a checklist with only TierUp's approval", async () => {
     const [s] = await makeSubjects("Biology");
     const account = await makeAccount("vol@gmail.test");
     const r = await signUp(account.id, {
       role: "tutor", path: "independent", volunteerOn: true, firstName: "Vee", lastName: "Volunteer", grade: null, birthDate: "2000-01-01",
       city: "Fairfax", region: "VA", timeZone: "America/New_York", subjectKeys: [s!.id], blocks: ["evening"], format: "online",
     });
-    expect(r.toast).toBe("Profile saved as a volunteer. Next: a quick ID check");
+    expect(r.toast).toBe("Profile saved as a volunteer. Next: approval by TierUp");
     expect(await db.independentTutorProfile.findUniqueOrThrow({ where: { tutorId: account.id } })).toMatchObject({ volunteerOn: true, paidOn: false, baseRateCents: null });
     expect((await setupView(account.id)).steps.map((x) => x.key)).toEqual(["profile", "id"]);
   });

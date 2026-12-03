@@ -36,7 +36,7 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
                   <Tag tone="accent">{p.endorsers.length ? `Approved by ${p.endorsers.join(", ")}` : "Teacher-approved"}</Tag>
                 ) : (
                   <Tag tone="accent-2">
-                    {(p.idVerified ? "ID-verified" : "ID check pending") + (p.volunteer ? (p.paid ? " · Volunteer + paid" : " · Volunteer") : "")}
+                    {(p.idVerified ? "TierUp-approved" : "Approval pending") + (p.volunteer ? (p.paid ? " · Volunteer + paid" : " · Volunteer") : "")}
                   </Tag>
                 )}
                 <Tag tone="neutral">{ratingText(p.rating)}</Tag>
