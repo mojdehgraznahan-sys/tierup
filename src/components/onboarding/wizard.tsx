@@ -498,7 +498,11 @@ export function OnboardingWizard(props: Props) {
             </div>
             <p className="muted -mt-2 m-0 text-xs">
               {tutor ? "Independent tutors need to be 16 or older. " : "Independent learners need to be 13 or older. "}Under 18, a parent approves your account
-              {tutor ? " and holds the account your pay goes to." : " and each payment."}
+              {tutor
+                ? props.stripeConnect
+                  ? " and holds the account your pay goes to."
+                  : " and adds your payment instructions if you tutor for pay."
+                : " and each paid booking."}
             </p>
             <div className="grid grid-cols-[1fr_120px] gap-3">
               <Field label="City" htmlFor="city">
