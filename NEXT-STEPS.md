@@ -44,7 +44,7 @@ Checks at the end of M8: 362 vitest tests and 45 Playwright checks pass; `tsc` a
 
 **Offerings (handoff 2026-12-02):** replaces paid-or-volunteer. Every independent tutor starts as a volunteer; paid
 tutoring is optional, paid directly between families ($1 TierUp booking fee per session) and/or through TierUp with
-Stripe. Plan and progress: `PLAN.md` (earlier plans: `PLAN-v2.md`, `PLAN-volunteer.md`). Decisions are in PLAN.md
+Stripe. Plan and progress: `PLAN-offerings.md` (earlier plans: `PLAN-v2.md`, `PLAN-volunteer.md`). Decisions are in PLAN-offerings.md
 §15 and memory. Production has two switches (`INDEPENDENT_PATH`, `STRIPE_CONNECT`; DEPLOY.md §13). Before launch:
 confirm with Stripe that a parent-held payout account may receive a minor's pay, and add a direct-payments section
 to the Terms.
