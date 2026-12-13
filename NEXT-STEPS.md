@@ -1,16 +1,31 @@
-# TierUp v2: handoff to the next session
+# TierUp: handoff to the next session
 
-Written 2026-12-01. Milestones M1, P, M2 and M3 are done and pushed to `dev` and `main` (`6181c34`). This file is everything
-the next session needs to finish M4–M7 without re-deriving context or re-asking settled questions.
+Updated 2026-12-13. **Current work: ratings and reviews (handoff v3, Part B), milestone R1 next.** The plan is
+`PLAN.md`, with every question already answered in its §5. Part A of v3 (offerings) was already built; see
+`PLAN-offerings.md`. Everything is committed and pushed to `dev` and `main` (`cfb06f0`).
 
 ## Paste this to start the next session
 
 ```
-Continue the TierUp v2 build. Read NEXT-STEPS.md first (it's the handoff), then PLAN-v2.md §5a–§10 and
-design_handoff_tierup/2026-11-30/SPEC.md. Don't re-ask anything listed under "Decisions already made".
-All milestones are done: start from "Smaller leftovers" and "Waiting on the user". Keep PLAN-v2.md §10 (Progress) up to date
-as you go, run the full checks before saying a milestone is done, and don't commit until I ask.
+Build TierUp's ratings and reviews (handoff v3, Part B). Read PLAN.md first: it's the approved plan, and every
+question in its §5 is already decided, so don't re-ask them. Then read
+design_handoff_tierup/2026-12-13/tierup-handoff-v3/SPEC_REVIEWS.md and open the prototype in the same folder
+(Student › Sessions › "Confirm it happened & review", and Maya R.'s profile › Ratings & reviews).
+
+Start with milestone R1 (PLAN.md §3): the outcome moves to TutoringSession.confirmation, Review holds only real
+reviews, the reviews_v3 migration, src/server/services/reviews.ts, the redaction of personal details from comments
+and replies, tutor accept/reply, the parent's copy, moderation, and the tests. Note PLAN.md §0: review comments are
+public today with no contact filter, so fixing that is part of R1.
+
+Keep PLAN.md §6 (Progress) up to date as you go. Run the full checks before saying a milestone is done
+(npx tsc --noEmit -p ., npx eslint ., npx vitest run, npm run test:e2e). Don't commit until I ask; when I say
+"both branches", that's dev and main.
 ```
+
+## Older handoff (TierUp v2, written 2026-12-01)
+
+The rest of this file is the v2 handoff. Its "Decisions already made", "How the code works now" and "Working notes"
+still apply.
 
 ## Read first, in this order
 
