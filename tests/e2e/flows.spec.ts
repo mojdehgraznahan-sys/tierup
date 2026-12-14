@@ -26,8 +26,8 @@ async function confirmSession(page: Page, threadId: string, happened: "It happen
   await page.getByRole("complementary", { name: "Session details" }).getByRole("button", { name: "Confirm it happened & review" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("label.seg-opt", { hasText: happened }).click();
-  if (happened === "It happened") await dialog.locator("label", { hasText: "5 stars" }).click();
-  await dialog.getByRole("button", { name: "Submit" }).click();
+  if (happened === "It happened") await dialog.getByRole("radio", { name: "5 stars: Excellent" }).click();
+  await dialog.getByRole("button", { name: happened === "It happened" ? "Confirm & post review" : "Submit report" }).click();
   await expect(dialog).toBeHidden();
 }
 

@@ -20,6 +20,8 @@ import { UpcomingRow } from "@/components/sessions/upcoming-row";
 import { firstName } from "@/lib/names";
 import { ProfileLinks } from "@/components/dashboard/profile-links";
 import { ProfileStrength } from "@/components/dashboard/profile-strength";
+import { TutorReviews } from "@/components/dashboard/tutor-reviews";
+import { displayName } from "@/lib/names";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -75,7 +77,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
           <span className="kicker">Tutor dashboard · School path</span>
           <h1 className="mt-1">Hey {firstName(user.name)}</h1>
         </div>
-        <ProfileLinks tutorId={user.id} />
+        <ProfileLinks tutorId={user.id} path="school" />
       </div>
 
       {parentConsentEnabled() && consent && consent.status !== "approved" && (
@@ -106,6 +108,7 @@ export default async function TutorDashboardPage({ searchParams }: Props) {
       )}
 
       <ProfileStrength tutorId={user.id} path="school" />
+      <TutorReviews tutorId={user.id} path="school" tutorName={displayName(user.name)} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
         <Card blueprint kicker={`Service hours · ${hours.yearLabel}`} className="gap-2.5 p-5">
           <div className="flex items-baseline gap-2">

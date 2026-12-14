@@ -149,3 +149,49 @@ replaces the "Paid or volunteer" section above where they differ.
 
 **Not in the e2e run**: the Stripe onboarding page itself and the payout transfer (the payments fake lives inside
 the server). They're covered by the integration tests and the Stripe test-mode checklist.
+
+## Reviews (handoff v3, Part B, 2026-12-13)
+
+**The popup (R2)** was compared with the prototype's Sessions › "Confirm it happened & review" and wireframes 3a/3b,
+at 1280px and 375px. `tests/e2e/review-popup.spec.ts` checks it, including axe with the popup open.
+
+**Differences on purpose:**
+- **Comments with contact details:** the prototype holds the whole comment back. We remove the details and post
+  the rest (decision Q9).
+  - The privacy note reads "Phone numbers, emails, links and social handles are removed from comments."
+  - The toast reads "We removed contact details from your comment."
+- **The reviewer label:** the prototype hard-codes "10th grader · … · Oct". We show the learner's real grade
+  and the current month ("College student" when there's no grade).
+- **Phone sheet (3b):**
+  - "Post review" is disabled until a star, a tag or a comment is filled in. "Skip, just confirm" confirms
+    without a review.
+  - There's also a Cancel, which the wireframe doesn't draw.
+  - With No-show or Problem, the sheet shows "Submit report".
+- **No-show and Problem** keep an optional "What happened?" box. It goes to staff or Trust & Safety only,
+  never to the profile.
+- **"Edit review"** on the session panel for 7 days (decision Q2) reopens the same fields, plus "Delete review".
+  The prototype has no edit.
+- **The session panel's "Your review"** shows the outcome, then the stars or "Comment only", the tags and the
+  comment as posted. It also shows "✓ Accepted by {Tutor}" and the tutor's reply (decision Q1); neither is in the
+  prototype.
+- **Unfilled stars** are outlined in neutral-600 rather than the prototype's accent outline, for 3:1 contrast.
+
+**Showing reviews (R3)** was compared with the prototype's profile "Ratings & reviews" (Maya R.), the tutor
+dashboard and wireframes 3c/3d, at 1280px and 375px. `tests/e2e/reviews.spec.ts` runs the eight flows.
+
+**Differences on purpose:**
+- **The average shows from 3 ratings** (decision Q3). Before that, the profile shows "—" with
+  "The average shows once {Tutor} has 3 ratings", and no breakdown bars. Cards show "New · 2 ratings", and
+  Match me leaves out "Rated …".
+- **"Your review · just now"** uses the real age ("Your review · 2d ago"), shown on the learner's own review
+  whenever they look.
+- **"Report review"** asks for confirmation, then shows "Reported" in its place. The prototype only flashes a
+  toast.
+- **"✓ Accepted by {Tutor}" and "Reply from {Tutor}"** show under the review (decision Q1); they're not in the
+  prototype.
+- **The tutor dashboard:**
+  - "★ 4.9 · 12 ratings" is a quiet button that opens the profile at `#reviews`.
+  - A "Reviews" card lists the 3 newest, with Accept, Reply / Edit reply / Delete reply, and Report review. The
+    prototype has only the button.
+- **The parent's `/pay/<token>` page** shows their child's review of that session (decision Q5).
+- **The footer note** says contact details are removed, rather than held (decision Q9).

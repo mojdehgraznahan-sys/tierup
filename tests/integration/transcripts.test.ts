@@ -17,7 +17,7 @@ import { FakeSpeechToText } from "@/server/integrations/stt/fake";
 import { setSummarizer } from "@/server/integrations/summarizer";
 import { FakeSummarizer } from "@/server/integrations/summarizer/fake";
 import { createBooking } from "@/server/services/booking";
-import { completeAndReview, tutorWrapUp } from "@/server/services/lifecycle";
+import { confirmSession, tutorWrapUp } from "@/server/services/lifecycle";
 import { needsConsentPrompt, recordConsents } from "@/server/services/privacy-consent";
 import { sessionsToSummarize, summarizeSessions } from "@/server/services/summaries";
 import { archiveOldTranscripts } from "@/server/services/transcript-archive";
@@ -219,7 +219,7 @@ describe("summary from the transcript", () => {
     const w = await world();
     stt.queue.push("Let's factor x squared plus five x plus six.");
     await addMicClip(w.tutor.id, w.sessionId, audio, "audio/webm", DURING, DURING);
-    await completeAndReview(w.learner.id, w.sessionId, { happened: "yes", stars: 5 }, new Date("2026-10-20T20:20:00Z"));
+    await confirmSession(w.learner.id, w.sessionId, { outcome: "happened", stars: 5 }, new Date("2026-10-20T20:20:00Z"));
     await tutorWrapUp(w.tutor.id, w.sessionId, { learnerShowedUp: true }, new Date("2026-10-20T20:20:00Z"));
 
     expect(await sessionsToSummarize(new Date("2026-10-20T20:25:00Z"))).toEqual([]); // transcript not ready yet

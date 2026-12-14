@@ -19,7 +19,7 @@ import { isIndependentListed } from "@/server/policies/independent";
 import { acknowledgeDirect, browseIndependent, clientSecretFor, freeSessionLimit, matchIndependent, startCheckout, syncPayment } from "@/server/services/independent-booking";
 import * as ind from "@/server/services/independent-sessions";
 import { setupView, updateTutorOfferings } from "@/server/services/independent-setup";
-import { completeAndReview } from "@/server/services/lifecycle";
+import { confirmSession } from "@/server/services/lifecycle";
 import { handlePaymentsEvent } from "@/server/services/stripe-webhooks";
 import { bookedView } from "@/server/services/booking";
 import { upcomingForLearner } from "@/server/services/sessions";
@@ -426,7 +426,7 @@ describe("rule 6: refunding the $1 booking fee", () => {
     const l = await learner();
     const actor = await db.user.create({ data: { email: "ts@tierup.test", roles: ["trust_safety"], onboardedAt: NOW } });
     const row = await bookedDirect(l.id, t.id, s.id);
-    await completeAndReview(l.id, row.id, { happened: "no_show", tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
+    await confirmSession(l.id, row.id, { outcome: "no_show", tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
     expect(await db.report.count({ where: { sessionId: row.id, path: "independent" } })).toBe(1);
     const queue = await ts.reviewQueue(actor);
     expect(queue[0]).toMatchObject({ id: row.id, direct: { priceCents: 2000, feeCents: 100, feeRefundable: true } });
@@ -435,7 +435,7 @@ describe("rule 6: refunding the $1 booking fee", () => {
     await expect(ts.decideDirectCase(actor, row.id, "close")).rejects.toThrow("already decided");
 
     const second = await bookedDirect(l.id, t.id, s.id, new Date(SLOT.getTime() + DAY));
-    await completeAndReview(l.id, second.id, { happened: "cut_short", stars: 2, tags: [] }, new Date(SLOT.getTime() + DAY + 61 * MIN));
+    await confirmSession(l.id, second.id, { outcome: "problem" }, new Date(SLOT.getTime() + DAY + 61 * MIN));
     await ts.decideDirectCase(actor, second.id, "close");
     expect((await session(second.id)).bookingFeeStatus).toBe("paid");
   });
@@ -445,7 +445,7 @@ describe("rule 6: refunding the $1 booking fee", () => {
     const t = await tutor(s.id, { direct: true });
     const l = await learner();
     const row = await bookedDirect(l.id, t.id, s.id);
-    const r = await completeAndReview(l.id, row.id, { happened: "yes", stars: 5, tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
+    const r = await confirmSession(l.id, row.id, { outcome: "happened", stars: 5, tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
     expect(r.toast).toContain("between your families");
     expect(await session(row.id)).toMatchObject({ status: "completed", confirmation: "happened", paymentStatus: "none", bookingFeeStatus: "paid" });
   });
@@ -461,7 +461,7 @@ describe("rule 7: volunteer hours", () => {
     const t = await tutor(s.id);
     const l = await learner();
     const { sessionId } = await book(l.id, t.id, s.id);
-    const r = await completeAndReview(l.id, sessionId, { happened: "yes", stars: 5, tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
+    const r = await confirmSession(l.id, sessionId, { outcome: "happened", stars: 5, tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
     expect(r.toast).toContain("volunteer log");
     expect(await entries(sessionId)).toMatchObject([{ tutorId: t.id, minutes: 60, source: "learner_confirmed" }]);
     expect(sent.find((e) => e.to === t.email && e.subject.includes("volunteer log"))!.subject).toBe("1h added to your volunteer log");
@@ -497,7 +497,7 @@ describe("rule 7: volunteer hours", () => {
     const l = await learner();
     const actor = await db.user.create({ data: { email: "ts@tierup.test", roles: ["trust_safety"], onboardedAt: NOW } });
     const { sessionId } = await book(l.id, t.id, s.id);
-    await completeAndReview(l.id, sessionId, { happened: "no_show", tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
+    await confirmSession(l.id, sessionId, { outcome: "no_show", tags: [] }, new Date(SLOT.getTime() + 61 * MIN));
     expect(await entries(sessionId)).toHaveLength(0);
     expect((await ts.reviewQueue(actor))[0]).toMatchObject({ id: sessionId, volunteer: true });
     await ts.decideVolunteerCase(actor, sessionId, "count_hours");

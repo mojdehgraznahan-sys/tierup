@@ -1,6 +1,6 @@
 # TierUp: handoff to the next session
 
-Updated 2026-12-13. **Current work: ratings and reviews (handoff v3, Part B), milestone R1 next.** The plan is
+Updated 2026-12-13. **Ratings and reviews (handoff v3, Part B): R1–R3 are built and not committed yet** (PLAN.md §6). The plan is
 `PLAN.md`, with every question already answered in its §5. Part A of v3 (offerings) was already built; see
 `PLAN-offerings.md`. Everything is committed and pushed to `dev` and `main` (`cfb06f0`).
 

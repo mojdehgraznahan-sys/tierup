@@ -65,3 +65,8 @@ export async function verifyIdAction(tutorId: string) {
 export async function rejectIdAction(tutorId: string) {
   return run((a) => ts.decideIdCheck(a, tutorId, "reject"));
 }
+
+/** A reported independent review: hide the comment, the review or the reply, or restore it. */
+export async function moderateReviewAction(id: string, action: Parameters<typeof ts.moderateReviewFromSafety>[2]) {
+  return run((a) => ts.moderateReviewFromSafety(a, id, action));
+}

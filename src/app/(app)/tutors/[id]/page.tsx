@@ -34,7 +34,7 @@ export default async function TutorProfilePage({ params, searchParams }: Props) 
   }
   const scope = await requirePathScope(user);
   const path = isStaff ? "school" : scope.path;
-  const p = await profilePageData(id, path);
+  const p = await profilePageData(id, path, user.id);
   if (!p) notFound();
 
   if (isStaff) {

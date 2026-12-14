@@ -13,8 +13,10 @@ import {
   unhideProfileAction,
   unpauseTutorAction,
   warnReportAction,
+  moderateReviewAction,
 } from "./actions";
 import { ActionButton } from "@/components/staff/action-button";
+import { ReportedReview } from "@/components/moderation/reported-review";
 import { SchoolSettings } from "@/components/staff/school-settings";
 import { schoolSettings } from "@/server/services/school-settings";
 import { Card, Tag } from "@/components/ui/primitives";
@@ -261,6 +263,7 @@ async function Reports({ staff }: { staff: StaffUser }) {
               ))}
             </div>
           )}
+          {r.review && <ReportedReview review={r.review} act={(a) => moderateReviewAction.bind(null, r.id, a)} />}
           {r.actions.length > 0 && <span className="muted text-xs">Actions so far: {r.actions.map((a) => a.replace("_", " ")).join(", ")}</span>}
           <div className="flex flex-wrap items-center gap-2">
             <ActionButton action={dismissReportAction.bind(null, r.id)} disabled={r.status === "dismissed"}>

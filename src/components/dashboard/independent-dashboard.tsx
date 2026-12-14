@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ProfileLinks } from "@/components/dashboard/profile-links";
 import { ProfileStrength } from "@/components/dashboard/profile-strength";
+import { TutorReviews } from "@/components/dashboard/tutor-reviews";
+import { displayName } from "@/lib/names";
 import { RequestInbox } from "@/components/dashboard/request-inbox";
 import { tutorInbox } from "@/server/services/requests";
 import { timeAgo } from "@/lib/format";
@@ -80,7 +82,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
           <span className="kicker">Tutor dashboard · Independent · {kicker}</span>
           <h1 className="mt-1">Hey {firstName(user.name)}</h1>
         </div>
-        <ProfileLinks tutorId={user.id} />
+        <ProfileLinks tutorId={user.id} path="independent" />
       </div>
       <div className="-mt-2 mb-6 flex flex-col gap-3">
         <OfferingsBar
@@ -122,6 +124,7 @@ export async function IndependentDashboard({ userId }: { userId: string }) {
       )}
 
       <ProfileStrength tutorId={user.id} path="independent" />
+      <TutorReviews tutorId={user.id} path="independent" tutorName={displayName(user.name)} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
         {showVolunteer && (
           <Card blueprint kicker={`Volunteer hours · ${volunteerLog.yearLabel}`} className="gap-2.5 p-5">

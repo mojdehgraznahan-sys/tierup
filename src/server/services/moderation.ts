@@ -18,6 +18,7 @@ import { getMeetProvider } from "@/server/integrations/meet";
 import { sessionWhen } from "@/server/services/sessions";
 import { parentConsentEnabled, parentEmailFor } from "@/server/policies/rules";
 import { displayName, gradeLabel } from "@/lib/names";
+import { applyReviewAction, reviewActionSchema, reviewForModerators, type ReviewAction } from "@/server/services/reviews";
 import { shortDay } from "@/lib/time";
 
 // Staff moderation (SCREENS.md › 11). Every function is scoped to the staff member's own school.
@@ -215,6 +216,7 @@ export async function reportsQueue(staff: Staff) {
       againstUser: { select: { id: true, name: true, roles: true, tutorStatus: true, tutorProfiles: { where: { path: "school" } } } },
       message: true,
       session: { include: { subject: true } },
+      review: true,
     },
     orderBy: { createdAt: "desc" },
     take: 50,
@@ -267,6 +269,8 @@ export async function reportsQueue(staff: Staff) {
           threadId: r.threadId,
           sessionLabel: r.session ? `${r.session.subject.name} · ${shortDay(r.session.startsAt)}` : null,
           excerpt,
+          /** A reported review: the reviewer label (never the name), the shown text and the original. */
+          review: reviewForModerators(r.review),
         };
       }),
   );
@@ -291,6 +295,17 @@ export async function dismissReport(staff: Staff, id: string) {
   const { report } = await ownReport(staff, id);
   await db.report.update({ where: { id }, data: { status: "dismissed", handledById: staff.id, actions: addAction(report.actions, "dismissed") } });
   return { toast: "Report dismissed" };
+}
+
+/** Hides a reported review's comment, the whole review or the tutor's reply, or restores it (school reviews only). */
+export async function moderateReportedReview(staff: Staff, id: string, raw: ReviewAction) {
+  const action = reviewActionSchema.parse(raw);
+  const { report } = await ownReport(staff, id);
+  const review = report.reviewId ? await db.review.findUnique({ where: { id: report.reviewId } }) : null;
+  if (!review || review.path !== "school") throw new UserError("This report isn't about a school review.");
+  const result = await applyReviewAction(review.id, action);
+  await db.report.update({ where: { id }, data: { handledById: staff.id, actions: addAction(report.actions, action) } });
+  return result;
 }
 
 /** Emails the reported person a warning. */

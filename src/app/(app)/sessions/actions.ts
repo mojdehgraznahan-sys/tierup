@@ -4,21 +4,23 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { toActionResult } from "@/server/errors";
 import { requireOnboarded } from "@/server/policies/session";
-import { cancelSession, completeAndReview, saveTutorNotes, tutorWrapUp, type reviewSchema, type tutorWrapUpSchema } from "@/server/services/lifecycle";
+import { cancelSession, confirmSession, saveTutorNotes, tutorWrapUp, type confirmSchema, type tutorWrapUpSchema } from "@/server/services/lifecycle";
 import { sendMessage } from "@/server/services/messaging";
 import { notAFit } from "@/server/services/independent-sessions";
 import { checkIn } from "@/server/services/checkin";
 import { addMicClip, stopTranscribing } from "@/server/services/transcripts";
 import { UserError } from "@/server/errors";
+import { deleteReview, editReview } from "@/server/services/reviews";
+import type { reviewFields } from "@/lib/review";
 
 export async function sendMessageAction(threadId: string, body: string) {
   const user = await requireOnboarded(["learner", "tutor"]);
   return toActionResult(async () => ({ message: await sendMessage(user, threadId, body) }));
 }
 
-export async function completeAndReviewAction(sessionId: string, input: z.input<typeof reviewSchema>) {
+export async function confirmSessionAction(sessionId: string, input: z.input<typeof confirmSchema>) {
   const user = await requireOnboarded(["learner"]);
-  const result = await toActionResult(() => completeAndReview(user.id, sessionId, input));
+  const result = await toActionResult(() => confirmSession(user.id, sessionId, input));
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }
@@ -72,6 +74,22 @@ export async function stopTranscribingAction(sessionId: string) {
 export async function checkInAction(sessionId: string) {
   const user = await requireOnboarded(["learner", "tutor"]);
   const result = await toActionResult(() => checkIn(user.id, sessionId));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** The learner edits their review (7 days). */
+export async function editReviewAction(reviewId: string, input: z.input<typeof reviewFields>) {
+  const user = await requireOnboarded(["learner"]);
+  const result = await toActionResult(() => editReview(user.id, reviewId, input));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** The learner deletes their review (7 days). */
+export async function deleteReviewAction(reviewId: string) {
+  const user = await requireOnboarded(["learner"]);
+  const result = await toActionResult(() => deleteReview(user.id, reviewId));
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }

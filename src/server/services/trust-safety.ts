@@ -24,6 +24,7 @@ import { dollars, isIndependentListed, isMinor, stripeStatus, tutorShareCents } 
 import { checkInState } from "@/server/services/checkin";
 import { addVolunteerHours, notifyVolunteerHours, refundBookingFee, whenText } from "@/server/services/independent-sessions";
 import { removePayInstructions } from "@/server/services/pay-instructions";
+import { applyReviewAction, reviewActionSchema, reviewForModerators, type ReviewAction } from "@/server/services/reviews";
 import { DEFAULT_TZ } from "@/lib/windows";
 import { displayName } from "@/lib/names";
 
@@ -148,7 +149,7 @@ export async function reviewQueue(actor: Actor) {
     subject: s.subject.name,
     when: whenText(s.startsAt, s.durationMin, DEFAULT_TZ),
     learnerSaid: s.confirmation === "no_show" ? "No-show" : "Problem",
-    comment: s.review?.comment ?? null,
+    comment: s.confirmationNote,
     tutorSaid: s.learnerShowedUp === null ? null : s.learnerShowedUp ? "Learner showed up" : "Learner didn't show up",
     tutorFeedback: s.tutorFeedback,
     attendance: s.attendance.map((a) => ({ who: a.userId === s.learnerId ? "Learner" : "Tutor", joinedAt: a.joinedAt, leftAt: a.leftAt })),
@@ -297,6 +298,7 @@ export async function safetyReports(actor: Actor) {
       },
       message: true,
       session: { include: { subject: true } },
+      review: true,
     },
     orderBy: { createdAt: "desc" },
     take: 100,
@@ -330,7 +332,20 @@ export async function safetyReports(actor: Actor) {
       threadId: r.threadId,
       subject: r.session?.subject.name ?? null,
       createdAt: r.createdAt,
+      /** A reported review: the reviewer label (never the name), the shown text and the original. */
+      review: reviewForModerators(r.review),
     }));
+}
+
+/** Hides a reported review's comment, the whole review or the tutor's reply, or restores it (independent reviews only). */
+export async function moderateReviewFromSafety(actor: Actor, id: string, raw: ReviewAction) {
+  const action = reviewActionSchema.parse(raw);
+  const report = await ownReport(actor, id);
+  const review = report.reviewId ? await db.review.findUnique({ where: { id: report.reviewId } }) : null;
+  if (!review || review.path !== "independent") throw new UserError("This report isn't about an independent review.");
+  const result = await applyReviewAction(review.id, action);
+  await db.report.update({ where: { id }, data: { handledById: actor.id, actions: { push: action } } });
+  return result;
 }
 
 /** Removes the reported tutor's payment instructions (direct payment stops for new bookings until new ones are added). */

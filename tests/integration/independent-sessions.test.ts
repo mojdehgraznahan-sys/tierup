@@ -14,7 +14,7 @@ import { FakePaymentsProvider } from "@/server/integrations/payments/fake";
 import { checkoutView, startCheckout, syncPayment } from "@/server/services/independent-booking";
 import { handlePaymentsEvent } from "@/server/services/stripe-webhooks";
 import * as ind from "@/server/services/independent-sessions";
-import { cancelSession, completeAndReview } from "@/server/services/lifecycle";
+import { cancelSession, confirmSession } from "@/server/services/lifecycle";
 import { tutorHours } from "@/server/services/hours";
 import { db, makeSubjects, resetDb, profileCreate } from "./helpers";
 
@@ -131,8 +131,8 @@ describe("after the session (2l)", () => {
   it("'It happened' releases the tutor's share; independent sessions never earn hours", async () => {
     const w = await world();
     const s = await paidSession(w);
-    await expect(completeAndReview(w.learner.id, s.id, { happened: "yes", stars: 5 }, new Date(SLOT.getTime() - MIN))).rejects.toThrow("once the session has started");
-    const result = await completeAndReview(w.learner.id, s.id, { happened: "yes", stars: 5 }, new Date(SLOT.getTime() + 61 * MIN));
+    await expect(confirmSession(w.learner.id, s.id, { outcome: "happened", stars: 5 }, new Date(SLOT.getTime() - MIN))).rejects.toThrow("once the session has started");
+    const result = await confirmSession(w.learner.id, s.id, { outcome: "happened", stars: 5 }, new Date(SLOT.getTime() + 61 * MIN));
     expect(result.toast).toMatch(/^Thanks! Your payment was released to Tia /);
     expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: s.id } })).toMatchObject({ status: "completed", confirmation: "happened", paymentStatus: "captured" });
     expect((await tutorHours(w.tutor.id, new Date(SLOT.getTime() + 2 * HOUR))).rows).toEqual([]);
@@ -141,11 +141,11 @@ describe("after the session (2l)", () => {
   it("'No-show' and 'Problem' hold the money and open a Trust & Safety review", async () => {
     const w = await world();
     const a = await paidSession(w);
-    await completeAndReview(w.learner.id, a.id, { happened: "no_show" }, new Date(SLOT.getTime() + 61 * MIN));
+    await confirmSession(w.learner.id, a.id, { outcome: "no_show" }, new Date(SLOT.getTime() + 61 * MIN));
     expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ confirmation: "no_show", paymentStatus: "disputed" });
 
     const b = await paidSession(w, new Date(SLOT.getTime() + 24 * HOUR));
-    await completeAndReview(w.learner.id, b.id, { happened: "cut_short", stars: 2, comment: "Left after 10 minutes" }, new Date(SLOT.getTime() + 26 * HOUR));
+    await confirmSession(w.learner.id, b.id, { outcome: "problem", note: "Left after 10 minutes" }, new Date(SLOT.getTime() + 26 * HOUR));
     expect(await db.tutoringSession.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ confirmation: "problem", paymentStatus: "disputed" });
 
     const reports = await db.report.findMany({ where: { sessionId: { in: [a.id, b.id] } }, orderBy: { createdAt: "asc" } });
@@ -209,7 +209,7 @@ describe("'Not a fit' (first session, first 15 minutes)", () => {
   it("isn't offered for a second session with the same tutor", async () => {
     const w = await world();
     const first = await paidSession(w);
-    await completeAndReview(w.learner.id, first.id, { happened: "yes", stars: 5 }, new Date(SLOT.getTime() + 61 * MIN));
+    await confirmSession(w.learner.id, first.id, { outcome: "happened", stars: 5 }, new Date(SLOT.getTime() + 61 * MIN));
     const second = await paidSession(w, new Date(SLOT.getTime() + 24 * HOUR));
     await expect(ind.notAFit(w.learner.id, second.id, new Date(SLOT.getTime() + 24 * HOUR + 5 * MIN))).rejects.toThrow("first session");
   });

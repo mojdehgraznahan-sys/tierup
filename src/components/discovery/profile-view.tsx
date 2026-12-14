@@ -4,6 +4,7 @@ import { Avatar, Card, Tag } from "@/components/ui/primitives";
 import { dollars, feeConfig } from "@/server/policies/independent";
 import type { ProfilePageData } from "@/server/services/profile-page";
 import { ratingText } from "@/lib/format";
+import { RatingsReviews } from "@/components/discovery/ratings-reviews";
 
 const perHour = (cents: number) => `$${cents / 100}/hr`;
 
@@ -116,16 +117,14 @@ export function ProfileView({ p, back, box, banner }: { p: ProfilePageData; back
             )}
           </section>
 
-          <section className="flex flex-col gap-2.5">
-            <h2 className="kicker m-0">Recent reviews</h2>
-            {p.reviews.length === 0 && <span className="muted text-sm">No reviews yet.</span>}
-            {p.reviews.map((r) => (
-              <Card key={r.id} className="gap-1 p-3.5">
-                <span className="text-sm">&ldquo;{r.text}&rdquo;</span>
-                <span className="card-meta">{r.by}</span>
-              </Card>
-            ))}
-          </section>
+          <RatingsReviews
+            tutorName={p.name}
+            tutorId={p.id}
+            stats={p.reviews.stats}
+            first={p.reviews.list}
+            nextCursor={p.reviews.nextCursor}
+            school={school}
+          />
         </div>
 
         <div className="hidden md:sticky md:top-4 md:block">{box}</div>

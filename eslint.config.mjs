@@ -18,6 +18,7 @@ const eslintConfig = [
       ".next-e2e/**",
       ".next-e2e-paid/**",
       ".next-e2e-school/**",
+      ".next-e2e-nostripe/**",
       ".next-check/**",
       ".data/**",
       "out/**",

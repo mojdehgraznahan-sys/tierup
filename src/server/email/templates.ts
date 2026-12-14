@@ -458,7 +458,7 @@ export function confirmSessionEmail(opts: { to: string; tutorName: string; subje
   return build(opts.to, opts.reminder ? `Reminder: how did ${opts.subject} go?` : `How did ${opts.subject} with ${opts.tutorName} go?`, {
     kicker: "Confirm your session",
     title: "How did it go?",
-    paragraphs: opts.school
+    paragraphs: (opts.school
       ? [
           `Let us know if your session with ${opts.tutorName} happened. Confirming sends ${opts.tutorName}'s service hours to their teacher for sign-off.`,
           '"No-show" or "Problem" goes privately to school staff instead.',
@@ -466,7 +466,8 @@ export function confirmSessionEmail(opts: { to: string; tutorName: string; subje
       : [
           `Let us know if your session with ${opts.tutorName} happened. Confirming pays ${opts.tutorName}; "No-show" or "Problem" puts the payment on hold for a review.`,
           "With no answer, it confirms on its own 48 hours after the session.",
-        ],
+        ]
+    ).concat(`If it happened, you can also rate ${opts.tutorName} and leave a comment. It's optional, and your name is never shown.`),
     cta: { label: "Confirm it happened", url: opts.url },
   });
 }
@@ -809,5 +810,43 @@ export function staffDomainVerifiedEmail(opts: { to: string; schoolName: string;
       "The first teacher to join opens tutoring for your students.",
     ],
     cta: { label: "Sign up as staff", url: opts.url },
+  });
+}
+
+/** Ratings and reviews (decision Q5): the parent gets a copy of the review their child posted. */
+export function reviewParentEmail(opts: {
+  to: string;
+  studentName: string;
+  tutorName: string;
+  subject: string;
+  when: string;
+  stars: number | null;
+  tags: string[];
+  comment: string | null;
+  url?: string;
+}): Email {
+  const stars = opts.stars ? `${"★".repeat(opts.stars)}${"☆".repeat(5 - opts.stars)} (${opts.stars} out of 5)` : null;
+  return build(opts.to, `${opts.studentName} reviewed their ${opts.subject} session`, {
+    kicker: "Review posted",
+    title: `${opts.studentName}'s review of ${opts.tutorName}`,
+    paragraphs: [
+      `${opts.when}, ${opts.subject} with ${opts.tutorName}.`,
+      ...(stars ? [`Rating: ${stars}`] : []),
+      ...(opts.tags.length ? [`Tags: ${opts.tags.join(", ")}`] : []),
+      ...(opts.comment ? [`Comment: "${opts.comment}"`] : []),
+      "It shows on the tutor's profile with your student's grade, subject and month, never their name. Contact details are removed from comments.",
+    ],
+    ...(opts.url ? { cta: { label: "See the session", url: opts.url } } : {}),
+    footer: "You're receiving this because you're the parent on file for this student on TierUp.",
+  });
+}
+
+/** The tutor replied to the learner's review. */
+export function reviewReplyEmail(opts: { to: string; tutorName: string; subject: string; reply: string; url: string }): Email {
+  return build(opts.to, `${opts.tutorName} replied to your review`, {
+    kicker: "Review reply",
+    title: `${opts.tutorName} replied to your review`,
+    paragraphs: [`About your ${opts.subject} session: "${opts.reply}"`],
+    cta: { label: "See it", url: opts.url },
   });
 }

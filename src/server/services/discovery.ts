@@ -1,6 +1,8 @@
 import "server-only";
-import type { Format, Path, TimeBlock } from "@prisma/client";
+import type { Format, TimeBlock } from "@prisma/client";
 import { db } from "@/server/db";
+import { ratedReason } from "@/lib/format";
+import { ratings } from "@/server/services/reviews";
 import { discoverableTutor, discoverableTutorSubject, effectiveFormats } from "@/server/policies/discoverability";
 import { displayName, gradeLabel } from "@/lib/names";
 import { overlap, slotText, upcomingSlots, type WeeklySlot } from "@/lib/slots";
@@ -35,16 +37,8 @@ const tutorInclude = {
   },
 } as const;
 
-/** Average stars and count per tutor, from reviews of their sessions on one path (ratings never cross paths). */
-export async function ratings(tutorIds: string[], path: Path) {
-  if (tutorIds.length === 0) return new Map<string, { avg: number; count: number }>();
-  const rows = await db.$queryRaw<{ tutorId: string; avg: number; count: bigint }[]>`
-    SELECT s."tutorId", AVG(r.stars)::float AS avg, COUNT(*) AS count
-    FROM "Review" r JOIN "TutoringSession" s ON s.id = r."sessionId"
-    WHERE s."tutorId" = ANY(${tutorIds}) AND r.happened = 'yes' AND s."path" = ${path}::"Path"
-    GROUP BY s."tutorId"`;
-  return new Map(rows.map((r) => [r.tutorId, { avg: r.avg, count: Number(r.count) }]));
-}
+/** Ratings live in reviews.ts; re-exported for the discovery callers. */
+export { ratings };
 
 async function findTutors(viewer: Viewer, subjectId?: string) {
   return db.user.findMany({
@@ -164,15 +158,9 @@ export async function tutorProfile(viewer: Viewer, tutorId: string) {
   const formats = effectiveFormats(tutor, viewer.schoolId);
   if (formats.length === 0) return null;
 
-  const [rated, sessionCount, reviews, weekly, busy] = await Promise.all([
+  const [rated, sessionCount, weekly, busy] = await Promise.all([
     ratings([tutor.id], "school"),
     db.tutoringSession.count({ where: { tutorId, path: "school", status: "completed" } }),
-    db.review.findMany({
-      where: { session: { tutorId }, happened: "yes", comment: { not: null } },
-      include: { learner: { select: { grade: true } }, session: { include: { subject: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
     weeklyAvailability(tutorId),
     busyTimes(tutorId),
   ]);
@@ -191,15 +179,6 @@ export async function tutorProfile(viewer: Viewer, tutorId: string) {
     formats,
     bio: tutor.bio,
     subjects: tutor.tutorSubjects.map((ts) => ({ id: ts.subjectId, name: ts.subject.name })),
-    reviews: reviews.map((r) => ({
-      id: r.id,
-      text: r.comment!,
-      by: [
-        r.learner.grade ? `${gradeLabel(r.learner.grade)} grader` : "Student",
-        r.session.subject.name,
-        r.createdAt.toLocaleString("en-US", { month: "short", timeZone: "America/New_York" }),
-      ].join(" · "),
-    })),
     nextOpen: next ? slotText(next.startsAt, next.slot) : null,
   };
 }
@@ -233,7 +212,8 @@ export async function matchTutors(viewer: Viewer, subjectId: string, limit = 3):
       } else {
         reasons.push(card.sameSchool ? "Same school: online via Google Meet" : "Other school: online via Google Meet");
       }
-      if (rating) reasons.push(`Rated ${rating.avg.toFixed(1)} by ${rating.count} student${rating.count === 1 ? "" : "s"}`);
+      const rated = ratedReason(rating);
+      if (rated) reasons.push(rated);
       return { ...card, score, overlapCount, reasons };
     })
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))

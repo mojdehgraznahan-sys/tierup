@@ -26,7 +26,7 @@ export type PathTutorCardData = {
   pendingTag?: string;
   /** Independent: a pink offerings tag next to "ID-verified": "Volunteer" or "Volunteer + paid". */
   offerTag?: string;
-  /** In the app: "★ 4.9 (12)" or "New tutor". Left out on the landing page's examples. */
+  /** In the app: "★ 4.9 (12)", "New · 2 ratings" or "New · no ratings yet". Left out on the landing page's examples. */
   rating?: { avg: number; count: number } | null;
   /** A short last line, e.g. "Next: Tue 7:00 PM". */
   note?: string;

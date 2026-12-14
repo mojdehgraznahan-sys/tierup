@@ -1,4 +1,5 @@
 import "server-only";
+import { emailReviewReplies } from "@/server/services/reviews";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
 import { checkInWatchdog } from "@/server/services/checkin";
@@ -272,9 +273,11 @@ export const JOBS = {
   "confirm-nudges": () => confirmNudges(),
   /** New independent-path reports go to the Trust & Safety team. */
   "safety-alerts": () => alertSafetyTeam(),
+  /** "{Tutor} replied to your review", 15 minutes after a tutor's first reply. */
+  "review-replies": () => emailReviewReplies(),
   /** Weekly (Monday morning), not part of the frequent run. */
   "teacher-digest": () => sendTeacherDigests(),
 } as const;
 
 export type JobName = keyof typeof JOBS;
-export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "meet-attendance", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts"];
+export const FREQUENT: JobName[] = ["expire-requests", "reminders", "checkin-reminders", "checkin-watchdog", "end-meetings", "report-alerts", "unread-messages", "cleanup-rate-limits", "approval-reminders", "transcripts", "session-summaries", "archive-transcripts", "expire-checkouts", "independent-meets", "meet-attendance", "auto-confirm", "payouts", "confirm-nudges", "safety-alerts", "review-replies"];

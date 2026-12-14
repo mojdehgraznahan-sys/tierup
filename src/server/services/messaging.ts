@@ -12,6 +12,8 @@ import { UserError } from "@/server/errors";
 import { hasParentConsent, MESSAGING_BEFORE_CONSENT } from "@/server/policies/rules";
 import { sessionWhen } from "@/server/services/sessions";
 import { PAYMENT_KIND, detectContactInfo, redactContactInfo } from "@/lib/moderation";
+import { reviewEditable, reviewerLabel } from "@/lib/review";
+import { toPublicReview } from "@/server/services/reviews";
 import { displayName } from "@/lib/names";
 
 const PAGE = 200;
@@ -33,7 +35,7 @@ export type MessageDTO = {
 };
 
 const threadInclude = {
-  learner: { select: { id: true, name: true, schoolId: true, timeZone: true, school: { include: { slots: true } } } },
+  learner: { select: { id: true, name: true, grade: true, schoolId: true, timeZone: true, school: { include: { slots: true } } } },
   tutor: { select: { id: true, name: true, schoolId: true, timeZone: true, tutorStatus: true } },
   subject: true,
   session: { include: { review: true, summary: true, cancelledBy: { select: { id: true, name: true } }, publicPlace: true } },
@@ -196,8 +198,20 @@ export async function threadView(viewer: Viewer, threadId: string) {
           cancelledBy: s.cancelledBy ? displayName(s.cancelledBy.name) : null,
           cancelledByMe: s.cancelledById === viewer.id,
           cancelReason: s.cancelReason,
+          /** How a review from this learner would show ("10th grader · Algebra II · Dec"): the popup's privacy note. */
+          reviewerLabel: role === "learner" ? (s.review?.reviewerLabel ?? reviewerLabel(thread.learner.grade, thread.subject.name, new Date())) : null,
+          /** The learner's "Did it happen?" answer (or "auto"), null until answered. */
+          confirmation: s.confirmation,
           review: s.review
-            ? { happened: s.review.happened, stars: s.review.stars, tags: s.review.tags, comment: s.review.comment }
+            ? {
+                ...toPublicReview(s.review, viewer.id),
+                /** A moderator hid the review or its comment (the learner and tutor still see that it exists). */
+                hidden: s.review.status === "hidden",
+                commentHidden: !!s.review.comment && s.review.commentStatus === "hidden",
+                editable: role === "learner" && reviewEditable(s.review.createdAt),
+                /** The learner's own comment as posted (even if a moderator hid it), to start the edit form from. */
+                commentForEdit: role === "learner" ? s.review.comment : null,
+              }
             : null,
           independent: paid,
         }

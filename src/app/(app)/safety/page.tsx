@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ReportedReview } from "@/components/moderation/reported-review";
 import Link from "next/link";
 import { ActionButton } from "@/components/staff/action-button";
 import { PartialRefund } from "@/components/safety/partial-refund";
@@ -19,6 +20,7 @@ import {
   closeDirectCaseAction,
   refundFeeAction,
   removeInstructionsAction,
+  moderateReviewAction,
   unhideProfileAction,
   unpauseAction,
   verifyIdAction,
@@ -200,6 +202,7 @@ function Reports({ reports }: { reports: Awaited<ReturnType<typeof safetyReports
             {r.reason}
           </span>
           {r.message && <blockquote className="m-0 border-l-2 border-accent-2-300 pl-3 text-[13px]">&ldquo;{r.message}&rdquo;</blockquote>}
+          {r.review && <ReportedReview review={r.review} act={(a) => moderateReviewAction.bind(null, r.id, a)} />}
           <div className="flex flex-wrap items-center gap-2">
             {r.status === "new" && (
               <>

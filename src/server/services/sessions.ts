@@ -82,7 +82,7 @@ export async function upcomingForLearner(learnerId: string, path: Path) {
 /** Learner's sessions on one path that have ended but haven't been marked complete yet ("How did it go?"). */
 export async function awaitingReview(learnerId: string, path: Path, now = new Date()) {
   const sessions = await db.tutoringSession.findMany({
-    where: { learnerId, path, status: "confirmed", startsAt: { lt: now }, review: { is: null } },
+    where: { learnerId, path, status: "confirmed", startsAt: { lt: now }, confirmation: null },
     include: { tutor: { select: { name: true } }, subject: true, learner: { select: { timeZone: true, school: { include: { slots: true } } } } },
     orderBy: { startsAt: "desc" },
     take: 5,

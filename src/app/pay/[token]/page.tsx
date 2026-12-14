@@ -77,6 +77,25 @@ export default async function ParentPayPage({ params, searchParams }: Props) {
             </a>
           </Card>
         )}
+        {v.review && (
+          <Card className="gap-1.5 p-5">
+            <span className="kicker">{v.learnerName}&apos;s review of this session</span>
+            {v.review.stars ? (
+              <span role="img" aria-label={`${v.review.stars} out of 5 stars`} className="tracking-[2px] text-accent-700">
+                {"★".repeat(v.review.stars)}
+                {"☆".repeat(5 - v.review.stars)}
+              </span>
+            ) : (
+              <span className="muted text-xs">Comment only</span>
+            )}
+            {v.review.tags.length > 0 && <span className="muted text-xs">{v.review.tags.join(" · ")}</span>}
+            {v.review.comment && <span className="text-sm">&ldquo;{v.review.comment}&rdquo;</span>}
+            <span className="muted text-xs">
+              Shown on {v.tutorName}&apos;s profile as &ldquo;{v.review.reviewerLabel}&rdquo;, never by name.
+              {v.review.hidden ? " TierUp's safety team hid part of it." : ""}
+            </span>
+          </Card>
+        )}
         <CheckoutSummary v={v} />
         {instructions && (
           <Card blueprint className="gap-2 p-5">

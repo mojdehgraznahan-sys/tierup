@@ -84,3 +84,8 @@ export async function removeSlotAction(slotId: string) {
 export async function setTutorCapAction(tutorId: string, cap: number) {
   return run((s) => ss.setTutorCap(s, tutorId, cap));
 }
+
+/** A reported school review: hide the comment, the review or the reply, or restore it. */
+export async function moderateReviewAction(id: string, action: Parameters<typeof m.moderateReportedReview>[2]) {
+  return run((s) => m.moderateReportedReview(s, id, action));
+}

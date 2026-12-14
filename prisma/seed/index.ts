@@ -19,6 +19,7 @@ const SPACES = ["Library", "Learning commons", "Room 204 (Math)", "Room 112 (Sci
 import { slotInstant, weekStart } from "../../src/lib/time";
 import { windowsFromBlocks } from "../../src/lib/windows";
 import { profileCompleteness } from "../../src/lib/tutor-profile";
+import { reviewerLabel } from "../../src/lib/review";
 import { encrypt } from "../../src/server/crypto";
 
 // Refuse to wipe anything but a local database.
@@ -36,6 +37,18 @@ if (!["localhost", "127.0.0.1", "::1"].includes(host) && process.env.ALLOW_DEMO_
 }
 
 const db = new PrismaClient();
+
+/** A review of a session that happened (handoff v3: the outcome is on the session; Review holds only reviews). */
+async function seedReview(sessionId: string, r: { stars?: number | null; tags?: string[]; comment?: string | null }) {
+  const s = await db.tutoringSession.findUniqueOrThrow({ where: { id: sessionId }, include: { learner: true, subject: true } });
+  const at = new Date(s.startsAt.getTime() + s.durationMin * 60000);
+  await db.review.create({
+    data: {
+      sessionId, learnerId: s.learnerId, tutorId: s.tutorId, path: s.path, stars: r.stars ?? null, tags: r.tags ?? [], comment: r.comment ?? null,
+      reviewerLabel: reviewerLabel(s.learner.grade, s.subject.name, at), createdAt: at,
+    },
+  });
+}
 const DAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5 } as const;
 const TIME = { "7:30": 450, "12:10": 730, "3:30": 930, "4:30": 990, "7:00": 1140 } as const;
 type SlotKey = `${keyof typeof DAY}-${keyof typeof TIME}`;
@@ -382,7 +395,7 @@ async function main() {
     status?: "confirmed" | "completed";
     confirmed?: boolean;
     messages?: [from: string, body: string][];
-    review?: { stars: number; tags: string[]; comment?: string };
+    review?: { stars?: number | null; tags?: string[]; comment?: string | null };
     hours?: "logged" | "approved" | "rejected";
     reviewer?: string;
   }) {
@@ -410,11 +423,11 @@ async function main() {
         locationKind: "school_space",
         status: opts.status ?? "confirmed",
         learnerConfirmedAt: opts.confirmed ? new Date(opts.startsAt.getTime() + durationMin * 60000) : null,
+        confirmation: opts.confirmed ? "happened" : null,
+        confirmedAt: opts.confirmed ? new Date(opts.startsAt.getTime() + durationMin * 60000) : null,
       },
     });
-    if (opts.review) {
-      await db.review.create({ data: { sessionId: s.id, learnerId: U(opts.learner), ...opts.review } });
-    }
+    if (opts.review) await seedReview(s.id, opts.review);
     if (opts.hours) {
       const reviewed = opts.hours !== "logged";
       await db.hourLog.create({
@@ -447,11 +460,18 @@ async function main() {
     messages: [["lena", "Bring your last quiz and we'll go through it."]],
   });
 
-  // Maya's history: 15 approved sessions (14.5 h) with 12 reviews averaging 4.9.
+  // Maya's history: 15 approved sessions (14.5 h). Reviews as in the prototype: 11×5★ and 1×4★ (4.9 from 12
+  // ratings), plus a comment-only and a tags-only review that show on the profile but don't count.
   const learnersCycle = ["jordan", "casey", "riley", "samw", "alex"];
-  const reviewTexts = [
-    "Finally get factoring. She used my actual homework.",
-    "Patient and on time every session.",
+  const mayaReviews: { stars?: number | null; tags?: string[]; comment?: string | null }[] = [
+    { stars: 5, tags: ["Explained clearly"], comment: "Finally get factoring. She used my actual homework." },
+    { stars: 5, tags: ["On time", "Prepared"] },
+    { stars: null, comment: "Patient and on time every session." },
+    { stars: 4, tags: ["Patient"], comment: "Good, but we ran out of time on the last problem set." },
+    { stars: 5 }, { stars: 5, tags: ["Explained clearly"] }, { stars: 5 }, { stars: 5, tags: ["Patient"] },
+    { stars: 5, comment: "Walked me through every step of the quiz review." }, { stars: 5 }, { stars: 5, tags: ["Prepared"] }, { stars: 5 },
+    { stars: 5, tags: ["On time"] },
+    { stars: null, tags: ["Explained clearly", "Patient"] },
   ];
   for (let i = 0; i < 15; i++) {
     const durationMin = i < 2 ? 45 : 60;
@@ -459,7 +479,7 @@ async function main() {
       learner: learnersCycle[i % learnersCycle.length], tutor: "maya", subject: i % 3 === 0 ? "Precalculus" : "Algebra II",
       startsAt: at(-3 - Math.floor(i / 3), (["Mon-3:30", "Tue-3:30", "Thu-12:10"] as SlotKey[])[i % 3]),
       durationMin, status: "completed", confirmed: true, hours: "approved",
-      review: i < 12 ? { stars: i === 5 ? 4 : 5, tags: ["Explained clearly", "Patient"], comment: reviewTexts[i] } : undefined,
+      review: mayaReviews[i],
     });
   }
   // Maya's "Completed sessions" card: one unlogged, two waiting for sign-off.
@@ -471,15 +491,23 @@ async function main() {
   await session({ learner: "riley", tutor: "dev", subject: "Calculus", startsAt: at(-1, "Wed-7:00"), durationMin: 60, status: "completed", confirmed: false, hours: "logged" });
   await session({ learner: "samw", tutor: "lena", subject: "Algebra II", startsAt: at(-1, "Fri-12:10"), status: "completed", confirmed: true, hours: "logged" });
   await session({ learner: "alex", tutor: "priya", subject: "Biology", startsAt: at(-1, "Thu-12:10"), status: "completed", confirmed: true, hours: "logged" });
-  for (const [tutor, subject, stars] of [
-    ["dev", "Calculus", 5], ["dev", "Calculus", 4], ["dev", "Algebra II", 5],
-    ["lena", "Algebra II", 5], ["lena", "Algebra II", 5],
-    ["priya", "Biology", 5], ["priya", "Spanish", 4], ["priya", "Biology", 5],
-  ] as const) {
-    await session({
-      learner: "jordan", tutor, subject, startsAt: at(-6, "Wed-7:00"), status: "completed",
-      confirmed: true, hours: "approved", reviewer: tutor === "priya" ? "duarte" : "kim", review: { stars, tags: ["On time"] },
-    });
+  // Rating spreads from the prototype: Dev 6×5★ 2×4★, Lena 6×5★, Priya 8×5★ 2×4★ (with a comment-only review).
+  const schoolHistory: [tutor: string, subject: string, reviews: { stars?: number | null; tags?: string[]; comment?: string | null }[]][] = [
+    ["dev", "Calculus", [{ stars: 5, tags: ["Prepared"], comment: "Saved me before my calc quiz." }, { stars: 4 }, { stars: 5 }, { stars: 5, tags: ["On time"] }, { stars: 4 }, { stars: 5 }, { stars: 5 }, { stars: 5 }]],
+    ["lena", "Algebra II", [{ stars: 5, tags: ["Explained clearly", "Patient"], comment: "Stoichiometry finally makes sense." }, { stars: 5 }, { stars: 5, tags: ["On time"] }, { stars: 5 }, { stars: 5 }, { stars: 5 }]],
+    ["priya", "Biology", [
+      { stars: 5, tags: ["Prepared"], comment: "Quizzed me on everything before the bio test." }, { stars: null, comment: "Really helpful with my Spanish essay." },
+      { stars: 5 }, { stars: 4 }, { stars: 5 }, { stars: 5, tags: ["On time"] }, { stars: 5 }, { stars: 4 }, { stars: 5 }, { stars: 5 }, { stars: 5 },
+    ]],
+  ];
+  for (const [tutor, subject, reviews] of schoolHistory) {
+    for (const [i, review] of reviews.entries()) {
+      await session({
+        learner: learnersCycle[i % learnersCycle.length], tutor, subject: subject === "Biology" && i === 1 ? "Spanish" : subject,
+        startsAt: at(-6 - Math.floor(i / 3), (["Mon-12:10", "Wed-7:00", "Fri-3:30"] as SlotKey[])[i % 3]), status: "completed",
+        confirmed: true, hours: "approved", reviewer: tutor === "priya" ? "duarte" : "kim", review,
+      });
+    }
   }
 
   // ── Help requests ──
@@ -572,7 +600,7 @@ async function main() {
         },
       });
     }
-    await db.review.create({ data: { sessionId: disputed.id, learnerId: taylor, happened: "cut_short", stars: 2, comment: "We only covered 15 minutes, then the tutor left." } });
+    await db.tutoringSession.update({ where: { id: disputed.id }, data: { confirmationNote: "We only covered 15 minutes, then the tutor left." } });
     await db.report.create({
       data: { automatic: true, reporterId: taylor, againstUserId: arun, sessionId: disputed.id, threadId: disputed.threadId, path: "independent", reason: "Learner reported a problem with a paid session (refund review): We only covered 15 minutes, then the tutor left." },
     });
@@ -598,7 +626,7 @@ async function main() {
         },
       });
       if (confirmed) {
-        await db.review.create({ data: { sessionId: session.id, learnerId: taylor, happened: "yes", stars: 5, comment: confirmed && durationMin === 60 ? "Rosa made me actually talk in Spanish. So helpful." : null } });
+        await seedReview(session.id, { stars: 5, comment: durationMin === 60 ? "Rosa made me actually talk in Spanish. So helpful." : null });
         await db.volunteerHourEntry.create({
           data: { tutorId: rosa, sessionId: session.id, minutes: durationMin, source: "learner_confirmed", confirmedAt: new Date(startsAt.getTime() + durationMin * 60000) },
         });
@@ -609,6 +637,42 @@ async function main() {
     await free(new Date(now.getTime() - 20 * HOUR), 60, null);
     // Upcoming, on a later evening this week (Taylor's one free session at a time).
     await free(slotInstant(weekOffset(1), DAY.Mon, 19 * 60), 60, null);
+  }
+
+  // ── Older independent history with reviews, the prototype's rating spreads: Arun 11×5★ 3×4★, Rosa 8×5★ 1×4★ (with
+  // the two above), Theo 7×5★. Months back, so this month's earnings and logs don't change. Arun and Theo: paid
+  // directly between families; Rosa: volunteer (in her log).
+  {
+    const DAYMS = 86400000;
+    const history: [tutor: string, subject: string, kind: "direct" | "volunteer", reviews: { stars?: number | null; tags?: string[]; comment?: string | null }[]][] = [
+      ["arun", "Calculus", "direct", [
+        { stars: 5, tags: ["Explained clearly"], comment: "Explained it better than my textbook. Worth it." }, { stars: 4, tags: ["On time"], comment: "Met at the library, super focused hour." },
+        ...Array.from({ length: 10 }, (_, i) => ({ stars: 5, tags: i % 3 === 0 ? ["Prepared"] : [] })), { stars: 4 }, { stars: 4 },
+      ]],
+      ["rosa", "Spanish", "volunteer", [{ stars: 5, tags: ["Patient"], comment: "We only spoke Spanish the whole hour. So helpful." }, ...Array.from({ length: 5 }, () => ({ stars: 5 })), { stars: 4 }]],
+      ["theo", "Chemistry", "direct", [{ stars: 5, tags: ["Explained clearly", "Prepared"] }, ...Array.from({ length: 6 }, () => ({ stars: 5 }))]],
+    ];
+    for (const [tutorKey, subject, kind, reviews] of history) {
+      for (const [i, review] of reviews.entries()) {
+        const learnerId = U(i % 2 ? "alex" : "taylorw");
+        const startsAt = new Date(now.getTime() - (40 + i * 7) * DAYMS);
+        const thread = await db.thread.create({ data: { learnerId, tutorId: U(tutorKey), subjectId: subj(subject), path: "independent" } });
+        const done = new Date(startsAt.getTime() + 60 * 60000);
+        const s = await db.tutoringSession.create({
+          data: {
+            threadId: thread.id, learnerId, tutorId: U(tutorKey), subjectId: subj(subject), path: "independent", format: "online", locationKind: "online",
+            startsAt, durationMin: 60, status: "completed", meetUrl: fakeMeet(), confirmation: "happened", confirmedAt: done, learnerConfirmedAt: done,
+            ...(kind === "volunteer"
+              ? { sessionType: "volunteer" as const, paymentStatus: "none" as const }
+              : { sessionType: "paid" as const, payMethod: "direct" as const, paymentStatus: "none" as const, rateCentsAtBooking: 2000, priceCents: 2000, directAckAt: startsAt, directAckBy: "parent" }),
+          },
+        });
+        await seedReview(s.id, review);
+        if (kind === "volunteer") {
+          await db.volunteerHourEntry.create({ data: { tutorId: U(tutorKey), sessionId: s.id, minutes: 60, source: "learner_confirmed", confirmedAt: done } });
+        }
+      }
+    }
   }
 
   // Background jobs shouldn't send emails about demo history on their first run.

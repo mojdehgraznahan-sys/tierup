@@ -22,7 +22,7 @@ export async function archiveOldTranscripts(now = new Date()) {
       subject: { select: { name: true } },
       learner: { select: { id: true, name: true, grade: true, schoolId: true } },
       tutor: { select: { id: true, name: true, grade: true } },
-      review: { select: { stars: true, happened: true } },
+      review: { select: { stars: true } },
       summary: { select: { topics: true, nextSteps: true } },
     },
     take: PER_RUN,
@@ -50,7 +50,7 @@ export async function archiveOldTranscripts(now = new Date()) {
           learner: { code: pseudonym(s.learner.id, salt), grade: s.learner.grade },
           tutor: { code: pseudonym(s.tutor.id, salt), grade: s.tutor.grade },
           rating: s.review?.stars ?? null,
-          happened: s.review?.happened ?? null,
+          happened: s.confirmation,
           summary: s.summary ? { topics: s.summary.topics.map((t) => redact(t, people)), nextSteps: s.summary.nextSteps.map((t) => redact(t, people)) } : null,
           lines: s.transcript.map((l) => ({ speaker: l.speaker, offsetSec: Math.round((l.at.getTime() - s.startsAt.getTime()) / 1000), text: redact(l.text, people) })),
         });

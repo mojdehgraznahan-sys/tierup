@@ -215,4 +215,74 @@ All of these go in a new `src/server/services/reviews.ts`; the pure parts go in 
     `design_handoff_tierup/2026-12-13/`.
 
 ## 6. Progress
-- 2026-12-13: v3 reviewed; Part A already built. This plan written, and all ten questions answered (§5). **Next: R1.**
+- 2026-12-13: v3 reviewed; Part A already built. This plan written, and all ten questions answered (§5).
+- 2026-12-13: **R1 done (not committed).**
+  - **Schema:** migration `20261213200000_reviews_v3` (§1 steps 1–5, with the CHECKs). Also adds
+    `TutoringSession.confirmationNote`, which holds what a learner writes with "No-show" or "Problem". Reviews no
+    longer hold it, and the Trust & Safety queue reads it from here. It also adds `Review.replyEmailedAt`.
+    `ReviewVisibility` (visible / hidden) is shared by the review, its comment and its reply.
+  - **Services:** `src/server/services/reviews.ts`, with every §2 rule. `lifecycle.confirmSession()` replaces
+    `completeAndReview()`. Its input is `{ outcome: happened | no_show | problem, stars?, tags?, comment?, note? }`.
+  - **The filter:** `src/lib/moderation.ts` now also removes links and street addresses. That's shared, so chat and
+    help requests get it too. It also adds the detection kinds "link" and "street address", so profile text with
+    a link is refused.
+  - **Emails and moderation:** the parent's copy of the review, and the "replied to your review" job
+    (`review-replies`, 15 minutes). Hide comment / Hide review / Hide reply / Restore are in the staff and
+    Trust & Safety Reports tabs (`src/components/moderation/reported-review.tsx`).
+  - **Tests:** `tests/integration/reviews.test.ts` (30) and `reviews-migration.test.ts`. The migration test builds
+    a database at the schema just before v3, plants old rows and runs the SQL.
+  - **UI, the minimum for R1:** the popup sends the new outcome, and stars are now optional. The comment box
+    becomes "What happened?" for No-show and Problem. The full popup is R2.
+  - **Checks:** tsc and eslint clean; 480 vitest tests pass. Playwright: 51 of 52 on a warm run. The failure is
+    `flows.spec` "school: keyboard-only booking", which needs an open school slot in the current week, so it
+    fails on weekends. It isn't related to reviews.
+  - **Checked in a browser** with seeded users: a comment with a phone number shows "[removed]" on the session
+    panel. The staff Reports tab shows the original and the hide actions. Trust & Safety doesn't see it.
+  - **Not done yet:** the reply and "Accepted" aren't shown on the session panel yet (R2), and the tutor has no
+    UI to accept or reply (R3). There are no server actions for edit, delete, accept, reply or report yet; they
+    come with their UI in R2 and R3.
+  - **Next: R2.**
+- 2026-12-13: **R2 done (not committed).**
+  - **The popup** (`review-button.tsx`) has the outcome, then, only with "It happened":
+    - the stars, as a radiogroup with roving focus (arrows, Home and End), labels like "4 stars: Great", the word
+      for the level, and Clear or clicking the chosen star again;
+    - the tags, as `aria-pressed` toggles;
+    - the comment, up to 500, with a live counter;
+    - the privacy note with the real label, which comes from the session panel's `reviewerLabel`.
+  - **The button label** is "Confirm & post review", "Confirm without a review" or "Submit report".
+  - **Phones (3b):** under 640px, `.dialog-sheet` makes it a bottom sheet with 52px stars, "Post review" and
+    "Skip, just confirm".
+  - **The session panel's "Your review":** stars or "Comment only", tags, the comment, "✓ Accepted by", the
+    reply, and "Edit review" for 7 days (`EditReviewButton`, with Delete). The server actions are
+    `editReviewAction` and `deleteReviewAction`.
+  - **Editing** the shown (redacted) comment unchanged keeps the moderators' original. A comment a moderator hid
+    still opens in the learner's edit form.
+  - **The "How did it go?" email** now has a line about the optional review (Q4).
+  - **Tests:** `tests/e2e/review-popup.spec.ts`, desktop and 375px, with axe. The e2e confirm helpers now use
+    the new labels. The differences from the prototype are in QA.md › Reviews.
+  - **Next: R3.**
+- 2026-12-13: **R3 done (not committed). Ratings and reviews are built.**
+  - **The profile's "Ratings & reviews"** (`ratings-reviews.tsx`, anchor `#reviews`):
+    - the average and the 5★–1★ bars, from 3 ratings;
+    - "{n} ratings · {m} comments";
+    - cards newest first, 3 at a time, then "Show all {n} reviews" (paged with `moreReviewsAction`) and
+      "Show fewer";
+    - "Report review", "Your review · {age}", "✓ Accepted by" and the reply;
+    - the empty state and the footer note.
+  - **`profilePageData`** returns `reviews: { stats, list, nextCursor }`. The booking gates (`tutorProfile`,
+    `independentProfile`) no longer load reviews.
+  - **Cards and Match me:** `ratingText()` shows "★ 4.8 (13)", "New · 2 ratings" or "New · no ratings yet".
+    `ratedReason()` gives "Rated 4.8 by 13 students", from 3 ratings.
+  - **Dashboards, both paths:**
+    - `ProfileLinks` has the "★ 4.9 · 12 ratings" button.
+    - `TutorReviews` / `ReviewRespond` list the newest reviews with Accept, Reply (edit, delete) and Report.
+    - The actions are in `src/app/(app)/review-actions.ts`.
+  - **The parent's page:** `checkoutView({ payToken })` includes the child's review, and `/pay/<token>` shows it.
+  - **Seed:** the prototype's spreads. Maya has 11×5★ and 1×4★, plus a comment-only and a tags-only review.
+    Dev, Lena, Priya, Arun, Rosa and Theo match the prototype's `dist`, with history months back.
+  - **Tests:** `tests/e2e/reviews.spec.ts` (8 flows), `tests/unit/review.test.ts`, and the parent's page in
+    `reviews.test.ts`. The differences from the prototype are in QA.md › Reviews.
+  - **Checks:** tsc and eslint clean; 488 vitest tests pass. Playwright: everything passes except
+    `flows.spec` "school: keyboard-only booking", which fails on weekends (no open school slot this week).
+  - **Before production:** the migration `20261213200000_reviews_v3` runs on deploy. It redacts existing comments
+    and opens reports for them, so expect a few automatic reports in the staff and Trust & Safety queues.

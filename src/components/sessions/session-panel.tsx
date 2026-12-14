@@ -1,7 +1,7 @@
 import { ReportButton } from "@/components/discovery/report-button";
 import { CancelSessionButton } from "@/components/sessions/cancel-session-button";
 import { CheckInBox } from "@/components/sessions/check-in-box";
-import { ReviewButton } from "@/components/sessions/review-button";
+import { EditReviewButton, ReviewButton } from "@/components/sessions/review-button";
 import { TutorNotes } from "@/components/sessions/tutor-notes";
 import { TutorWrapUpButton } from "@/components/sessions/tutor-wrap-up-button";
 import { MicRecorder } from "@/components/sessions/mic-recorder";
@@ -77,12 +77,13 @@ export function SessionPanel({ view, openWrapUp = false }: { view: View; openWra
           )}
           {s.format === "online" && s.meetUrl && s.status === "confirmed" && <MeetBox url={s.meetUrl} startsAt={s.startsAt} durationMin={s.durationMin} />}
           {s.format === "in_person" && <PlaceBox view={view} session={s} />}
-          {s.status === "confirmed" && s.started && !s.review && (
+          {s.status === "confirmed" && s.started && !s.confirmation && (
             view.role === "learner" ? (
               <ReviewButton
                 sessionId={s.id}
                 subjectName={view.subject.name}
                 tutorName={view.tutor.name}
+                reviewerLabel={s.reviewerLabel ?? ""}
                 defaultOpen={openWrapUp}
                 independent={!!s.independent}
                 volunteer={!!s.independent?.volunteer}
@@ -286,7 +287,7 @@ function SummaryCard({ summary, staff }: { summary: { topics: string[]; nextStep
   );
 }
 
-const HAPPENED_LABEL = { yes: "It happened", cut_short: "Problem reported", no_show: "No-show reported" } as const;
+const OUTCOME_LABEL = { happened: "It happened", problem: "Problem reported", no_show: "No-show reported", auto: "Confirmed automatically" } as const;
 
 /** Read-only wrap-up: cancellation, the learner's review, the tutor's wrap-up and notes. */
 function Outcome({ view, session: s }: { view: View; session: NonNullable<View["session"]> }) {
@@ -299,15 +300,44 @@ function Outcome({ view, session: s }: { view: View; session: NonNullable<View["
           {s.cancelReason ? `: "${s.cancelReason}"` : "."}
         </p>
       )}
-      {s.review && (
+      {s.confirmation && (
         <Card className="gap-1 p-3">
-          <span className="card-meta">{role === "learner" ? "Your review" : "Learner's review"}</span>
+          <span className="card-meta">{role === "learner" ? "Your review" : role === "tutor" ? "The learner's review" : "Learner's review"}</span>
           <span className="text-sm">
-            {s.review.stars ? `${"★".repeat(s.review.stars)}${"☆".repeat(5 - s.review.stars)} · ` : ""}
-            {HAPPENED_LABEL[s.review.happened]}
+            {OUTCOME_LABEL[s.confirmation]}
+            {s.confirmation === "happened" && !s.review ? " · no review" : ""}
           </span>
-          {s.review.tags.length > 0 && <span className="muted text-xs">{s.review.tags.join(" · ")}</span>}
-          {s.review.comment && <span className="text-[13px]">&ldquo;{s.review.comment}&rdquo;</span>}
+          {s.review && (
+            <>
+              {s.review.stars ? (
+                <span role="img" aria-label={`${s.review.stars} out of 5 stars`} className="text-sm text-accent-700">
+                  {"★".repeat(s.review.stars)}
+                  {"☆".repeat(5 - s.review.stars)}
+                </span>
+              ) : (
+                <span className="muted text-xs">Comment only</span>
+              )}
+              {s.review.tags.length > 0 && <span className="muted text-xs">{s.review.tags.join(" · ")}</span>}
+              {s.review.comment && <span className="text-[13px]">&ldquo;{s.review.comment}&rdquo;</span>}
+              {s.review.hidden && <span className="muted text-xs">Hidden from the profile by a moderator.</span>}
+              {s.review.commentHidden && !s.review.hidden && <span className="muted text-xs">The comment was hidden by a moderator.</span>}
+              {s.review.accepted && <span className="text-xs text-accent-2-700">✓ Accepted by {view.tutor.name}</span>}
+              {s.review.reply && (
+                <span className="border-l-2 border-divider pl-2 text-[13px]">
+                  <span className="muted block text-xs">Reply from {view.tutor.name}</span>
+                  {s.review.reply}
+                </span>
+              )}
+              {role === "learner" && s.review.editable && (
+                <EditReviewButton
+                  reviewId={s.review.id}
+                  tutorName={view.tutor.name}
+                  reviewerLabel={s.reviewerLabel ?? ""}
+                  initial={{ stars: s.review.stars, tags: s.review.tags, comment: s.review.commentForEdit }}
+                />
+              )}
+            </>
+          )}
         </Card>
       )}
       {role !== "learner" && s.tutorWrappedUp && (

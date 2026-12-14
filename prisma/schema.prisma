@@ -187,10 +187,10 @@ enum SessionSource {
   match
 }
 
-enum Happened {
-  yes
-  no_show
-  cut_short
+/// Reviews, their comments and tutor replies: moderators can hide each and restore it.
+enum ReviewVisibility {
+  visible
+  hidden
 }
 
 enum HourStatus {
@@ -367,6 +367,7 @@ model User {
   cancelledSessions TutoringSession[] @relation("CancelledSessions")
   attendance        MeetAttendance[]
   reviews           Review[]
+  reviewsReceived   Review[]          @relation("TutorReviews")
   hourLogs          HourLog[]         @relation("TutorHours")
   reviewedHours     HourLog[]         @relation("HourReviewer")
   reportsFiled      Report[]          @relation("Reporter")
@@ -865,8 +866,11 @@ model TutoringSession {
   refundedCents      Int                  @default(0)
   /// "Did it happen?" nudges sent to the learner (at the end, then 24 h later).
   confirmNudges      Int                  @default(0)
+  /// The learner's "Did the session happen?" answer (both paths), or "auto" from the job. Null until answered.
   confirmation       SessionConfirmation?
   confirmedAt        DateTime?
+  /// What the learner wrote with "No-show" or "Problem" (staff and Trust & Safety only).
+  confirmationNote   String?
   payoutId           String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
@@ -904,19 +908,45 @@ model MeetAttendance {
   @@index([sessionId])
 }
 
+/// A learner's review of a session that happened (handoff v3, SPEC_REVIEWS). Only real reviews: at least one
+/// of stars, comment or tags (a CHECK in the migration). The "did it happen?" answer is
+/// TutoringSession.confirmation. The learner id is for moderation only and never leaves the server publicly.
 model Review {
-  id        String   @id @default(cuid())
-  sessionId String   @unique
-  learnerId String
-  /// 1–5; null when the session didn't happen (no-show).
-  stars     Int?
-  tags      String[] @default([])
-  comment   String?
-  happened  Happened @default(yes)
-  createdAt DateTime @default(now())
+  id              String           @id @default(cuid())
+  sessionId       String           @unique
+  learnerId       String
+  /// Copied from the session: profile queries and stats, and the path keeps school and independent apart.
+  tutorId         String
+  path            Path
+  /// 1–5, or null for a comment-only or tags-only review (which doesn't count toward the average).
+  stars           Int?
+  tags            String[]         @default([])
+  /// What's shown: personal details replaced by "[removed]". At most 500 characters.
+  comment         String?
+  /// The comment as typed, when something was removed (moderators only).
+  commentOriginal String?
+  commentStatus   ReviewVisibility @default(visible)
+  status          ReviewVisibility @default(visible)
+  /// "10th grader · Algebra II · Oct", fixed when posted. Never the learner's name.
+  reviewerLabel   String
+  /// The tutor's "Accepted" (can't be undone).
+  acceptedAt      DateTime?
+  /// The tutor's one public reply (redacted like the comment), editable.
+  reply           String?
+  replyOriginal   String?
+  replyAt         DateTime?
+  replyStatus     ReviewVisibility @default(visible)
+  /// The learner's "{Tutor} replied to your review" email (once, 15 minutes after the first reply, like unread chats).
+  replyEmailedAt  DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   session TutoringSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   learner User            @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  tutor   User            @relation("TutorReviews", fields: [tutorId], references: [id], onDelete: Cascade)
+  reports Report[]
+
+  @@index([tutorId, path, createdAt])
 }
 
 /// AI summary of a session, written from the tutor's notes and the chat. Learner, tutor and
@@ -1071,6 +1101,8 @@ model Report {
   sessionId       String?
   threadId        String?
   messageId       String?
+  /// A report about a review (made by a person, or by the comment filter).
+  reviewId        String?
   reason          String
   /// True when raised by the automatic contact-info filter rather than a person.
   automatic       Boolean      @default(false)
@@ -1091,6 +1123,7 @@ model Report {
   session     TutoringSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   thread      Thread?          @relation(fields: [threadId], references: [id], onDelete: SetNull)
   message     Message?         @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  review      Review?          @relation(fields: [reviewId], references: [id], onDelete: SetNull)
 
   @@index([status])
 }

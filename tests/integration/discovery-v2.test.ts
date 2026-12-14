@@ -189,7 +189,7 @@ describe("ratings never cross paths", () => {
     const s = await db.tutoringSession.create({
       data: { threadId: thread.id, learnerId: learner.id, tutorId: tutor.id, subjectId: w.algebra.id, path: "school", format: "in_person", startsAt: new Date(Date.now() - 86400000), status: "completed" },
     });
-    await db.review.create({ data: { sessionId: s.id, learnerId: learner.id, stars: 5 } });
+    await db.review.create({ data: { sessionId: s.id, learnerId: learner.id, tutorId: tutor.id, path: "school", reviewerLabel: "10th grader · Algebra II · Oct", stars: 5 } });
 
     expect((await profilePageData(tutor.id, "school"))!.rating).toEqual({ avg: 5, count: 1 });
     expect((await profilePageData(tutor.id, "independent"))!.rating).toBeNull();

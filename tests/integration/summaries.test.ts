@@ -12,7 +12,7 @@ import { FakeMeetProvider } from "@/server/integrations/meet/fake";
 import { setSummarizer, type Summarizer } from "@/server/integrations/summarizer";
 import { FakeSummarizer } from "@/server/integrations/summarizer/fake";
 import { createBooking } from "@/server/services/booking";
-import { completeAndReview, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
+import { confirmSession, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
 import { sessionsToSummarize, summarizeSession, summarizeSessions } from "@/server/services/summaries";
 import { db, makeLearner, makeSchool, makeSubjects, makeTutor, resetDb } from "./helpers";
 
@@ -54,7 +54,7 @@ describe("which sessions get a summary", () => {
   it("waits for the tutor's wrap-up, or a day after a learner-confirmed session", async () => {
     const w = await bookedWorld();
     expect(await sessionsToSummarize(DURING)).toEqual([]);
-    await completeAndReview(w.learner.id, w.sessionId, { happened: "yes", stars: 5 }, AFTER);
+    await confirmSession(w.learner.id, w.sessionId, { outcome: "happened", stars: 5 }, AFTER);
     expect(await sessionsToSummarize(AFTER)).toEqual([]); // the tutor may still add notes
     expect(await sessionsToSummarize(NEXT_DAY)).toEqual([w.sessionId]);
 
@@ -69,13 +69,13 @@ describe("which sessions get a summary", () => {
 
     await resetDb();
     const d = await bookedWorld();
-    await completeAndReview(d.learner.id, d.sessionId, { happened: "yes", stars: 4 }, AFTER);
+    await confirmSession(d.learner.id, d.sessionId, { outcome: "happened", stars: 4 }, AFTER);
     await tutorWrapUp(d.tutor.id, d.sessionId, { learnerShowedUp: false }, AFTER);
     expect(await sessionsToSummarize(NEXT_DAY)).toEqual([]);
 
     await resetDb();
     const t = await bookedWorld();
-    await completeAndReview(t.learner.id, t.sessionId, { happened: "no_show" }, AFTER);
+    await confirmSession(t.learner.id, t.sessionId, { outcome: "no_show" }, AFTER);
     expect(await sessionsToSummarize(NEXT_DAY)).toEqual([]);
   });
 });

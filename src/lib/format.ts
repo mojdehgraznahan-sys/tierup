@@ -1,8 +1,19 @@
+import { MIN_RATINGS } from "@/lib/review";
 import type { Format } from "@prisma/client";
 
-/** "★ 4.9 (12)" or "New tutor". */
-export function ratingText(rating: { avg: number; count: number } | null): string {
-  return rating && rating.count > 0 ? `★ ${rating.avg.toFixed(1)} (${rating.count})` : "New tutor";
+/**
+ * Cards and the profile tag (SPEC_REVIEWS §3): "★ 4.8 (13)" once there are MIN_RATINGS star ratings (decision Q3),
+ * "New · 2 ratings" before that, or "New · no ratings yet".
+ */
+export function ratingText(rating: { avg: number; count: number } | null | undefined): string {
+  const count = rating?.count ?? 0;
+  if (rating && count >= MIN_RATINGS) return `★ ${rating.avg.toFixed(1)} (${count})`;
+  return count ? `New · ${count} rating${count === 1 ? "" : "s"}` : "New · no ratings yet";
+}
+
+/** Match me's reason: "Rated 4.8 by 13 students", only once the average is shown. */
+export function ratedReason(rating: { avg: number; count: number } | null | undefined): string | null {
+  return rating && rating.count >= MIN_RATINGS ? `Rated ${rating.avg.toFixed(1)} by ${rating.count} students` : null;
 }
 
 /** "2m ago", "1h ago", "3d ago". */

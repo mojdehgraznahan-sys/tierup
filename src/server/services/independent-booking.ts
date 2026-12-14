@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Format, Prisma } from "@prisma/client";
 import { db } from "@/server/db";
+import { ratedReason } from "@/lib/format";
 import { UserError } from "@/server/errors";
 import { sendEmailSafely } from "@/server/email/send";
 import { parentPaymentEmail, parentVolunteerBookingEmail } from "@/server/email/templates";
@@ -12,7 +13,7 @@ import { BookingNotOffered, MAX_UPCOMING_FREE_SESSIONS, SESSION_LENGTHS, anyBook
 import { stripeConnectEnabled } from "@/server/policies/rules";
 import { hasPayInstructions, tutorsWithInstructions } from "@/server/services/pay-instructions";
 import { independentOpenStarts, nextOpenStart } from "@/server/services/availability";
-import { ratings } from "@/server/services/discovery";
+import { ratings } from "@/server/services/reviews";
 import { afterBooking, afterPayment, whenText } from "@/server/services/independent-sessions";
 import { DEFAULT_TZ, startLabel } from "@/lib/windows";
 import { displayName, gradeLabel } from "@/lib/names";
@@ -235,7 +236,8 @@ export async function matchIndependent(learnerId: string, subjectId: string, lim
       .filter(Boolean)
       .join(" or ");
     if (where) reasons.push(`Meets ${where}`);
-    if (rating) reasons.push(`Rated ${rating.avg.toFixed(1)} by ${rating.count} student${rating.count === 1 ? "" : "s"}`);
+    const ratedText = ratedReason(rating);
+    if (ratedText) reasons.push(ratedText);
 
     const score =
       Math.min(starts.length, 6) * 10 + (sharedLibrary ? 10 : 0) + (rating ? (rating.avg - 3) * 5 + Math.min(rating.count, 10) : 0) - rateCents / 500;
@@ -269,15 +271,9 @@ export async function independentProfile(learnerId: string, tutorId: string) {
     include: { ...tutorInclude, places: { where: { place: { active: true } }, include: { place: true }, orderBy: { place: { name: "asc" } } } },
   });
   if (!tutor) return null;
-  const [rated, sessionCount, reviews, next] = await Promise.all([
+  const [rated, sessionCount, next] = await Promise.all([
     ratings([tutor.id], "independent"),
     db.tutoringSession.count({ where: { tutorId, path: "independent", status: "completed" } }),
-    db.review.findMany({
-      where: { session: { tutorId }, happened: "yes", comment: { not: null } },
-      include: { session: { include: { subject: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
     nextOpenStart(tutor.id),
   ]);
   const o = optionsFor(tutor, (await hasPayInstructions(tutor.id)) ? new Set([tutor.id]) : new Set());
@@ -301,7 +297,6 @@ export async function independentProfile(learnerId: string, tutorId: string) {
     /** How they meet, and the libraries (active ones) for in-person sessions. */
     formats: tutor.independentTutor!.formats,
     libraries: tutor.independentTutor!.formats.includes("in_person") ? tutor.places.map((p) => ({ id: p.publicPlaceId, name: p.place.name })) : [],
-    reviews: reviews.map((r) => ({ id: r.id, text: r.comment!, by: r.session.subject.name })),
     nextOpen: next ? startLabel(next, learner.timeZone ?? DEFAULT_TZ) : null,
     canBook: bookingProblem(learner, tutor) ?? (anyBookable(o) ? null : "This tutor isn't taking bookings yet."),
   };
@@ -598,10 +593,11 @@ export function sessionWhenText(startsAt: Date, durationMin: number, tz: string)
 export async function checkoutView(by: { learnerId: string; sessionId: string } | { payToken: string }) {
   const session = await db.tutoringSession.findFirst({
     where: "payToken" in by ? { payToken: by.payToken, path: "independent" } : { id: by.sessionId, learnerId: by.learnerId, path: "independent" },
-    include: { tutor: true, subject: true, learner: { include: { consent: true } }, publicPlace: true },
+    include: { tutor: true, subject: true, learner: { include: { consent: true } }, publicPlace: true, review: true },
   });
   if (!session) return null;
   const tz = session.learner.timeZone ?? DEFAULT_TZ;
+  const r = session.review;
   return {
     id: session.id,
     status: session.status,
@@ -641,6 +637,11 @@ export async function checkoutView(by: { learnerId: string; sessionId: string } 
     place: session.publicPlace ? { name: session.publicPlace.name, directionsUrl: directionsUrl(session.publicPlace) } : null,
     /** In person, once paid: who has checked in (the parent's page shows it, SPEC §5). */
     checkIn: ["confirmed", "completed", "no_show"].includes(session.status) ? checkInState(session, null, tz) : null,
+    /** The parent's page only (decision Q5): the review their child posted of this session, as shown on the profile. */
+    review:
+      "payToken" in by && r
+        ? { stars: r.stars, tags: r.tags, comment: r.comment, reviewerLabel: r.reviewerLabel, hidden: r.status === "hidden" || (!!r.comment && r.commentStatus === "hidden") }
+        : null,
   };
 }
 

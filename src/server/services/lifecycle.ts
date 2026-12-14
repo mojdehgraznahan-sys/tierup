@@ -10,19 +10,18 @@ import { sessionWhen } from "@/server/services/sessions";
 import { hoursFor } from "@/server/services/hours";
 import { parentEmailFor } from "@/server/policies/rules";
 import { displayName } from "@/lib/names";
-import { LOW_RATING, REVIEW_TAGS } from "@/lib/review";
+import { hasReview, reviewFields } from "@/lib/review";
+import { sendReviewParentCopy, writeReview } from "@/server/services/reviews";
 import { cancelIndependent, notifyVolunteerHours, settleIndependentReview } from "@/server/services/independent-sessions";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
-export const reviewSchema = z
-  .object({
-    happened: z.enum(["yes", "cut_short", "no_show"]),
-    stars: z.number().int().min(1).max(5).optional(),
-    tags: z.array(z.enum(REVIEW_TAGS)).max(REVIEW_TAGS.length).default([]),
-    comment: z.string().trim().max(1000).optional(),
-  })
-  .refine((r) => r.happened === "no_show" || r.stars !== undefined, { message: "Pick at least 1 star", path: ["stars"] });
+export const confirmSchema = reviewFields.extend({
+  /** "Did the session happen?" */
+  outcome: z.enum(["happened", "no_show", "problem"]),
+  /** With "No-show" or "Problem": what happened, for staff or Trust & Safety only. */
+  note: z.string().trim().max(1000).optional(),
+});
 
 async function loadSession(sessionId: string) {
   return db.tutoringSession.findUnique({
@@ -41,50 +40,50 @@ function when(s: NonNullable<Awaited<ReturnType<typeof loadSession>>>) {
 }
 
 /**
- * "Confirm it happened & review" (learner only, once the session has started): It happened / No-show /
- * Problem (stored as cut_short), then stars, tags and a comment.
+ * "Confirm it happened & review" (learner only, once the session has started). The outcome goes on the session
+ * (TutoringSession.confirmation, both paths); a review is posted in the same transaction only with "It happened"
+ * and at least one of stars, tags or a comment (handoff v3, PLAN.md §2).
  * - School: "It happened" confirms the session and sends the tutor's hours (durationMin/60) to their teacher.
  *   "Problem" and "No-show" earn no hours here and go privately to staff, as do low ratings.
  * - Independent, paid: "It happened" releases the payment; "No-show" or "Problem" holds it for a Trust & Safety review.
  * - Independent, volunteer: "It happened" adds the session to the tutor's volunteer log; "No-show" or "Problem"
  *   opens a Trust & Safety case and adds no hours.
  */
-export async function completeAndReview(learnerId: string, sessionId: string, raw: z.input<typeof reviewSchema>, now = new Date()) {
-  const input = reviewSchema.parse(raw);
+export async function confirmSession(learnerId: string, sessionId: string, raw: z.input<typeof confirmSchema>, now = new Date()) {
+  const input = confirmSchema.parse(raw);
   const s = await loadSession(sessionId);
-  if (!s || s.learnerId !== learnerId) throw new UserError("You can only review your own sessions.");
-  if (s.status !== "confirmed" || s.review) throw new UserError("This session has already been wrapped up.");
+  if (!s || s.learnerId !== learnerId) throw new UserError("You can only confirm your own sessions.");
+  if (s.status !== "confirmed" || s.confirmation) throw new UserError("This session has already been wrapped up.");
   if (s.startsAt > now) throw new UserError("You can mark it complete once the session has started.");
 
-  const happened = input.happened !== "no_show";
+  const confirmed = input.outcome === "happened";
+  const noShow = input.outcome === "no_show";
+  // "Problem": on the independent path it pauses the payout and opens a refund review; at school it isn't a
+  // confirmation, so no hours go to the teacher and staff follow up.
+  const problem = input.outcome === "problem";
   const independent = s.path === "independent";
   const volunteer = independent && s.sessionType === "volunteer";
   const direct = independent && s.payMethod === "direct";
-  // "Problem" (stored as cut_short): on the independent path it pauses the payout and opens a refund review;
-  // at school it isn't a confirmation, so no hours go to the teacher and staff follow up.
-  const problem = input.happened === "cut_short";
-  const confirmed = input.happened === "yes";
   const tutorName = displayName(s.tutor.name);
   const learnerName = displayName(s.learner.name);
+  const note = !confirmed && input.note ? input.note : null;
+  // Review fields count only with "It happened" (SPEC_REVIEWS §1); otherwise nothing is posted.
+  const reviewing = confirmed && hasReview(input);
 
-  await db.$transaction(async (tx) => {
+  const review = await db.$transaction(async (tx) => {
     // Conditional, so a double submit (two tabs, double click) gets a clear error instead of a crash.
     const { count } = await tx.tutoringSession.updateMany({
-      where: { id: s.id, status: "confirmed" },
-      data: { status: happened ? "completed" : "no_show", learnerConfirmedAt: confirmed ? now : null },
-    });
-    if (count === 0) throw new UserError("This session has already been wrapped up.");
-    await tx.review.create({
+      where: { id: s.id, status: "confirmed", confirmation: null },
       data: {
-        sessionId: s.id,
-        learnerId,
-        happened: input.happened,
-        stars: happened ? input.stars! : null,
-        tags: happened ? input.tags : [],
-        comment: input.comment || null,
+        status: noShow ? "no_show" : "completed",
+        learnerConfirmedAt: confirmed ? now : null,
+        confirmation: input.outcome,
+        confirmedAt: now,
+        confirmationNote: note,
       },
     });
-    if (independent) await settleIndependentReview(tx, s.id, input.happened, now);
+    if (count === 0) throw new UserError("This session has already been wrapped up.");
+    if (independent) await settleIndependentReview(tx, s.id, input.outcome, now);
     // School "It happened": the hours go straight to the teacher for sign-off (unless already logged).
     if (!independent && confirmed) {
       await tx.hourLog.upsert({
@@ -93,8 +92,7 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
         update: {},
       });
     }
-    const lowRating = happened && input.stars! <= LOW_RATING;
-    if (!happened || lowRating || problem) {
+    if (!confirmed) {
       await tx.report.create({
         data: {
           automatic: true,
@@ -105,27 +103,30 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
           path: s.path,
           reason: problem
             ? independent
-              ? `Learner reported a problem with a ${volunteer ? "volunteer" : direct ? "directly paid" : "paid"} session${volunteer || direct ? "" : " (refund review)"}${input.comment ? `: ${input.comment}` : ""}`
-              : `Learner reported a problem with the session${input.comment ? `: ${input.comment}` : ""}`
-            : happened
-              ? `Low rating (${input.stars}★)${input.comment ? `: ${input.comment}` : ""}`
-              : `Learner says the tutor didn't show up${input.comment ? `: ${input.comment}` : ""}`,
+              ? `Learner reported a problem with a ${volunteer ? "volunteer" : direct ? "directly paid" : "paid"} session${volunteer || direct ? "" : " (refund review)"}${note ? `: ${note}` : ""}`
+              : `Learner reported a problem with the session${note ? `: ${note}` : ""}`
+            : `Learner says the tutor didn't show up${note ? `: ${note}` : ""}`,
         },
       });
     }
+    return reviewing ? writeReview(tx, s, input, now) : null;
   });
+
+  if (review) await sendReviewParentCopy(review.reviewId);
+  const withReview = (toast: string) =>
+    review ? `${toast}. Your review is on ${tutorName}'s profile.${review.redacted ? " We removed contact details from your comment." : ""}` : toast;
 
   const hours = hoursFor(s.durationMin).toString();
   if (direct) {
-    return { toast: confirmed ? "Thanks! The payment is between your families." : "Thanks. Trust & Safety will follow up." };
+    return { toast: confirmed ? withReview("Thanks! The payment is between your families") : "Thanks. Trust & Safety will follow up." };
   }
   if (volunteer) {
     if (confirmed) await notifyVolunteerHours(s.id);
-    return { toast: confirmed ? `Thanks! Added to ${tutorName}'s volunteer log` : "Thanks. Trust & Safety will follow up." };
+    return { toast: confirmed ? withReview(`Thanks! Added to ${tutorName}'s volunteer log`) : "Thanks. Trust & Safety will follow up." };
   }
   if (independent) {
     return {
-      toast: confirmed ? `Thanks! Your payment was released to ${tutorName}` : "Payment on hold. Trust & Safety will review it within 24h.",
+      toast: confirmed ? withReview(`Thanks! Your payment was released to ${tutorName}`) : "Payment on hold. Trust & Safety will review it within 24h.",
     };
   }
   if (confirmed) {
@@ -144,17 +145,17 @@ export async function completeAndReview(learnerId: string, sessionId: string, ra
         subject: s.subject.name,
         when: when(s),
         happened: {
-          yes: "The session happened as planned.",
-          cut_short: "Your student reported a problem with the session; school staff have been told.",
+          happened: "The session happened as planned.",
+          problem: "Your student reported a problem with the session; school staff have been told.",
           no_show: "The tutor didn't show up; school staff have been told.",
-        }[input.happened],
+        }[input.outcome],
         notes: s.tutorNotes,
       }),
     );
   }
 
   return {
-    toast: confirmed ? `Thanks! ${tutorName}'s ${hours} hrs went to their teacher for sign-off` : "Thanks. School staff will follow up.",
+    toast: confirmed ? withReview(`Thanks! ${tutorName}'s ${hours} hrs went to their teacher for sign-off`) : "Thanks. School staff will follow up.",
   };
 }
 

@@ -227,32 +227,27 @@ export async function retryMeets(now = new Date()) {
 // ─── Confirmation (2l) ──────────────────────────────────────────────────────
 
 /**
- * The learner's answer after an independent session. Runs inside the review transaction
- * (lifecycle.completeAndReview).
+ * The learner's answer after an independent session. Runs inside the confirm transaction
+ * (lifecycle.confirmSession), which has already stored the outcome on the session.
  * - Stripe: "It happened" releases the tutor's share; "No-show" or "Problem" holds it and opens a refund review.
  * - Volunteer: "It happened" adds the session to the tutor's volunteer log (once: sessionId is unique);
  *   "No-show" or "Problem" opens a Trust & Safety case and adds no hours.
  * - Direct: "It happened" marks it done (the payment is between the families); "No-show" or "Problem" opens a
  *   Trust & Safety case, which can refund the $1 booking fee for a confirmed no-show.
  */
-export async function settleIndependentReview(tx: Prisma.TransactionClient, sessionId: string, happened: "yes" | "cut_short" | "no_show", now: Date) {
-  const confirmation = happened === "yes" ? "happened" : happened === "no_show" ? "no_show" : "problem";
+export async function settleIndependentReview(tx: Prisma.TransactionClient, sessionId: string, confirmation: "happened" | "no_show" | "problem", now: Date) {
+  const happened = confirmation === "happened";
   const noMoney = await tx.tutoringSession.findFirst({
     where: { id: sessionId, path: "independent", OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }] },
   });
   if (noMoney) {
     await tx.tutoringSession.update({ where: { id: sessionId }, data: { confirmation, confirmedAt: now } });
-    if (happened === "yes" && noMoney.sessionType === "volunteer") await addVolunteerHours(tx, noMoney, "learner_confirmed", now);
+    if (happened && noMoney.sessionType === "volunteer") await addVolunteerHours(tx, noMoney, "learner_confirmed", now);
     return;
   }
-  const released = happened === "yes";
   await tx.tutoringSession.updateMany({
     where: { id: sessionId, path: "independent", paymentStatus: "held" },
-    data: {
-      confirmation: happened === "yes" ? "happened" : happened === "no_show" ? "no_show" : "problem",
-      confirmedAt: now,
-      paymentStatus: released ? "captured" : "disputed",
-    },
+    data: { confirmation, confirmedAt: now, paymentStatus: happened ? "captured" : "disputed" },
   });
 }
 
@@ -289,7 +284,7 @@ export async function confirmNudges(now = new Date()) {
   const due = await db.tutoringSession.findMany({
     where: {
       status: "confirmed",
-      review: { is: null },
+      confirmation: null,
       confirmNudges: { lt: 2 },
       startsAt: { gt: new Date(now.getTime() - 7 * 24 * HOUR) },
       OR: [{ path: "independent", paymentStatus: "held" }, { path: "independent", sessionType: "volunteer" }, { path: "independent", payMethod: "direct" }, { path: "school" }],
@@ -327,7 +322,7 @@ export async function confirmNudges(now = new Date()) {
  */
 export async function autoConfirm(now = new Date()) {
   const due = await db.tutoringSession.findMany({
-    where: { path: "independent", status: "confirmed", paymentStatus: "held", review: { is: null } },
+    where: { path: "independent", status: "confirmed", paymentStatus: "held", confirmation: null },
     select: { id: true, startsAt: true, durationMin: true },
   });
   let confirmed = 0;
@@ -345,7 +340,6 @@ export async function autoConfirm(now = new Date()) {
     where: {
       path: "independent",
       status: "confirmed",
-      review: { is: null },
       confirmation: null,
       startsAt: { lt: cutoff },
       OR: [{ sessionType: "volunteer" }, { payMethod: "direct" }],

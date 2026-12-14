@@ -3,7 +3,8 @@ import { stripeConnectEnabled } from "@/server/policies/rules";
 import type { Path } from "@prisma/client";
 import { db } from "@/server/db";
 import { rateFor } from "@/server/policies/independent";
-import { ratings } from "@/server/services/discovery";
+import { ratingStats, reviewsFor } from "@/server/services/reviews";
+import { REVIEWS_SHOWN } from "@/lib/review";
 import { displayName, gradeLabel } from "@/lib/names";
 import { teachingStyleLabel } from "@/lib/tutor-profile";
 
@@ -18,7 +19,7 @@ export type WhereWeMeet =
 export type ProfilePageData = NonNullable<Awaited<ReturnType<typeof profilePageData>>>;
 
 /** The page's content for one tutor on one path, or null when they have no profile or path there. */
-export async function profilePageData(tutorId: string, path: Path) {
+export async function profilePageData(tutorId: string, path: Path, viewerId?: string | null) {
   const tutor = await db.user.findFirst({
     where: { id: tutorId, roles: { has: "tutor" }, paths: { some: { role: "tutor", path } } },
     include: {
@@ -34,16 +35,12 @@ export async function profilePageData(tutorId: string, path: Path) {
   if (!tutor || !profile) return null;
   const school = path === "school";
 
-  const [rated, sessionCount, reviews] = await Promise.all([
-    ratings([tutor.id], path),
+  const [stats, sessionCount, reviews] = await Promise.all([
+    ratingStats([tutor.id], path),
     db.tutoringSession.count({ where: { tutorId, path, status: "completed" } }),
-    db.review.findMany({
-      where: { session: { tutorId, path }, happened: "yes", comment: { not: null } },
-      include: { learner: { select: { grade: true } }, session: { include: { subject: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
+    reviewsFor(tutorId, path, { take: REVIEWS_SHOWN, viewerId }),
   ]);
+  const st = stats.get(tutor.id)!;
   const base = tutor.independentTutor?.baseRateCents ?? null;
   const it = tutor.independentTutor;
   // Independent: free (volunteer) and/or paid, per the tutor's offerings (the learner's page shows what's bookable).
@@ -75,7 +72,7 @@ export async function profilePageData(tutorId: string, path: Path) {
     listedComplete: profile.completeness === 100 && !profile.hiddenAt,
     hidden: !!profile.hiddenAt,
     sessionCount,
-    rating: rated.get(tutor.id) ?? null,
+    rating: st.ratingCount ? { avg: st.ratingSum / st.ratingCount, count: st.ratingCount } : null,
     endorsers: [...new Set(tutor.tutorSubjects.map((s) => s.endorser?.name).filter((n): n is string => !!n))],
     idVerified: tutor.independentTutor?.idVerificationStatus === "verified",
     /** Independent: offers free (volunteer) sessions ("ID-verified · Volunteer"). */
@@ -88,16 +85,7 @@ export async function profilePageData(tutorId: string, path: Path) {
     fromCents: rates.length ? Math.min(...rates) : null,
     where,
     schoolId: tutor.schoolId,
-    reviews: reviews.map((r) => ({
-      id: r.id,
-      text: r.comment!,
-      by: [
-        r.learner.grade ? `${gradeLabel(r.learner.grade)} grader` : null,
-        r.session.subject.name,
-        r.createdAt.toLocaleString("en-US", { month: "short", timeZone: "America/New_York" }),
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    })),
+    /** "Ratings & reviews" (SPEC_REVIEWS §3): the stats and the first REVIEWS_SHOWN reviews, newest first. */
+    reviews: { stats: st, list: reviews.reviews, nextCursor: reviews.nextCursor },
   };
 }

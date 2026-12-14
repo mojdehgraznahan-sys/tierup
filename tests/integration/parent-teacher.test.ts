@@ -12,7 +12,7 @@ import { FakeMeetProvider } from "@/server/integrations/meet/fake";
 import { setSummarizer } from "@/server/integrations/summarizer";
 import { FakeSummarizer } from "@/server/integrations/summarizer/fake";
 import { createBooking } from "@/server/services/booking";
-import { completeAndReview, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
+import { confirmSession, saveTutorNotes, tutorWrapUp } from "@/server/services/lifecycle";
 import { stopParentSummaries } from "@/server/services/parent-fyi";
 import { updateLearnerClass, updateParentFyi } from "@/server/services/profile";
 import { summarizeSessions } from "@/server/services/summaries";
@@ -125,8 +125,12 @@ describe("parent FYI summaries", () => {
     const w = await world(null);
     const sessionId = await happened(w.lea.id, w.tom.id, w.algebra.id);
     sent.length = 0;
-    await completeAndReview(w.lea.id, sessionId, { happened: "yes", stars: 5 }, AFTER_TUE);
-    expect(sent.map((e) => e.to)).toEqual(["tom@home.test"]); // no notes-only summary to the parent
+    await confirmSession(w.lea.id, sessionId, { outcome: "happened", stars: 5 }, AFTER_TUE);
+    // No notes-only summary to the parent; they get only the copy of the review (decision Q5).
+    expect(sent.map((e) => [e.to, e.subject])).toEqual([
+      ["parent+lea@home.test", "Lea L. reviewed their Algebra II session"],
+      ["tom@home.test", expect.any(String)],
+    ]);
     sent.length = 0;
     await summarizeSessions(AFTER_TUE);
     expect(sent.map((e) => e.to)).toContain("parent+lea@home.test");

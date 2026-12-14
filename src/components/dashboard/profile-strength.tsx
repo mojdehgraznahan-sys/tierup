@@ -11,7 +11,7 @@ import { profileChecklist, profileCompleteness } from "@/lib/tutor-profile";
 export async function ProfileStrength({ tutorId, path }: { tutorId: string; path: Path }) {
   const [profile, reviews] = await Promise.all([
     db.tutorProfile.findUnique({ where: { userId_path: { userId: tutorId, path } } }),
-    db.review.count({ where: { session: { tutorId, path }, happened: "yes" } }),
+    db.review.count({ where: { tutorId, path, status: "visible" } }),
   ]);
   const fields = profile ?? { displayName: "", headline: "", bio: "", teachingStyles: [], locationText: "" };
   const checks = profileChecklist(fields, path);

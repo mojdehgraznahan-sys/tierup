@@ -475,6 +475,53 @@
     box-shadow: var(--shadow-lg);
   }
 
+  .dialog-actions-wide {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .dialog-actions-sheet {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  /* Star rating buttons (reviews): large targets, a visible focus ring. */
+  .star-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px;
+    border: 0;
+    background: none;
+    font-size: 34px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* Phones: a dialog marked .dialog-sheet becomes a bottom sheet (wireframe 3b). */
+  @media (max-width: 639px) {
+    .dialog-sheet {
+      place-items: end stretch;
+      padding: 0;
+    }
+    .dialog-sheet .dialog {
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      border-width: 1px 0 0;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    }
+    .dialog-sheet .dialog-actions-wide {
+      display: none;
+    }
+    .dialog-sheet .dialog-actions-sheet {
+      display: flex;
+    }
+    .dialog-sheet .star-btn {
+      min-width: 52px;
+      min-height: 52px;
+      font-size: 42px;
+    }
+  }
+
   /* Toast: dark ink pill at bottom center */
   .toast {
     position: fixed;
