@@ -168,3 +168,34 @@ grow the list:
   - **Checks:** tsc and eslint clean; 507 vitest tests pass. Playwright: all pass except the weekend-only
     "school: keyboard-only booking".
   - **Not tested by machine:** the real Google APIs. They need the key; try one search after setting it.
+
+## 9. Change (2026-12-27): ZIP code only, no Google
+The user has no Google API key and wants **a ZIP code only**. Proposed replacement, with no outside calls at all:
+
+| Need | Replacement | What it is |
+|---|---|---|
+| ZIP code → a point | **Census Gazetteer, ZCTA file** | A public-domain Census Bureau file: every US ZIP code area (about 33,000) with a center latitude and longitude (`INTPTLAT` / `INTPTLONG`), for the 50 states, DC and Puerto Rico. Loaded once into a new `ZipCode` table. |
+| Public libraries near the point | **IMLS Public Libraries Survey, outlet file** | A public-domain federal survey of every US public library outlet (central libraries, branches and bookmobiles, about 17,000), with addresses and coordinates. Only public libraries, so the "public, with staff around" rule holds without filtering. Bookmobiles are left out. Loaded into `PublicPlace` (source `imls`). |
+
+**How it works:**
+- The tutor types a ZIP code. TierUp looks up its center in `ZipCode`, then lists the active libraries within 10
+  miles (the same box query and distances as now).
+- Nothing leaves TierUp. There's no key, no cost and no rate-limited outside service. A ZIP code is less precise
+  than an address (the center can be a few miles from home), which is fine for "libraries near me".
+- **Loading:** `npm run db:seed:places` reads the two downloaded files (paths given on the command line) and
+  adds or updates rows. It's safe to re-run each year when IMLS publishes a new survey. Existing FCPL rows are
+  matched by name and city (or within 0.1 mi) and kept, so TierUp's own choices, like Kingstowne being
+  turned off, stand.
+- **Removed:** the Google provider, `PLACES_PROVIDER`, `GOOGLE_MAPS_API_KEY`, and the live search. The address box
+  becomes a 5-digit ZIP field.
+
+**Alternative:** OpenStreetMap's Overpass API: free and no key, but it's a live outside service with usage
+limits. Its "library" tag also covers school and university libraries, so it would need the name filter again.
+Not recommended.
+
+**Questions:**
+1. Census ZIP file + IMLS library file (recommended), or OpenStreetMap?
+2. **"Use my location":** remove it, since you said ZIP only? It still works without Google (the browser gives a
+   point and the library search runs locally). Recommended: remove it, for a single simple input.
+3. Load **every US state** now (about 17,000 libraries; the table stays small), or only the states TierUp is
+   in? Recommended: every state, since the search is nationwide.

@@ -71,3 +71,12 @@ export async function recordGoogleEmail(providerAccountId: string, email: string
   if (!email) return;
   await db.account.updateMany({ where: { provider: "google", providerAccountId }, data: { email: email.trim().toLowerCase() } });
 }
+
+/**
+ * Google confirmed this address (`email_verified`), and it's the account's own email: mark the account verified, as
+ * an email-link sign-in does. Auth.js leaves `emailVerified` empty for Google sign-ups, and /admin needs it.
+ */
+export async function markGoogleEmailVerified(userId: string | undefined, email: string | null | undefined, verified: boolean | undefined, now = new Date()) {
+  if (!userId || !email || verified !== true) return;
+  await db.user.updateMany({ where: { id: userId, email: email.trim().toLowerCase(), emailVerified: null }, data: { emailVerified: now } });
+}

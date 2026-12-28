@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { assertIndependentSignIn, gmailFor, recordGoogleEmail, signInDecision, withoutTokens } from "@/server/services/sign-in";
+import { assertIndependentSignIn, gmailFor, markGoogleEmailVerified, recordGoogleEmail, signInDecision, withoutTokens } from "@/server/services/sign-in";
 import { completeOnboarding } from "@/server/services/onboarding";
 import { db, linkGmail, makeAccount, makeSubjects, resetDb } from "./helpers";
 
@@ -64,6 +64,20 @@ describe("Google", () => {
 
     const stripped = withoutTokens({ provider: "google", providerAccountId: "g", type: "oidc", access_token: "a", refresh_token: "r", id_token: "i", scope: "openid email profile" });
     expect(stripped).toMatchObject({ provider: "google", providerAccountId: "g", access_token: undefined, refresh_token: undefined, id_token: undefined, scope: undefined });
+  });
+});
+
+describe("Google sign-ups count as a verified email (needed for /admin)", () => {
+  it("marks the account verified only when Google confirmed this same address, and never changes an earlier date", async () => {
+    const u = await db.user.create({ data: { email: "mojo@gmail.com" } });
+    const at = new Date("2026-12-27T15:00:00Z");
+    await markGoogleEmailVerified(u.id, "Mojo@Gmail.com", false, at);
+    await markGoogleEmailVerified(u.id, "other@gmail.com", true, at);
+    expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).emailVerified).toBeNull();
+    await markGoogleEmailVerified(u.id, "Mojo@Gmail.com", true, at);
+    expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).emailVerified).toEqual(at);
+    await markGoogleEmailVerified(u.id, "mojo@gmail.com", true, new Date("2027-01-01T00:00:00Z"));
+    expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).emailVerified).toEqual(at);
   });
 });
 

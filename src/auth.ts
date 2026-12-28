@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 import { sendEmail } from "@/server/email/send";
 import { magicLinkEmail } from "@/server/email/templates";
 import { consume, SIGNIN_LIMITS } from "@/server/rate-limit";
-import { recordGoogleEmail, signInDecision, withoutTokens } from "@/server/services/sign-in";
+import { markGoogleEmailVerified, recordGoogleEmail, signInDecision, withoutTokens } from "@/server/services/sign-in";
 
 // Sign-in link by email, sent through our own mailer (Resend, or the console in dev).
 const emailLink: EmailConfig = {
@@ -66,8 +66,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async linkAccount({ account, profile }) {
       if (account.provider === "google") await recordGoogleEmail(account.providerAccountId, profile.email);
     },
-    async signIn({ account, profile }) {
-      if (account?.provider === "google") await recordGoogleEmail(account.providerAccountId, profile?.email);
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return;
+      await recordGoogleEmail(account.providerAccountId, profile?.email);
+      await markGoogleEmailVerified(user.id, profile?.email, (profile as { email_verified?: boolean } | undefined)?.email_verified);
     },
   },
 });
