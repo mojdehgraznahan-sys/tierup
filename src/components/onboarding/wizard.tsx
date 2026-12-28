@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { LibraryPicker } from "@/components/places/library-picker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -58,7 +59,6 @@ const NOT_LISTED = "__none";
 const isEmail = (v: string) => z.string().email().safeParse(v.trim()).success;
 const EMPTY_PROFILE: ProfileDraft = { displayName: "", headline: "", bio: "", teachingStyles: [], locationText: "" };
 
-export type LibraryOption = { id: string; name: string; city: string };
 
 type Props = {
   initialRole: Role;
@@ -78,8 +78,6 @@ type Props = {
   accountEmail: string;
   schoolGroups: SchoolGroup[];
   subjectGroups: SubjectGroup[];
-  /** Active public libraries, for "Where & when" (independent). */
-  libraries: LibraryOption[];
   /** Fee settings, for the rate and the booking fee on "How you'll tutor". */
   fees: FeeConfig;
   /** STRIPE_CONNECT=on: "Through TierUp, with Stripe" can be offered. */
@@ -292,7 +290,7 @@ export function OnboardingWizard(props: Props) {
     }
     if (current === "where") {
       if (d.blocks.length === 0) return "Pick at least one time you're usually free.";
-      if (tutor && d.meet !== "online" && d.libraryIds.length === 0) return "Pick at least one library where you'll meet.";
+      if (tutor && d.meet !== "online" && d.libraryIds.length === 0) return "Find and pick at least one library where you'll meet, or choose Online.";
     }
     if (current === "rate") {
       if (!d.volunteerOn && !d.paidOn) return "Turn on volunteer or paid tutoring.";
@@ -734,26 +732,9 @@ export function OnboardingWizard(props: Props) {
                 <legend className="sr-only">Libraries</legend>
                 <b>In person · public libraries</b>
                 <span className="muted text-[13px]">
-                  {tutor ? "Pick the public libraries where you're willing to meet." : "Pick libraries near you. We'll show tutors who meet there."}
+                  {tutor ? "Find the public libraries near you where you're willing to meet." : "Find libraries near you. We'll show tutors who meet there."}
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {props.libraries.map((l) => {
-                    const on = d.libraryIds.includes(l.id);
-                    return (
-                      <button
-                        key={l.id}
-                        type="button"
-                        className="chip"
-                        aria-pressed={on}
-                        title={l.city}
-                        onClick={() => set({ libraryIds: toggle(d.libraryIds, l.id) })}
-                      >
-                        {on && "✓ "}
-                        {l.name}
-                      </button>
-                    );
-                  })}
-                </div>
+                <LibraryPicker value={d.libraryIds} onChange={(libraryIds) => set({ libraryIds })} tutor={tutor} idPrefix="onb-lib" />
                 <span className="text-[13px]">Only public places with staff around. Never at someone&apos;s home.</span>
               </fieldset>
             )}

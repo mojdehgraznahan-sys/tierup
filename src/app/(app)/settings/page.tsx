@@ -19,6 +19,8 @@ import { settingsView } from "@/server/services/profile";
 import { independentPathEnabled, parentConsentEnabled, transcriptsEnabled, schoolOnlineEnabled } from "@/server/policies/rules";
 import { currentConsents } from "@/server/services/privacy-consent";
 import { gmailFor } from "@/server/services/sign-in";
+import { whereWeMeetView } from "@/server/services/where-we-meet";
+import { WhereWeMeetSection } from "@/components/settings/where-we-meet";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -39,6 +41,7 @@ export default async function SettingsPage() {
   const onPath = (path: "school" | "independent") => v.paths.some((p) => p.path === path) || (path === "school" && !v.paths.length);
   const schoolTutor = isTutor && onPath("school");
   const independentOnly = !onPath("school");
+  const where = (isLearner || isTutor) && onPath("independent") ? await whereWeMeetView(user.id) : null;
 
   return (
     <div className="flex max-w-[720px] flex-col gap-6">
@@ -76,6 +79,7 @@ export default async function SettingsPage() {
       )}
       {isTutor && <BioSection bio={v.bio} />}
       {(isLearner || isTutor) && !independentOnly && <AvailabilitySection slots={v.slots} selected={v.availability} hasSchool={!!v.school} />}
+      {where && <WhereWeMeetSection tutor={isTutor} meet={where.meet} libraries={where.libraries} />}
       {(isLearner || isTutor) && onPath("independent") && <WindowsSection timeZone={v.timeZone} windows={v.windows} alsoSchool={!independentOnly} />}
       {isLearner && <LearnerSubjectsSection subjects={v.learnerSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}
       {schoolTutor && <TutorSubjectsSection subjects={v.tutorSubjects} groups={groups} staffDomain={v.school?.staffDomain ?? null} />}

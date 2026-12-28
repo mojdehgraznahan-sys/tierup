@@ -65,7 +65,10 @@ export async function fillStep(page: Page, a: Answers): Promise<string> {
     if (a.role === "tutor") await chip("Library").click();
   } else if (h2 === "Where and when do you want to meet?") {
     await main.locator("label.seg-opt", { hasText: "Both" }).click();
-    await chip("Oakton Library").click();
+    // Libraries within 10 miles of an address (the fake geocoder knows Fairfax ZIP codes).
+    await page.getByLabel("Where are you starting from?").fill("22124");
+    await main.getByRole("button", { name: "Find libraries" }).click();
+    await main.getByRole("button", { name: /^Oakton Library · / }).click();
     await chip("Evenings").click();
   } else if (h2 === "How you'll tutor") {
     // Volunteer tutoring is ticked by default.

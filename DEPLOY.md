@@ -295,6 +295,18 @@ The independent path is off until you turn it on. It has two switches (decided 2
 The app refuses to start in production if a switch is on without its settings. Production builds run the
 database migrations automatically (`vercel.json`).
 
+**Libraries near an address** (`PLAN-nearby-libraries.md`): tutors and learners on the independent path type an
+address or ZIP code, or use their location, and pick from the public libraries within 10 miles, found with Google.
+1. In the Google Cloud project: **APIs & Services → Library**. Enable **Geocoding API** and **Places API (New)**.
+   Billing must be on; the monthly free allowance should cover sign-up volume.
+2. **APIs & Services → Credentials → Create credentials → API key.** Under API restrictions, allow only those two
+   APIs. It's used from the server only, so no website restriction is needed. Keep it secret.
+3. Set `PLACES_PROVIDER=google` and `GOOGLE_MAPS_API_KEY=<the key>`, then redeploy.
+
+Without them, the search still works but only knows Fairfax ZIP codes and towns (a warning is logged). Every
+library a search finds is saved (`PublicPlace.source = "google"`). To take one off the list, set `active = false`
+on its row.
+
 ## Launch check
 
 - [ ] Sign in with Google and with an email link on the live URL

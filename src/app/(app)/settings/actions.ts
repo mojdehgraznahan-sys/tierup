@@ -8,6 +8,7 @@ import * as p from "@/server/services/profile";
 import { addPath, type AddPathInput } from "@/server/services/paths";
 import { saveWindows, type windowsSchema } from "@/server/services/availability";
 import type { ClassInfo } from "@/lib/validation/onboarding";
+import { saveWhereWeMeet, type whereWeMeetSchema } from "@/server/services/where-we-meet";
 
 async function run<T extends { toast: string }>(fn: (userId: string) => Promise<T>) {
   const user = await requireOnboarded();
@@ -54,4 +55,9 @@ export async function addPathAction(input: AddPathInput) {
 }
 export async function saveWindowsAction(input: z.input<typeof windowsSchema>) {
   return run((id) => saveWindows(id, input));
+}
+
+/** Independent path: how you meet and your libraries (Settings › Where & when). */
+export async function saveWhereWeMeetAction(input: z.input<typeof whereWeMeetSchema>) {
+  return run((id) => saveWhereWeMeet(id, input));
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Avatar, Card, Tag } from "@/components/ui/primitives";
+import { Avatar, Tag } from "@/components/ui/primitives";
 import { dollars, feeConfig } from "@/server/policies/independent";
 import type { ProfilePageData } from "@/server/services/profile-page";
 import { ratingText } from "@/lib/format";

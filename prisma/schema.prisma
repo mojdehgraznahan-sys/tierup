@@ -108,10 +108,59 @@ enum SessionConfirmation {
   auto
 }
 
+/// The 50 states and DC (schools and libraries). Libraries anywhere in the US come from the nearby search.
 enum UsState {
+  AL
+  AK
+  AZ
+  AR
+  CA
+  CO
+  CT
+  DE
   DC
+  FL
+  GA
+  HI
+  ID
+  IL
+  IN
+  IA
+  KS
+  KY
+  LA
+  ME
   MD
+  MA
+  MI
+  MN
+  MS
+  MO
+  MT
+  NE
+  NV
+  NH
+  NJ
+  NM
+  NY
+  NC
+  ND
+  OH
+  OK
+  OR
+  PA
+  RI
+  SC
+  SD
+  TN
+  TX
+  UT
+  VT
   VA
+  WA
+  WV
+  WI
+  WY
 }
 
 enum Format {
@@ -491,23 +540,29 @@ model TutorProfile {
 /// Curated public places where independent sessions may happen in person (libraries only for now).
 /// Managed by TierUp admins. Never a private address.
 model PublicPlace {
-  id        String   @id @default(cuid())
-  name      String
+  id            String   @id @default(cuid())
+  name          String
   /// "library"
-  kind      String   @default("library")
-  address   String
-  city      String
-  state     UsState
-  zip       String
-  lat       Float?
-  lng       Float?
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
+  kind          String   @default("library")
+  address       String
+  city          String
+  state         UsState
+  zip           String
+  lat           Float?
+  lng           Float?
+  active        Boolean  @default(true)
+  /// Google's place id, for libraries found by the nearby search (PLAN-nearby-libraries.md). Null for rows added
+  /// by hand that no search has matched yet.
+  googlePlaceId String?  @unique
+  /// "curated" (added by TierUp, like the FCPL list) or "google" (saved from a nearby search).
+  source        String   @default("curated")
+  createdAt     DateTime @default(now())
 
   tutors   TutorPlace[]
   sessions TutoringSession[]
 
   @@unique([name, city])
+  @@index([lat, lng])
 }
 
 /// The libraries an independent tutor meets at.
