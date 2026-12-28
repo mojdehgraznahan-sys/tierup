@@ -540,12 +540,35 @@ export function tutorApprovedEmail(opts: { to: string; name: string; url: string
 }
 
 /** Trust & Safety: a new independent tutor signed up and is waiting for approval. */
-export function newTutorReviewEmail(opts: { to: string; name: string; area: string | null; url: string }): Email {
+const NO_TEAM = "Nobody is on the Trust & Safety team yet, so nobody can approve them. Add someone in TierUp admin › Trust & Safety.";
+
+export function newTutorReviewEmail(opts: { to: string; name: string; area: string | null; url: string; noTeam?: boolean }): Email {
   return build(opts.to, `New tutor to review: ${opts.name}`, {
     kicker: "Trust & Safety",
     title: `${opts.name} is waiting for approval`,
     paragraphs: [
-      `${opts.name}${opts.area ? ` (${opts.area})` : ""} signed up as an independent tutor. Learners can't find them until you approve them.`,
+      `${opts.name}${opts.area ? ` (${opts.area})` : ""} signed up as an independent tutor. Learners can't find them until TierUp approves them.`,
+      ...(opts.noTeam ? [NO_TEAM] : []),
+    ],
+    cta: { label: "Review new tutors", url: opts.url },
+  });
+}
+
+/** Daily, while independent tutors are waiting for TierUp's approval. */
+export function tutorApprovalDigestEmail(opts: {
+  to: string;
+  url: string;
+  noTeam?: boolean;
+  tutors: { name: string; area: string | null; waiting: string; needsConsent: boolean }[];
+}): Email {
+  const n = opts.tutors.length;
+  return build(opts.to, `${n} tutor${n === 1 ? " is" : "s are"} waiting for TierUp approval`, {
+    kicker: "Trust & Safety",
+    title: `${n} tutor${n === 1 ? "" : "s"} waiting for approval`,
+    paragraphs: [
+      ...opts.tutors.map((t) => `${t.name}${t.area ? ` (${t.area})` : ""}: waiting ${t.waiting}${t.needsConsent ? ", and for a parent's consent" : ""}.`),
+      "Learners can't find them until they're approved.",
+      ...(opts.noTeam ? [NO_TEAM] : []),
     ],
     cta: { label: "Review new tutors", url: opts.url },
   });

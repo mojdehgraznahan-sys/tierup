@@ -174,6 +174,11 @@ gcloud scheduler jobs create http tierup-teacher-digest --location=$REGION \
   --uri="$APP_URL/api/cron/teacher-digest" --http-method=GET \
   --headers="Authorization=Bearer $CRON_SECRET"
 
+gcloud scheduler jobs create http tierup-tutor-approval-digest --location=$REGION \
+  --schedule="0 8 * * *" --time-zone="America/New_York" \
+  --uri="$APP_URL/api/cron/tutor-approval-digest" --http-method=GET \
+  --headers="Authorization=Bearer $CRON_SECRET"
+
 gcloud scheduler jobs run tierup-frequent --location=$REGION   # try it now
 ```
 

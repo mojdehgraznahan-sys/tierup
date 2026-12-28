@@ -1,4 +1,5 @@
 import "server-only";
+import { tutorApprovalDigest } from "@/server/services/tutor-review";
 import { emailReviewReplies } from "@/server/services/reviews";
 import { db } from "@/server/db";
 import { expireCheckouts } from "@/server/services/independent-booking";
@@ -275,6 +276,8 @@ export const JOBS = {
   "safety-alerts": () => alertSafetyTeam(),
   /** "{Tutor} replied to your review", 15 minutes after a tutor's first reply. */
   "review-replies": () => emailReviewReplies(),
+  /** Daily: reminds Trust & Safety and the admins while independent tutors wait for approval. */
+  "tutor-approval-digest": () => tutorApprovalDigest(),
   /** Weekly (Monday morning), not part of the frequent run. */
   "teacher-digest": () => sendTeacherDigests(),
 } as const;

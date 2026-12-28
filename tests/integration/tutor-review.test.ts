@@ -14,7 +14,7 @@ import { FakeMeetProvider } from "@/server/integrations/meet/fake";
 import { setPayments, type PaymentsProvider } from "@/server/integrations/payments";
 import { setupView } from "@/server/services/independent-setup";
 import * as ts from "@/server/services/trust-safety";
-import { reviewAgainAfterEdit } from "@/server/services/tutor-review";
+import { notifySafetyOfNewTutor, reviewAgainAfterEdit, tutorApprovalDigest, waitingTutors } from "@/server/services/tutor-review";
 import { releaseHold } from "@/server/services/independent-booking";
 import { db, makeAccount, makeSubjects, resetDb, signUp } from "./helpers";
 
@@ -78,6 +78,65 @@ describe("approval by TierUp", () => {
     await ts.decideIdCheck(safety, tutorId, "verify");
     expect(sent.at(-1)).toMatchObject({ to: "vol@gmail.test", subject: "You're approved to tutor on TierUp" });
     expect((await ts.idChecks(safety, NOW))[0]).toMatchObject({ idStatus: "verified", listed: true });
+  });
+});
+
+describe("telling admins and Trust & Safety about tutors waiting for approval", () => {
+  beforeEach(() => {
+    process.env.ADMIN_EMAILS = "Owner@TierUp.test, safety@tierup.test";
+  });
+  afterEach(() => {
+    delete process.env.ADMIN_EMAILS;
+  });
+
+  it("emails the team and every admin once each, with a link each of them can open", async () => {
+    await volunteerSignUp();
+    const alerts = sent.filter((e) => e.subject === "New tutor to review: Tia T.");
+    // safety@ is on the team and an admin: one email, to the team's page.
+    expect(alerts.map((e) => e.to).sort()).toEqual(["owner@tierup.test", "safety@tierup.test"]);
+    expect(alerts.find((e) => e.to === "safety@tierup.test")!.text).toContain("/safety?tab=ids");
+    expect(alerts.find((e) => e.to === "owner@tierup.test")!.text).toContain("/admin?tab=safety");
+    expect(alerts[0]!.text).not.toContain("Nobody is on the Trust & Safety team");
+  });
+
+  it("still tells the admins when nobody is on the team, and says so", async () => {
+    const { safety, tutorId } = await volunteerSignUp();
+    await db.user.update({ where: { id: safety.id }, data: { roles: [] } });
+    sent.length = 0;
+    await notifySafetyOfNewTutor(tutorId);
+    expect(sent.map((e) => e.to).sort()).toEqual(["owner@tierup.test", "safety@tierup.test"]);
+    expect(sent[0]!.text).toContain("Nobody is on the Trust & Safety team yet");
+  });
+
+  it("lists who's waiting and for how long, and sends a daily reminder at most once a day", async () => {
+    const { safety, tutorId } = await volunteerSignUp();
+    // The database stamps rows with the real clock; pin it to the test's "now".
+    await db.independentTutorProfile.update({ where: { tutorId }, data: { createdAt: NOW } });
+    const later = new Date(NOW.getTime() + 2 * 86400000 + 3600000);
+    expect(await waitingTutors(later)).toMatchObject([{ id: tutorId, name: "Tia T.", waiting: "2 days", needsConsent: false }]);
+
+    sent.length = 0;
+    expect(await tutorApprovalDigest(later)).toEqual({ sent: 2, waiting: 1 });
+    expect(sent.map((e) => e.subject)).toEqual(["1 tutor is waiting for TierUp approval", "1 tutor is waiting for TierUp approval"]);
+    expect(sent[0]!.text).toContain("Tia T. (Austin, TX): waiting 2 days.");
+    // A second run the same day sends nothing; the next day it reminds again.
+    expect(await tutorApprovalDigest(new Date(later.getTime() + 3600000))).toEqual({ sent: 0, waiting: 1 });
+    expect((await tutorApprovalDigest(new Date(later.getTime() + 86400000))).sent).toBe(2);
+
+    // Approved: nobody waiting, no reminder.
+    await ts.decideIdCheck(safety, tutorId, "verify");
+    sent.length = 0;
+    expect(await waitingTutors(later)).toEqual([]);
+    expect(await tutorApprovalDigest(new Date(later.getTime() + 3 * 86400000))).toEqual({ sent: 0, waiting: 0 });
+    expect(sent).toEqual([]);
+  });
+
+  it("a tutor who wasn't approved isn't 'waiting for TierUp' until they update their profile", async () => {
+    const { safety, tutorId } = await volunteerSignUp();
+    await ts.decideIdCheck(safety, tutorId, "reject");
+    expect(await waitingTutors(NOW)).toEqual([]);
+    await reviewAgainAfterEdit(tutorId);
+    expect((await waitingTutors(NOW)).map((t) => t.id)).toEqual([tutorId]);
   });
 });
 
