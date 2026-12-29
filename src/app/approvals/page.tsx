@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/app/(app)/actions";
+import { SignOutButton, SignOutForm } from "@/components/app/sign-out";
 import { PublicHeader } from "@/components/app/public-header";
-import { Button, Card } from "@/components/ui/primitives";
+import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/server/policies/session";
 
 export const metadata: Metadata = { title: "Tutor approvals", robots: { index: false } };
@@ -33,9 +33,9 @@ export default async function ApprovalsEntry({ searchParams }: Props) {
           You&apos;re signed in as <b>{user.email}</b>, a student account. Sign out, then open the link again and sign in with
           the email you use as staff.
         </p>
-        <form action={signOutAction}>
-          <Button type="submit">Sign out</Button>
-        </form>
+        <SignOutForm>
+          <SignOutButton className="btn btn-secondary" />
+        </SignOutForm>
       </Card>
     </main>
   );

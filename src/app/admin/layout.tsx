@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { signOutAction } from "@/app/(app)/actions";
+import { SignOutButton, SignOutForm } from "@/components/app/sign-out";
 import { Wordmark } from "@/components/ui/primitives";
 import { requireAdmin } from "@/server/policies/session";
 
@@ -22,11 +22,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </Link>
         )}
         <span className="muted hidden text-xs sm:inline">{admin.email}</span>
-        <form action={signOutAction}>
-          <button type="submit" className="btn btn-ghost text-sm">
-            Sign out
-          </button>
-        </form>
+        <SignOutForm>
+          <SignOutButton className="btn btn-ghost text-sm" />
+        </SignOutForm>
       </header>
       <main id="main" className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-16 sm:px-6">
         {children}

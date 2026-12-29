@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { signOut } from "@/auth";
 import { toActionResult, UserError } from "@/server/errors";
 import { parentConsentEnabled } from "@/server/policies/rules";
-import { requireOnboarded } from "@/server/policies/session";
+import { requireOnboarded, safeCallbackPath } from "@/server/policies/session";
 import { resendConsent } from "@/server/services/consent";
 import { recordConsents } from "@/server/services/privacy-consent";
 import { stopTranscribingUpcoming } from "@/server/services/transcripts";
@@ -15,8 +15,18 @@ import type { Path } from "@prisma/client";
 import { PATH_COOKIE, landingAfterSwitch } from "@/lib/active-path";
 import { PATH_COOKIE_OPTIONS, requirePathScope } from "@/server/scope";
 
-export async function signOutAction() {
-  await signOut({ redirectTo: "/" });
+/**
+ * Ends the session everywhere it's used: deletes the database session and its cookie, plus the Learner/Tutor
+ * and path choices, so the next person on this browser starts fresh. A form can pass `redirectTo` (a path
+ * on this site, e.g. "/for-schools"); anything else lands on the home page.
+ */
+export async function signOutAction(formData?: FormData) {
+  const raw = formData?.get("redirectTo");
+  const redirectTo = safeCallbackPath(typeof raw === "string" ? raw : null) ?? "/";
+  const jar = await cookies();
+  jar.delete(MODE_COOKIE);
+  jar.delete(PATH_COOKIE);
+  await signOut({ redirectTo });
 }
 
 /** Learner/Tutor mode switch for students who hold both roles. */

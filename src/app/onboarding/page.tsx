@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ExitLink, PublicHeader } from "@/components/app/public-header";
+import { PublicHeader } from "@/components/app/public-header";
+import { ExitButton } from "@/components/app/sign-out";
 import { OnboardingWizard } from "@/components/onboarding/wizard";
 import { homePathFor, requireUser } from "@/server/policies/session";
 import { schoolGroups, subjectGroups } from "@/server/services/catalog";
@@ -24,7 +25,7 @@ export default async function OnboardingPage({ searchParams }: Props) {
 
   return (
     <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 sm:px-6">
-      <PublicHeader right={<ExitLink />} />
+      <PublicHeader right={<ExitButton />} />
       <OnboardingWizard
         initialRole={role === "tutor" ? "tutor" : "learner"}
         pickedByLink={!!role || !!path}

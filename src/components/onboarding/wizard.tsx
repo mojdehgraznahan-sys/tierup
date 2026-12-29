@@ -11,6 +11,7 @@ import { PROFILE_PAGE_CHECKS, ProfileBuilder, type ProfileDraft } from "@/compon
 import { GoogleRequired } from "@/components/app/google-required";
 import { INDEPENDENT_NEEDS_GMAIL } from "@/lib/sign-in";
 import { usePhone } from "@/lib/use-phone";
+import { draftKeyFor } from "@/lib/onboarding-draft";
 import { profileChecklist } from "@/lib/tutor-profile";
 import { Button, Field } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
@@ -132,7 +133,7 @@ export function OnboardingWizard(props: Props) {
   // Phones: which of the profile step's three short screens is showing (wireframe 1af).
   const [profilePage, setProfilePage] = useState(0);
   const phone = usePhone();
-  const draftKey = `tierup-onboarding:${props.accountEmail.toLowerCase()}`;
+  const draftKey = draftKeyFor(props.accountEmail);
 
   const [d, setD] = useState<Draft>(() => ({
     step: 0,

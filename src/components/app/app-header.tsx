@@ -13,7 +13,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Path } from "@prisma/client";
-import { signOutAction, switchMode, switchPath } from "@/app/(app)/actions";
+import { switchMode, switchPath } from "@/app/(app)/actions";
+import { SignOutButton, SignOutForm } from "./sign-out";
 import { PATH_LABEL } from "@/lib/active-path";
 import { Avatar, Wordmark } from "@/components/ui/primitives";
 import { NAV, type Mode } from "./mode";
@@ -160,14 +161,9 @@ export function AppHeader({
                 Settings
               </Link>
             </div>
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                className="btn btn-ghost w-full justify-start"
-              >
-                Sign out
-              </button>
-            </form>
+            <SignOutForm>
+              <SignOutButton className="btn btn-ghost w-full justify-start" />
+            </SignOutForm>
           </div>
         </details>
       </header>
