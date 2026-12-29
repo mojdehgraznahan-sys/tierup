@@ -1,0 +1,149 @@
+/* TierUp story Reels: 1080×1920, brand palette. One scene on screen at a time; captions near the bottom, above
+   Instagram's own buttons. */
+:root{--bg:#fdfbf7;--ink:#3b2314;--night:#24150b;--muted:#64534a;--gold:#dda15e;--gold100:#fbf2e7;--gold200:#f5e0c6;--gold700:#96663a;--pink:#d954aa;--pink600:#c13d93;--pink100:#fbeef6;--red:#d23b3b;--green:#2f7d4f;--div:rgba(59,35,20,.18)}
+*{box-sizing:border-box;margin:0}
+body{margin:0;background:#000;font-family:Barlow,system-ui,sans-serif;color:var(--ink)}
+#stage{width:1080px;height:1920px;position:relative;overflow:hidden;background:var(--bg)}
+.scene{position:absolute;inset:0;opacity:0}
+.bg{position:absolute;inset:0}
+.night .bg{background:radial-gradient(1200px 900px at 50% 30%,#3b2314,var(--night))}
+.warm .bg{background:var(--gold100)}
+.paper .bg{background:var(--bg)}
+.pinky .bg{background:var(--pink100)}
+.content{position:absolute;left:90px;right:120px;top:250px;height:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}
+[data-in]{opacity:0}
+.h{font-family:Archivo;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.02;text-align:center}
+.pink{color:var(--pink)} .gold{color:var(--gold)} .cream{color:#fdfbf7} .red{color:var(--red)}
+.night .h{color:#fdfbf7}
+.kicker{font-size:34px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--pink600)}
+.night .kicker{color:var(--gold)}
+.sticker{position:absolute;font-family:Archivo;font-weight:900;font-stretch:112%;font-size:52px;padding:20px 34px;border-radius:999px;box-shadow:0 16px 34px rgba(0,0,0,.22);white-space:nowrap;z-index:4}
+.sticker.pinkbg{background:var(--pink);color:#fff}.sticker.goldbg{background:var(--gold);color:var(--ink)}.sticker.inkbg{background:var(--ink);color:#fdfbf7}.sticker.redbg{background:var(--red);color:#fff}.sticker.creambg{background:#fdfbf7;color:var(--ink)}
+.stamp{font-family:Archivo;font-weight:900;font-stretch:118%;color:var(--red);border:11px solid var(--red);padding:10px 30px;font-size:84px;background:rgba(255,253,246,.94);white-space:nowrap;position:absolute;z-index:4;text-align:center;line-height:1.05;left:0;right:0;margin:0 auto;width:fit-content;max-width:900px}
+/* piles of cards */
+.pile{position:relative;width:820px;height:760px}
+.pcard{position:absolute;width:560px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 22px 40px rgba(0,0,0,.35)}
+.pcard .thumb{height:230px;background:linear-gradient(135deg,#6b482a,#3b2314);display:grid;place-items:center;position:relative}
+.pcard .thumb b{font-family:Archivo;font-weight:800;font-stretch:112%;color:#fff;font-size:40px;text-align:center;padding:0 30px;line-height:1.05}
+.pcard .meta{padding:16px 22px;font-size:26px;color:#555;font-weight:600}
+.pcard.note{background:#fffdf6;background-image:repeating-linear-gradient(transparent 0 54px,#e9dfd2 54px 56px);padding:34px 36px 40px;min-height:260px}
+.pcard.note b{font-family:Caveat;font-weight:700;font-size:62px;color:var(--ink);line-height:1.05;display:block}
+.pcard.note i{font-style:normal;font-family:Caveat;font-size:46px;color:var(--gold700)}
+/* phone + app */
+.phone{width:640px;height:1080px;border-radius:76px;background:#16100b;padding:22px;box-shadow:0 40px 80px rgba(59,35,20,.35);position:relative}
+.screen{width:100%;height:100%;border-radius:56px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.notch{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:180px;height:44px;border-radius:30px;background:#16100b;z-index:5}
+.appbar{padding:96px 34px 20px;border-bottom:2px solid var(--div);display:flex;align-items:center;gap:14px}
+.appbar b{font-size:34px;font-weight:700}
+.mini{display:flex;align-items:center;gap:8px}.mini svg{width:40px;height:40px}.mini b{font-family:"Barlow Condensed";font-weight:700;font-size:40px}
+.chat{padding:30px 30px;display:flex;flex-direction:column;gap:18px}
+.bub{max-width:82%;padding:20px 26px;border-radius:34px;font-size:34px;line-height:1.25;font-weight:500}
+.them{background:#ece4dc;align-self:flex-start;border-bottom-left-radius:10px}
+.me{background:var(--pink);color:#fff;align-self:flex-end;border-bottom-right-radius:10px}
+.who{font-size:22px;color:var(--muted);font-weight:700;margin:0 0 -10px 12px}
+.typing{display:flex;gap:10px;padding:26px 28px}.typing span{width:16px;height:16px;border-radius:50%;background:#9a8a7f}
+.search{margin:26px 30px 10px;border:3px solid var(--ink);border-radius:18px;padding:20px 24px;font-size:36px;font-weight:600;display:flex;gap:14px;align-items:center}
+.caret{display:inline-block;width:4px;height:40px;background:var(--ink);margin-left:2px;vertical-align:middle}
+.tcard{margin:16px 30px;border:3px solid var(--div);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:12px;background:#fff}
+.tcard.hot{border-color:var(--ink);box-shadow:10px 10px 0 var(--gold200)}
+.tcard .row{display:flex;gap:18px;align-items:center}
+.ava{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:33px;flex:none;background:var(--pink100);color:var(--pink600)}
+.ava.g{background:var(--gold100);color:var(--gold700)}
+.tcard .n{font-size:40px;font-weight:800}
+.tcard .s{font-size:27px;color:var(--muted);font-weight:600;line-height:1.3}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{display:inline-block;padding:8px 16px;font-size:25px;font-weight:700;border-radius:10px;background:var(--gold200)}
+.chip.gold{background:var(--gold);color:var(--ink)}.chip.pink{background:var(--pink100);color:var(--pink600)}.chip.ink{background:var(--ink);color:#fdfbf7}
+.grid{margin:20px 30px;display:grid;grid-template-columns:110px repeat(5,1fr);gap:10px;font-size:24px;font-weight:700;text-align:center}
+.grid .c{height:92px;border-radius:12px;background:#efe7df}.grid .ok{background:var(--gold200)}
+.grid .lab{display:grid;place-items:center;color:var(--muted)}
+.grid .sel{background:var(--gold);outline:5px solid var(--ink)}
+.confirm{margin:14px 30px;background:var(--ink);color:#fdfbf7;border-radius:22px;padding:28px 30px;font-size:32px;font-weight:600;line-height:1.35}
+.confirm b{font-size:42px;display:block;margin-bottom:6px}
+.finger{position:absolute;width:110px;height:110px;border-radius:50%;background:rgba(217,84,170,.35);border:5px solid var(--pink);z-index:6}
+/* notifications */
+.notes{display:flex;flex-direction:column;gap:24px;width:860px}
+.notif{background:rgba(255,255,255,.96);border-radius:34px;padding:28px 32px;display:flex;gap:22px;align-items:flex-start;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.notif .ic{width:78px;height:78px;border-radius:18px;background:var(--bg);display:grid;place-items:center;flex:none;border:2px solid var(--div)}
+.notif .ic svg{width:52px;height:52px}
+.notif .tx{display:flex;flex-direction:column;gap:6px}
+.notif .ap{font-size:24px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.notif .tt{font-size:36px;font-weight:800;line-height:1.2}
+.notif .bd{font-size:30px;color:var(--muted);font-weight:500;line-height:1.3}
+/* Google Meet call */
+.meet{width:880px;background:#202124;border-radius:34px;padding:30px;display:flex;flex-direction:column;gap:22px;box-shadow:0 30px 70px rgba(0,0,0,.35)}
+.meet .tiles{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.meet .tile{height:420px;border-radius:24px;background:#3c4043;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;position:relative}
+.meet .tile .ava{width:170px;height:170px;font-size:62px}
+.meet .tile span{position:absolute;left:20px;bottom:16px;color:#fff;font-size:28px;font-weight:600}
+.meet .mbar{display:flex;align-items:center;justify-content:space-between;color:#e8eaed;font-size:28px;font-weight:600}
+.meet .dots{display:flex;gap:14px}.meet .dots i{width:64px;height:64px;border-radius:50%;background:#3c4043;display:block}.meet .dots i.end{background:#ea4335;width:94px;border-radius:32px}
+.meet .msg{background:#fff;border-radius:22px;padding:20px 26px;font-size:34px;font-weight:600;align-self:flex-start;max-width:90%}
+.speak{border:3px solid var(--ink);background:#fff;border-radius:34px;padding:22px 30px;font-size:44px;font-weight:700;align-self:flex-start;box-shadow:8px 8px 0 var(--gold200)}
+.speak.r{align-self:flex-end;background:var(--pink);color:#fff;border-color:var(--pink)}
+/* library check-in */
+.checkin{width:860px;background:#fff;border:3px solid var(--ink);padding:46px;display:flex;flex-direction:column;gap:22px;box-shadow:16px 16px 0 var(--gold200)}
+.checkin .place{font-family:Archivo;font-weight:800;font-stretch:112%;font-size:58px;line-height:1.05}
+.checkin .when{font-size:34px;color:var(--muted);font-weight:600}
+.checkin .ci{display:flex;align-items:center;gap:18px;font-size:38px;font-weight:700;padding:18px 0;border-top:2px solid var(--div)}
+.checkin .ci .ok{width:60px;height:60px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:34px;flex:none}
+.checkin .nt{background:var(--pink100);color:var(--pink600);font-weight:700;font-size:30px;padding:16px 22px;border-radius:14px}
+/* parent approval email */
+.mail{width:880px;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 30px 70px rgba(59,35,20,.25)}
+.mail .hd{background:var(--ink);color:#fdfbf7;padding:30px 36px;display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700}
+.mail .hd svg{width:50px;height:50px}
+.mail .bd{padding:40px 40px 46px;display:flex;flex-direction:column;gap:20px}
+.mail .t{font-family:Archivo;font-weight:800;font-size:50px;line-height:1.1}
+.mail .l{font-size:34px;color:var(--muted);font-weight:600;line-height:1.35}
+.mail .btn{align-self:flex-start;background:var(--gold);color:var(--ink);font-weight:800;font-size:40px;padding:22px 44px;border-radius:14px;border:4px solid var(--gold)}
+.mail .btn.done{background:var(--green);border-color:var(--green);color:#fff}
+/* notebook / worked steps */
+.work{background:#fffdf6;width:880px;padding:60px 64px;box-shadow:0 26px 60px rgba(59,35,20,.18);background-image:repeating-linear-gradient(transparent 0 78px,#e9dfd2 78px 80px);display:flex;flex-direction:column;gap:24px;position:relative}
+.work .eq{font-family:Archivo;font-weight:700;font-size:80px;line-height:1.1}
+.work .arrow{font-size:76px;color:var(--pink);font-weight:800;line-height:1}
+.work .ans{font-family:Archivo;font-weight:800;font-size:88px;color:var(--pink600);line-height:1.1}
+.work .hand{font-family:Caveat;font-weight:700;font-size:68px;color:var(--gold700);line-height:1.05}
+.work .step{font-size:44px;font-weight:700;display:flex;gap:18px;align-items:center}
+.work .step b{width:58px;height:58px;border:4px solid var(--ink);display:grid;place-items:center;font-family:Archivo;font-size:30px;flex:none}
+.work svg.fbd{width:100%;height:520px}
+/* essay doc */
+.doc{width:880px;background:#fff;box-shadow:0 26px 60px rgba(59,35,20,.2);padding:56px 56px 64px;display:flex;flex-direction:column;gap:22px;position:relative}
+.doc .t{font-family:Archivo;font-weight:800;font-size:46px}
+.doc p{font-size:34px;line-height:1.5;color:#4a3a31}
+.doc .hl{background:var(--gold200);padding:2px 4px}
+.doc .strike{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:4px;color:#a28f84}
+.doc .cmt{position:absolute;right:-60px;background:var(--pink);color:#fff;font-weight:700;font-size:30px;padding:18px 24px;border-radius:20px;max-width:440px;box-shadow:0 14px 30px rgba(0,0,0,.18);line-height:1.25}
+.doc .red{color:var(--red);font-family:Caveat;font-weight:700;font-size:56px;position:absolute}
+/* graded paper */
+.test{background:#fff;width:800px;padding:60px 60px 90px;transform:rotate(-3deg);box-shadow:0 30px 60px rgba(59,35,20,.22);position:relative}
+.test .t1{font-family:Archivo;font-weight:800;font-size:50px;line-height:1.1}
+.test .t2{font-size:30px;color:var(--muted);font-weight:600;margin-top:8px}
+.test .lines{margin-top:40px;display:flex;flex-direction:column;gap:30px}
+.test .lines i{display:block;height:14px;border-radius:7px;background:#ece4dc}
+.grade{position:absolute;right:-50px;bottom:-110px;width:300px;height:300px;border:14px solid var(--red);border-radius:50%;display:grid;place-items:center;color:var(--red);font-family:Archivo;font-weight:900;font-stretch:110%;font-size:130px;background:rgba(255,255,255,.88);line-height:1}
+.grade.green{border-color:var(--green);color:var(--green)}
+.conf{position:absolute;width:22px;height:36px;border-radius:4px}
+/* dashboard: hours, subjects */
+.dash{background:#fff;width:860px;border:3px solid var(--ink);padding:52px;display:flex;flex-direction:column;gap:24px;box-shadow:16px 16px 0 var(--gold200)}
+.dash .kick{font-size:30px;letter-spacing:.14em;text-transform:uppercase;color:var(--pink600);font-weight:700}
+.big{font-family:Archivo;font-weight:800;font-stretch:112%;font-size:180px;line-height:.9;white-space:nowrap}
+.big small{font-size:60px;color:var(--muted);margin-left:14px}
+.bar{height:28px;background:#efe7df;border-radius:14px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pink);border-radius:14px}
+.plus{background:var(--gold100);border:3px solid var(--gold);padding:22px 26px;font-size:34px;font-weight:700;border-radius:16px}
+.subj{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;border-top:2px solid var(--div);font-size:44px;font-weight:800}
+.status{font-size:30px;font-weight:700;padding:10px 20px;border-radius:12px;background:#efe7df;color:var(--muted);white-space:nowrap}
+.status.ok{background:var(--green);color:#fff}
+/* end card */
+.endlogo svg{width:250px;height:250px}
+.endname{font-family:"Barlow Condensed";font-weight:700;font-size:190px;line-height:1;margin:6px 0 16px}
+.endname span{color:var(--pink)}
+.pill{background:var(--ink);color:#fdfbf7;padding:30px 62px;border-radius:999px;font-weight:800;font-size:58px}
+.two{font-family:Archivo;font-weight:800;font-stretch:112%;font-size:68px;line-height:1.15;text-align:center}
+/* captions + corner logo */
+#cap{position:absolute;left:70px;right:110px;top:1300px;display:flex;justify-content:center;z-index:20}
+#cap span{background:#fdfbf7;color:var(--ink);font-weight:800;font-size:56px;line-height:1.15;padding:18px 30px;border-radius:20px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.18);border:4px solid var(--ink)}
+#brand{position:absolute;top:120px;left:90px;display:flex;align-items:center;gap:12px;z-index:20}
+#brand svg{width:58px;height:58px}
+#brand b{font-family:"Barlow Condensed";font-weight:700;font-size:48px}
+#brand b span{color:var(--pink)}

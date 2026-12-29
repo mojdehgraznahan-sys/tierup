@@ -1,0 +1,314 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@700&family=Caveat:wght@600;700&display=block" rel="stylesheet">
+<script src="timeline.js"></script>
+<style>
+  :root{--bg:#fdfbf7;--ink:#3b2314;--night:#24150b;--muted:#64534a;--gold:#dda15e;--gold100:#fbf2e7;--gold200:#f5e0c6;--gold700:#96663a;--pink:#d954aa;--pink600:#c13d93;--pink100:#fbeef6;--red:#d23b3b;--div:rgba(59,35,20,.18)}
+  *{box-sizing:border-box;margin:0}
+  body{margin:0;background:#000;font-family:Barlow,system-ui,sans-serif;color:var(--ink)}
+  #stage{width:1080px;height:1920px;position:relative;overflow:hidden;background:var(--bg)}
+  .scene{position:absolute;inset:0;opacity:0}
+  .bg{position:absolute;inset:0}
+  .night .bg{background:radial-gradient(1200px 900px at 50% 30%,#3b2314,var(--night))}
+  .warm .bg{background:var(--gold100)}
+  .paper .bg{background:var(--bg)}
+  .content{position:absolute;left:90px;right:120px;top:250px;height:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px}
+  .h{font-family:Archivo;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.02;text-align:center}
+  .pink{color:var(--pink)} .cream{color:#fdfbf7}
+  [data-in]{opacity:0}
+  /* scene 1 */
+  .clock{font-family:Archivo;font-weight:800;font-stretch:125%;font-size:210px;color:#fdfbf7;letter-spacing:-.03em;text-shadow:0 0 60px rgba(221,161,94,.35)}
+  .clock small{font-size:80px;margin-left:12px;color:var(--gold)}
+  .note{position:relative;background:#fffdf6;width:780px;padding:56px 60px 150px;transform:rotate(-2deg);box-shadow:0 30px 60px rgba(0,0,0,.35);background-image:repeating-linear-gradient(transparent 0 66px,#e9dfd2 66px 68px)}
+  .note .eq{font-family:Archivo;font-weight:700;font-size:96px;letter-spacing:-.01em}
+  .scrib{font-family:Caveat;font-weight:700;color:var(--red);font-size:150px;position:absolute;right:40px;bottom:-150px;transform:rotate(-10deg)}
+  /* scene 2 */
+  .vids{position:relative;width:820px;height:760px}
+  .vid{position:absolute;width:560px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 22px 40px rgba(0,0,0,.4)}
+  .vid .thumb{height:250px;background:linear-gradient(135deg,#6b482a,#3b2314);display:grid;place-items:center;position:relative}
+  .vid .thumb b{font-family:Archivo;font-weight:800;font-stretch:112%;color:#fff;font-size:40px;text-align:center;padding:0 30px;line-height:1.05}
+  .vid .thumb i{position:absolute;right:16px;bottom:14px;background:rgba(0,0,0,.75);color:#fff;font-style:normal;font-size:24px;padding:4px 10px;border-radius:6px}
+  .vid .meta{padding:16px 22px;font-size:26px;color:#555;font-weight:600}
+  .stamp{font-family:Archivo;font-weight:900;font-stretch:125%;color:var(--red);border:12px solid var(--red);padding:10px 34px;font-size:120px;transform:rotate(-9deg);background:rgba(255,253,246,.92);white-space:nowrap}
+  /* phone */
+  .phone{width:640px;height:1080px;border-radius:76px;background:#16100b;padding:22px;box-shadow:0 40px 80px rgba(59,35,20,.35)}
+  .screen{width:100%;height:100%;border-radius:56px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .notch{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:180px;height:44px;border-radius:30px;background:#16100b;z-index:5}
+  .appbar{padding:96px 36px 20px;border-bottom:2px solid var(--div);display:flex;align-items:center;gap:14px}
+  .appbar b{font-size:34px;font-weight:700}
+  .chat{padding:30px 30px;display:flex;flex-direction:column;gap:18px}
+  .bub{max-width:80%;padding:20px 26px;border-radius:34px;font-size:34px;line-height:1.25;font-weight:500}
+  .them{background:#ece4dc;align-self:flex-start;border-bottom-left-radius:10px}
+  .me{background:var(--pink);color:#fff;align-self:flex-end;border-bottom-right-radius:10px}
+  .who{font-size:22px;color:var(--muted);font-weight:700;margin:0 0 -10px 12px}
+  .typing{display:flex;gap:10px;padding:26px 28px}
+  .typing span{width:16px;height:16px;border-radius:50%;background:#9a8a7f}
+  .mini{display:flex;align-items:center;gap:8px}
+  .mini svg{width:40px;height:40px}
+  .mini b{font-family:"Barlow Condensed";font-weight:700;font-size:40px}
+  .search{margin:26px 30px 10px;border:3px solid var(--ink);border-radius:18px;padding:20px 24px;font-size:36px;font-weight:600;display:flex;gap:14px;align-items:center}
+  .caret{display:inline-block;width:4px;height:40px;background:var(--ink);margin-left:2px;vertical-align:middle}
+  .card{margin:18px 30px;border:3px solid var(--div);border-radius:22px;padding:26px;display:flex;flex-direction:column;gap:12px;background:#fff}
+  .card.hot{border-color:var(--ink);box-shadow:10px 10px 0 var(--gold200)}
+  .card .row{display:flex;gap:18px;align-items:center}
+  .ava{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:34px;flex:none}
+  .card .n{font-size:40px;font-weight:800}
+  .card .s{font-size:27px;color:var(--muted);font-weight:600}
+  .chip{display:inline-block;padding:8px 16px;font-size:25px;font-weight:700;border-radius:10px}
+  .grid{margin:20px 30px;display:grid;grid-template-columns:110px repeat(5,1fr);gap:10px;font-size:24px;font-weight:700;text-align:center}
+  .grid .c{height:92px;border-radius:12px;background:#efe7df}
+  .grid .ok{background:var(--gold200)}
+  .grid .lab{display:grid;place-items:center;color:var(--muted)}
+  .grid .sel{background:var(--gold);outline:5px solid var(--ink)}
+  .confirm{margin:14px 30px;background:var(--ink);color:#fdfbf7;border-radius:22px;padding:28px 30px;font-size:32px;font-weight:600;line-height:1.35}
+  .confirm b{font-size:42px;display:block;margin-bottom:6px}
+  .finger{position:absolute;width:110px;height:110px;border-radius:50%;background:rgba(217,84,170,.35);border:5px solid var(--pink);z-index:6}
+  .timer{position:absolute;right:-60px;top:120px;background:var(--pink);color:#fff;font-family:Archivo;font-weight:800;font-size:64px;padding:22px 34px;border-radius:999px;transform:rotate(8deg);box-shadow:0 20px 40px rgba(0,0,0,.2)}
+  /* scene 6 */
+  .work{background:#fffdf6;width:880px;padding:60px 64px;box-shadow:0 26px 60px rgba(59,35,20,.18);background-image:repeating-linear-gradient(transparent 0 78px,#e9dfd2 78px 80px);display:flex;flex-direction:column;gap:26px;position:relative}
+  .work .eq{font-family:Archivo;font-weight:700;font-size:92px}
+  .work .arrow{font-size:80px;color:var(--pink);font-weight:800;line-height:1}
+  .work .ans{font-family:Archivo;font-weight:800;font-size:100px;color:var(--pink600)}
+  .work .hand{font-family:Caveat;font-weight:700;font-size:72px;color:var(--gold700);line-height:1.05}
+  .bulb{position:absolute;right:-70px;top:-90px;background:var(--gold);color:var(--ink);font-family:Archivo;font-weight:900;font-stretch:125%;font-size:70px;padding:24px 38px;border-radius:999px;transform:rotate(10deg);box-shadow:0 16px 30px rgba(0,0,0,.18)}
+  /* scene 7 */
+  .test{background:#fff;width:800px;padding:60px 60px 90px;transform:rotate(-3deg);box-shadow:0 30px 60px rgba(59,35,20,.22);position:relative}
+  .test .t1{font-family:Archivo;font-weight:800;font-size:50px}
+  .test .t2{font-size:30px;color:var(--muted);font-weight:600;margin-top:8px}
+  .test .lines{margin-top:40px;display:flex;flex-direction:column;gap:30px}
+  .test .lines i{display:block;height:14px;border-radius:7px;background:#ece4dc}
+  .grade{position:absolute;right:-50px;bottom:-110px;width:300px;height:300px;border:14px solid var(--red);border-radius:50%;display:grid;place-items:center;color:var(--red);font-family:Archivo;font-weight:900;font-stretch:110%;font-size:150px;transform:rotate(-12deg);background:rgba(255,255,255,.85)}
+  .conf{position:absolute;width:22px;height:36px;border-radius:4px}
+  /* scene 8 */
+  .dash{background:#fff;width:860px;border:3px solid var(--ink);padding:54px;display:flex;flex-direction:column;gap:24px;box-shadow:16px 16px 0 var(--gold200)}
+  .kick{font-size:30px;letter-spacing:.14em;text-transform:uppercase;color:var(--pink600);font-weight:700}
+  .big{font-family:Archivo;font-weight:800;font-stretch:112%;font-size:180px;line-height:.9;white-space:nowrap}
+  .big small{font-size:60px;color:var(--muted);margin-left:14px}
+  .bar{height:28px;background:#efe7df;border-radius:14px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--pink);border-radius:14px}
+  .plus{background:var(--gold100);border:3px solid var(--gold);padding:22px 26px;font-size:36px;font-weight:700;border-radius:16px}
+  /* end */
+  .endlogo svg{width:260px;height:260px}
+  .endname{font-family:"Barlow Condensed";font-weight:700;font-size:190px;line-height:1;margin:10px 0 20px}
+  .endname span{color:var(--pink)}
+  .pill{background:var(--ink);color:#fdfbf7;padding:30px 62px;border-radius:999px;font-weight:800;font-size:58px}
+  .two{font-family:Archivo;font-weight:800;font-stretch:112%;font-size:70px;line-height:1.15;text-align:center}
+  /* captions + brand */
+  #cap{position:absolute;left:70px;right:110px;top:1300px;display:flex;justify-content:center;z-index:20}
+  #cap span{background:#fdfbf7;color:var(--ink);font-weight:800;font-size:58px;line-height:1.15;padding:18px 30px;border-radius:20px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.18);border:4px solid var(--ink)}
+  #brand{position:absolute;top:120px;left:90px;display:flex;align-items:center;gap:12px;z-index:20}
+  #brand svg{width:58px;height:58px}
+  #brand b{font-family:"Barlow Condensed";font-weight:700;font-size:48px}
+  #brand b span{color:var(--pink)}
+</style></head><body>
+<div id="stage">
+  <!-- 1. 11:47 PM -->
+  <section class="scene night" data-scene="1"><div class="bg"></div><div class="content">
+    <div class="clock" data-in="0" data-fx="pop">11:47<small>PM</small></div>
+    <div class="note" data-in="p2" data-fx="slideup"><div class="eq">x² + 5x + 6 = 0</div><div class="scrib" data-in="p3+0.3" data-fx="slam">???</div></div>
+  </div></section>
+
+  <!-- 2. six videos -->
+  <section class="scene night" data-scene="2"><div class="bg"></div><div class="content">
+    <div class="vids" id="vids"></div>
+    <div class="stamp" data-in="p2" data-fx="slam" style="position:absolute;top:420px">STILL LOST</div>
+  </div></section>
+
+  <!-- 3. group chat -->
+  <section class="scene warm" data-scene="3"><div class="bg"></div><div class="content">
+    <div class="phone"><div class="screen"><div class="notch"></div>
+      <div class="appbar"><b>📚 Algebra squad</b></div>
+      <div class="chat">
+        <div class="bub me" data-in="0" data-fx="pop">test is FRIDAY and i'm cooked 😭</div>
+        <div class="who" data-in="p1+0.4">Sam</div>
+        <div class="bub them typing" data-in="p1+0.4" data-out="p2" data-fx="pop"><span></span><span></span><span></span></div>
+        <div class="bub them" data-in="p2" data-fx="pop" style="font-weight:700">just use TierUp</div>
+        <div class="bub them" data-in="p2+0.45" data-fx="pop">maya helped me w/ chem lol</div>
+      </div>
+    </div></div>
+  </div></section>
+
+  <!-- 4. search, Maya -->
+  <section class="scene warm" data-scene="4"><div class="bg"></div><div class="content">
+    <div class="phone"><div class="screen"><div class="notch"></div>
+      <div class="appbar"><span class="mini"><svg viewBox="0 0 64 64"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/><circle cx="53" cy="6" r="5" fill="#d954aa"/><circle cx="39" cy="20" r="5" fill="#dda15e"/></svg><b>Tier<span class="pink">Up</span></b></span><b style="margin-left:auto;font-size:30px;color:var(--muted)">Find help</b></div>
+      <div class="search">🔍 <span data-type="Algebra II" data-in="0.1" data-dur="0.9"></span><i class="caret" data-blink></i></div>
+      <div class="card hot" data-in="p2" data-fx="slideup">
+        <div class="row"><div class="ava" style="background:var(--pink100);color:var(--pink600)">MR</div><div><div class="n">Maya R.</div><div class="s">12th grade · Lincoln High</div></div><div style="margin-left:auto;font-weight:800;font-size:32px">★ 4.9</div></div>
+        <div class="s" data-in="p3" data-fx="rise">"Aced Algebra II last year. I'll use your actual homework."</div>
+        <div data-in="p4" data-fx="pop"><span class="chip" style="background:var(--gold);">✓ Approved by Ms. Ortiz</span></div>
+      </div>
+      <div class="card" data-in="p2+0.35" data-fx="slideup" style="opacity:.55">
+        <div class="row"><div class="ava" style="background:var(--gold100);color:var(--gold700)">DP</div><div><div class="n">Dev P.</div><div class="s">11th grade · Calculus, Algebra II</div></div></div>
+      </div>
+    </div></div>
+  </div></section>
+
+  <!-- 5. booking -->
+  <section class="scene warm" data-scene="5"><div class="bg"></div><div class="content">
+    <div class="phone" style="position:relative"><div class="screen"><div class="notch"></div>
+      <div class="appbar"><b>Book with Maya R.</b></div>
+      <div class="grid" id="grid"></div>
+      <div class="confirm" data-in="p3" data-fx="slideup"><b>✓ Booked</b>Tue · Lunch · School library<br>Free · 45 min</div>
+    </div>
+    <div class="finger" data-in="p2-0.3" data-fx="tap" style="left:215px;top:300px"></div>
+    <div class="timer" data-in="p4" data-fx="slam">⏱ 0:10</div>
+    </div>
+  </div></section>
+
+  <!-- 6. it clicks -->
+  <section class="scene paper" data-scene="6"><div class="bg"></div><div class="content">
+    <div class="work">
+      <div class="eq" data-in="0" data-fx="rise">x² + 5x + 6</div>
+      <div class="hand" data-in="0.9" data-fx="rise">two numbers: × to 6, + to 5…</div>
+      <div class="arrow" data-in="p2" data-fx="pop">↓</div>
+      <div class="ans" data-in="p2+0.2" data-fx="slam">(x + 2)(x + 3)</div>
+      <div class="hand" data-in="p2+0.7" data-fx="rise">2 + 3 = 5 ✓ &nbsp; 2 × 3 = 6 ✓</div>
+      <div class="bulb" data-in="p2+0.9" data-fx="slam">💡 CLICK</div>
+    </div>
+  </div></section>
+
+  <!-- 7. A-minus -->
+  <section class="scene paper" data-scene="7"><div class="bg"></div><div class="content">
+    <div class="test" data-in="p2" data-fx="slideup">
+      <div class="t1">Algebra II · Unit 4 Test</div><div class="t2">Name: Jordan L. · Period 3</div>
+      <div class="lines"><i style="width:92%"></i><i style="width:78%"></i><i style="width:86%"></i><i style="width:64%"></i><i style="width:90%"></i></div>
+      <div class="grade" data-in="p3" data-fx="slam">A−</div>
+    </div>
+    <div id="confetti" data-in="p3"></div>
+  </div></section>
+
+  <!-- 8. Maya's hours -->
+  <section class="scene warm" data-scene="8"><div class="bg"></div><div class="content">
+    <div class="dash" data-in="0" data-fx="slideup">
+      <div class="kick">Maya's dashboard · service hours</div>
+      <div class="big"><span data-count data-from="14.5" data-to="15.25" data-in="p2" data-dur="1.4" data-dec="2">14.50</span><small>/ 40 h</small></div>
+      <div class="bar"><i id="hoursbar" style="width:36%"></i></div>
+      <div class="plus" data-in="p2+0.9" data-fx="pop">+0.75 h · sent to Ms. Ortiz for sign-off ✓</div>
+    </div>
+  </div></section>
+
+  <!-- 9. end -->
+  <section class="scene paper" data-scene="9"><div class="bg"></div><div class="content" style="gap:30px">
+    <div class="endlogo"><svg viewBox="0 0 64 64"><path id="endstairs" d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><circle id="d1" cx="39" cy="20" r="5" fill="#dda15e" opacity="0"/><circle id="d2" cx="53" cy="6" r="5" fill="#d954aa" opacity="0"/></svg></div>
+    <div class="two" data-in="0" data-fx="rise">Stuck? <span class="pink">Get help.</span></div>
+    <div class="two" data-in="p2" data-fx="rise">Good at something? <span class="pink">Give help.</span></div>
+    <div class="endname" data-in="p3" data-fx="pop">Tier<span>Up</span></div>
+    <div data-in="p4" data-fx="pop"><span class="pill">Link in bio →</span></div>
+  </div></section>
+
+  <div id="brand"><svg viewBox="0 0 64 64"><path id="brandpath" d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/><circle cx="53" cy="6" r="5" fill="#d954aa"/><circle cx="39" cy="20" r="5" fill="#dda15e"/></svg><b>Tier<span>Up</span></b></div>
+  <div id="cap"><span></span></div>
+</div>
+<script>
+  const T = window.TIMELINE;
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const back = (x) => { x = Math.min(1, Math.max(0, x)); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+  // Six video thumbnails for scene 2.
+  const vids = [["Quadratics in 5 min", "12:41"], ["FACTORING explained", "18:07"], ["Quadratic formula song 🎵", "3:12"], ["Algebra 2 full review", "1:02:33"], ["How to factor ANY quadratic", "9:55"], ["Why is math like this", "6:20"]];
+  const vbox = document.getElementById("vids");
+  vids.forEach(([title, len], i) => {
+    const d = document.createElement("div");
+    d.className = "vid"; d.dataset.in = String(0.05 + i * 0.32); d.dataset.fx = "drop";
+    d.style.left = (40 + (i % 2) * 220 + (i % 3) * 20) + "px"; d.style.top = (i * 80) + "px"; d.style.setProperty("--rot", ((i % 2 ? 1 : -1) * (4 + i)) + "deg");
+    d.innerHTML = `<div class="thumb"><b>${title}</b><i>${len}</i></div><div class="meta">▶ watched · still confused</div>`;
+    vbox.appendChild(d);
+  });
+  // Booking grid for scene 5: Tue · Lunch is the one.
+  const grid = document.getElementById("grid");
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"], rows = ["Lunch", "3:30", "4:30"];
+  const open = new Set(["Lunch-Tue", "Lunch-Thu", "3:30-Mon", "4:30-Wed", "3:30-Fri"]);
+  grid.innerHTML = "<div></div>" + days.map((d) => `<div class="lab">${d}</div>`).join("") +
+    rows.map((r) => `<div class="lab">${r}</div>` + days.map((d) => `<div class="c ${open.has(r + "-" + d) ? "ok" : ""}" ${r === "Lunch" && d === "Tue" ? 'id="pick"' : ""}></div>`).join("")).join("");
+  // Confetti for scene 7.
+  const conf = document.getElementById("confetti");
+  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const pieces = Array.from({ length: 60 }, () => ({ x: rnd() * 1000 - 60, vy: 500 + rnd() * 700, vx: (rnd() - 0.5) * 300, r: rnd() * 720, c: ["#d954aa", "#dda15e", "#3b2314", "#f5e0c6"][Math.floor(rnd() * 4)] }));
+  pieces.forEach((p) => { const e = document.createElement("i"); e.className = "conf"; e.style.background = p.c; conf.appendChild(e); p.el = e; });
+  conf.style.cssText = "position:absolute;inset:-250px 0 0 0;pointer-events:none";
+
+  const scenes = [...document.querySelectorAll(".scene")].map((el) => {
+    const n = +el.dataset.scene, s = T.scenes[n - 1];
+    return { el, s, items: [...el.querySelectorAll("[data-in]")], types: [...el.querySelectorAll("[data-type]")], counts: [...el.querySelectorAll("[data-count]")] };
+  });
+  // "p2+0.3" = 0.3 s after phrase 2 starts (seconds from the scene's start); "0.4" = 0.4 s into the scene.
+  const at = (spec, s) => {
+    const m = String(spec).match(/^p(\d+)([+-][\d.]+)?$/);
+    if (!m) return +spec;
+    return s.phrases[+m[1] - 1].start - s.start + (m[2] ? +m[2] : 0);
+  };
+  const capEl = document.querySelector("#cap span");
+
+  window.renderAt = (t) => {
+    for (const sc of scenes) {
+      const { s, el } = sc;
+      const local = t - s.start;
+      const visible = t >= s.start - 0.2 && t < s.end;
+      // Cross-fade: in over 0.2 s before the scene starts, out under the next one.
+      el.style.opacity = visible ? String(Math.min(1, (t - (s.start - 0.2)) / 0.2)) : "0";
+      el.style.zIndex = visible ? String(s.scene) : "0";
+      if (!visible) continue;
+      for (const it of sc.items) {
+        const start = at(it.dataset.in, s);
+        const p = (local - start) / 0.45;
+        const out = it.dataset.out !== undefined && local >= at(it.dataset.out, s);
+        const fx = it.dataset.fx || "rise";
+        let o = Math.min(1, Math.max(0, p * 1.6)), tr = "";
+        if (fx === "rise") tr = `translateY(${(1 - ease(p)) * 50}px)`;
+        if (fx === "slideup") tr = `translateY(${(1 - ease(p)) * 340}px)`;
+        if (fx === "pop") tr = `scale(${0.6 + 0.4 * back(p)})`;
+        if (fx === "slam") { const q = Math.min(1, Math.max(0, p / 0.55)); tr = `scale(${2.4 - 1.4 * back(q)})`; o = Math.min(1, q * 3); }
+        if (fx === "drop") { tr = `translateY(${(1 - ease(p)) * -500}px) rotate(var(--rot))`; }
+        if (fx === "tap") { const k = local - start; tr = `scale(${k < 0.3 ? 1 : 1 - 0.25 * Math.sin(Math.min(1, (k - 0.3) / 0.25) * Math.PI)})`; o = k < 0 ? 0 : k > 1.6 ? Math.max(0, 1 - (k - 1.6) / 0.3) : 1; }
+        if (out) o = 0;
+        it.style.opacity = String(o);
+        const keep = it.classList.contains("scrib") ? " rotate(-10deg)" : it.classList.contains("stamp") ? " rotate(-9deg)" : it.classList.contains("grade") ? " rotate(-12deg)" : it.classList.contains("bulb") ? " rotate(10deg)" : it.classList.contains("timer") ? " rotate(8deg)" : it.classList.contains("test") ? " rotate(-3deg)" : "";
+        it.style.transform = tr + keep;
+      }
+      for (const ty of sc.types) {
+        const k = (local - +ty.dataset.in) / +ty.dataset.dur, txt = ty.dataset.type;
+        ty.textContent = txt.slice(0, Math.max(0, Math.min(txt.length, Math.floor(k * txt.length))));
+      }
+      for (const c of sc.counts) {
+        const k = ease((local - at(c.dataset.in, s)) / +c.dataset.dur);
+        const v = +c.dataset.from + (+c.dataset.to - +c.dataset.from) * k;
+        c.textContent = v.toFixed(+c.dataset.dec);
+        if (s.scene === 8) document.getElementById("hoursbar").style.width = (v / 40 * 100) + "%";
+      }
+      if (s.scene === 1) el.querySelector(".clock").style.transform += ` translateX(${Math.sin(local * 40) * (local > at("p3", s) ? 3 : 0)}px)`;
+      if (s.scene === 5) { const pick = document.getElementById("pick"); pick.classList.toggle("sel", local >= at("p2", s)); }
+      if (s.scene === 7) {
+        const k = local - at("p3", s);
+        for (const p of pieces) {
+          const show = k > 0 && k < 2.6;
+          p.el.style.display = show ? "block" : "none";
+          if (show) { p.el.style.transform = `translate(${p.x + p.vx * k}px, ${-200 + p.vy * k + 300 * k * k}px) rotate(${p.r + 400 * k}deg)`; }
+        }
+      }
+      if (s.scene === 9) {
+        document.getElementById("endstairs").setAttribute("stroke-dashoffset", String(1 - ease(local / 0.9)));
+        document.getElementById("d1").setAttribute("opacity", String(ease((local - 0.8) / 0.25)));
+        document.getElementById("d2").setAttribute("opacity", String(ease((local - 1.0) / 0.25)));
+      }
+    }
+    // Night scenes: the corner logo turns cream. It steps aside on the end card.
+    const cur = T.scenes.find((s) => t >= s.start - 0.2 && t < s.end) ?? T.scenes[T.scenes.length - 1];
+    const brand = document.getElementById("brand");
+    const night = cur.scene <= 2;
+    brand.style.opacity = cur.scene === 9 ? "0" : "1";
+    brand.querySelector("b").style.color = night ? "#fdfbf7" : "#3b2314";
+    document.getElementById("brandpath").setAttribute("stroke", night ? "#fdfbf7" : "#3b2314");
+    // Caption: the phrase being spoken (held through the short pause after it).
+    let phrase = null;
+    for (const s of T.scenes) for (const p of s.phrases) if (t >= p.start - 0.05 && t < p.end + 0.18) phrase = p;
+    capEl.parentElement.style.opacity = phrase ? "1" : "0";
+    if (phrase) {
+      capEl.textContent = phrase.text;
+      const k = (t - phrase.start + 0.05) / 0.18;
+      capEl.style.transform = `scale(${0.85 + 0.15 * back(k)})`;
+    }
+  };
+  window.renderAt(0);
+</script>
+</body></html>

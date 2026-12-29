@@ -1,0 +1,101 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700&display=block" rel="stylesheet">
+<style>
+  :root{--bg:#fdfbf7;--ink:#3b2314;--muted:#64534a;--gold:#dda15e;--gold100:#fbf2e7;--gold200:#f5e0c6;--pink:#d954aa;--pink600:#c13d93;--pink100:#fbeef6;--div:rgba(59,35,20,.18)}
+  *{box-sizing:border-box;margin:0}
+  body{background:#ccc;font-family:Barlow,system-ui,sans-serif;color:var(--ink)}
+  .slide{width:1080px;height:1080px;background:var(--bg);position:relative;overflow:hidden;padding:84px 88px;display:flex;flex-direction:column}
+  .frame{position:absolute;inset:40px;border:2px solid var(--div);pointer-events:none}
+  .corner{position:absolute;width:26px;height:26px;border-color:var(--ink);border-style:solid}
+  .tl{top:32px;left:32px;border-width:4px 0 0 4px}.tr{top:32px;right:32px;border-width:4px 4px 0 0}
+  .bl{bottom:32px;left:32px;border-width:0 0 4px 4px}.br{bottom:32px;right:32px;border-width:0 4px 4px 0}
+  .top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2}
+  .wm{display:flex;align-items:center;gap:14px}
+  .wm svg{width:62px;height:62px}
+  .wm b{font-family:"Barlow Condensed";font-weight:700;font-size:50px;line-height:.95;letter-spacing:.01em}
+  .wm b span{color:var(--pink)}
+  .wm small{display:block;margin-top:6px;font-size:14.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:500}
+  .count{font-weight:600;font-size:24px;color:var(--muted);letter-spacing:.08em}
+  .kicker{font-weight:600;font-size:26px;letter-spacing:.14em;text-transform:uppercase;color:var(--pink600);margin-bottom:22px}
+  h1{font-family:Archivo;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.04;font-size:96px}
+  h1 .pink{color:var(--pink)} h1 .gold{background:linear-gradient(transparent 62%,var(--gold200) 62%);padding:0 6px;margin:0 -6px}
+  .body{position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center}
+  .list{list-style:none;padding:0;margin-top:44px;display:flex;flex-direction:column;gap:22px}
+  .list li{display:flex;gap:20px;align-items:center;font-size:38px;font-weight:500;line-height:1.2}
+  .tick{flex:none;width:52px;height:52px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-weight:700;font-size:28px;color:var(--ink)}
+  .num{flex:none;width:52px;height:52px;border:3px solid var(--ink);display:grid;place-items:center;font-family:Archivo;font-weight:800;font-size:26px}
+  .foot{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:600;color:var(--muted)}
+  .pill{background:var(--ink);color:var(--bg);padding:20px 38px;border-radius:999px;font-weight:700;font-size:34px}
+  .stairs{position:absolute;right:-30px;bottom:-30px;width:560px;height:560px;opacity:.09;z-index:1}
+  .tag{align-self:flex-start;display:inline-block;background:var(--pink100);color:var(--pink600);font-weight:600;font-size:26px;padding:10px 20px;margin-top:40px}
+</style></head><body>
+<template id="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/><circle cx="53" cy="6" r="5" fill="#d954aa"/><circle cx="39" cy="20" r="5" fill="#dda15e"/></svg></template>
+
+<section class="slide" id="s1">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <svg class="stairs" viewBox="0 0 64 64"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/></svg>
+  <div class="top"><div class="wm" data-mark><div><b>Tier<span>Up</span></b><small>Team Up, TierUp</small></div></div><span class="count">1 / 4</span></div>
+  <div class="body">
+    <div class="kicker">Peer tutoring for high schoolers</div>
+    <h1>Stuck in Algebra?<br>A classmate <span class="gold">already</span> <span class="pink">aced it.</span></h1>
+    <span class="tag">Help from someone your age</span>
+  </div>
+  <div class="foot"><span>Students helping students</span><span>Swipe →</span></div>
+</section>
+
+<section class="slide" id="s2">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <svg class="stairs" viewBox="0 0 64 64"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/></svg>
+  <div class="top"><div class="wm" data-mark><div><b>Tier<span>Up</span></b><small>Team Up, TierUp</small></div></div><span class="count">2 / 4</span></div>
+  <div class="body">
+    <div class="kicker">Get help</div>
+    <h1>Free help,<br><span class="pink">right at school.</span></h1>
+    <ul class="list">
+      <li><span class="tick">✓</span>Tutors your teachers approved</li>
+      <li><span class="tick">✓</span>Meet in your school's library or an approved room</li>
+      <li><span class="tick">✓</span>Book a time you're both free</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Free for students</span><span>Swipe →</span></div>
+</section>
+
+<section class="slide" id="s3">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <svg class="stairs" viewBox="0 0 64 64"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/></svg>
+  <div class="top"><div class="wm" data-mark><div><b>Tier<span>Up</span></b><small>Team Up, TierUp</small></div></div><span class="count">3 / 4</span></div>
+  <div class="body">
+    <div class="kicker">Give help</div>
+    <h1 style="font-size:74px">Good at a subject?<br><span class="pink">Earn service hours.</span></h1>
+    <ul class="list">
+      <li><span class="num">1</span>Pick a subject you aced</li>
+      <li><span class="num">2</span>Your teacher approves you</li>
+      <li><span class="num">3</span>Tutor a classmate</li>
+      <li><span class="num">4</span>Your hours go to your teacher for sign-off</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Tutors earn service hours</span><span>Swipe →</span></div>
+</section>
+
+<section class="slide" id="s4">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <svg class="stairs" viewBox="0 0 64 64"><path d="M4 58 H18 V44 H32 V30 H46 V16 H60" fill="none" stroke="#3b2314" stroke-width="7"/></svg>
+  <div class="top"><div class="wm" data-mark><div><b>Tier<span>Up</span></b><small>Team Up, TierUp</small></div></div><span class="count">4 / 4</span></div>
+  <div class="body">
+    <div class="kicker">Not at a TierUp school yet?</div>
+    <h1>Meet online or at a <span class="pink">public library.</span></h1>
+    <ul class="list">
+      <li><span class="tick">✓</span>Volunteer, or set your own rate</li>
+      <li><span class="tick">✓</span>Every tutor approved by TierUp</li>
+      <li><span class="tick">✓</span>Public places only, never someone's home</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Team Up, TierUp</span><span class="pill">Link in bio →</span></div>
+</section>
+
+<script>
+  const mark = document.getElementById("mark").innerHTML;
+  document.querySelectorAll("[data-mark]").forEach((el) => el.insertAdjacentHTML("afterbegin", mark));
+</script>
+</body></html>
