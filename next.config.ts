@@ -5,8 +5,7 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // The microphone is allowed for TierUp's own pages only (session transcripts), never for embeds.
-  // geolocation=(self): "Use my location" when finding libraries nearby (PLAN-nearby-libraries.md); TierUp's own pages only.
-  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(self), payment=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), payment=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
 

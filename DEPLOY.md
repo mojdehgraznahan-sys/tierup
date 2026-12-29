@@ -300,17 +300,13 @@ The independent path is off until you turn it on. It has two switches (decided 2
 The app refuses to start in production if a switch is on without its settings. Production builds run the
 database migrations automatically (`vercel.json`).
 
-**Libraries near an address** (`PLAN-nearby-libraries.md`): tutors and learners on the independent path type an
-address or ZIP code, or use their location, and pick from the public libraries within 10 miles, found with Google.
-1. In the Google Cloud project: **APIs & Services → Library**. Enable **Geocoding API** and **Places API (New)**.
-   Billing must be on; the monthly free allowance should cover sign-up volume.
-2. **APIs & Services → Credentials → Create credentials → API key.** Under API restrictions, allow only those two
-   APIs. It's used from the server only, so no website restriction is needed. Keep it secret.
-3. Set `PLACES_PROVIDER=google` and `GOOGLE_MAPS_API_KEY=<the key>`, then redeploy.
-
-Without them, the search still works but only knows Fairfax ZIP codes and towns (a warning is logged). Every
-library a search finds is saved (`PublicPlace.source = "google"`). To take one off the list, set `active = false`
-on its row.
+**Libraries near a ZIP code** (`PLAN-nearby-libraries.md` §9): tutors and learners on the independent path type a
+ZIP code and pick from the public libraries within 10 miles. No key or setup: the ZIP code centers (Census
+Gazetteer) and the US public libraries (IMLS Public Libraries Survey) ship with the app in `src/server/data/`.
+Each library is saved the first time a search finds it (`PublicPlace.source = "imls"`). To take one off the list,
+set `active = false` on its row; it stays off. Fairfax County's branches come from TierUp's own list instead.
+Once a year, when IMLS publishes a new survey, download the CSV zip and the latest ZCTA Gazetteer file, run
+`npm run places:data -- <zcta.txt> <outlet.csv>`, and commit `src/server/data/`.
 
 ## Launch check
 

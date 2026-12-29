@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "jobs": "dotenv -e .env -- tsx scripts/jobs.ts",
     "db:seed:catalog": "tsx prisma/seed/catalog-cli.ts",
+    "places:data": "tsx scripts/places-data.ts",
     "db:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate",
     "test:e2e": "playwright test"

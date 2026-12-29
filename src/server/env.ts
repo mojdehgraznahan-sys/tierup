@@ -36,10 +36,6 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   } else if (env.ALLOW_FAKE_MEET !== "true") {
     problems.push('MEET_PROVIDER must be "google" in production (or set ALLOW_FAKE_MEET=true for a preview without real Meet links)');
   }
-  // Libraries near an address (PLAN-nearby-libraries.md): Google's Geocoding and Places APIs on the independent path.
-  // Not a start-up failure without it: the fake still offers the libraries already in the database (a warning is
-  // logged when it's used in production; see integrations/places).
-  if (env.PLACES_PROVIDER === "google") need("GOOGLE_MAPS_API_KEY", "PLACES_PROVIDER=google");
   // AI session summaries are optional; when on, they need a key, and the fake is for previews only.
   if (env.AI_SUMMARIES === "claude") need("ANTHROPIC_API_KEY", "AI_SUMMARIES=claude");
   if (env.AI_SUMMARIES === "fake") problems.push('AI_SUMMARIES=fake writes placeholder summaries; use "claude" or leave it unset in production');

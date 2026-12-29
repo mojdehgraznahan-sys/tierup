@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { boundingBox, milesBetween, milesText } from "@/lib/geo";
-import { GooglePlacesProvider, toFound } from "@/server/integrations/places/google";
-import { PlacesUnavailableError } from "@/server/integrations/places/types";
+import { surveyLibrariesNear, zipCenter } from "@/server/library-data";
 
-// Libraries near an address (PLAN-nearby-libraries.md): distances, and reading Google's answers.
+// Libraries near a ZIP code (PLAN-nearby-libraries.md §9): distances, and the Census and IMLS data shipped with the app.
 
 const OAKTON = { lat: 38.8839576, lng: -77.3025467 };
 const PATRICK_HENRY = { lat: 38.8871875, lng: -77.2439375 };
@@ -34,81 +33,31 @@ describe("distances", () => {
   });
 });
 
-const place = (over: Record<string, unknown> = {}) => ({
-  id: "ChIJ-oakton",
-  displayName: { text: "Oakton Library" },
-  formattedAddress: "10304 Lynnhaven Pl, Oakton, VA 22124, USA",
-  location: { latitude: 38.884, longitude: -77.3025 },
-  businessStatus: "OPERATIONAL",
-  types: ["library", "point_of_interest"],
-  addressComponents: [
-    { longText: "10304", types: ["street_number"] },
-    { longText: "Lynnhaven Place", types: ["route"] },
-    { longText: "Oakton", types: ["locality"] },
-    { longText: "Virginia", shortText: "VA", types: ["administrative_area_level_1"] },
-    { longText: "United States", shortText: "US", types: ["country"] },
-    { longText: "22124", types: ["postal_code"] },
-  ],
-  ...over,
-});
-
-describe("reading Google Places results", () => {
-  it("turns a result into a library", () => {
-    expect(toFound(place())).toEqual({
-      googlePlaceId: "ChIJ-oakton",
-      name: "Oakton Library",
-      address: "10304 Lynnhaven Place",
-      city: "Oakton",
-      state: "VA",
-      zip: "22124",
-      lat: 38.884,
-      lng: -77.3025,
-      types: ["library", "point_of_interest"],
-      businessStatus: "OPERATIONAL",
-    });
+describe("the ZIP code and library data", () => {
+  it("knows the center of every US ZIP code, and nothing else", async () => {
+    const oakton = await zipCenter("22124");
+    expect(milesBetween(oakton!, OAKTON)).toBeLessThan(3);
+    expect(await zipCenter("99501")).not.toBeNull(); // Anchorage
+    expect(await zipCenter("96813")).not.toBeNull(); // Honolulu
+    expect(await zipCenter("00000")).toBeNull();
+    expect(await zipCenter("2214")).toBeNull();
   });
 
-  it("skips results outside the US or without a location", () => {
-    const canada = place({ addressComponents: [{ longText: "Canada", shortText: "CA", types: ["country"] }, { shortText: "ON", types: ["administrative_area_level_1"] }] });
-    expect(toFound(canada)).toBeNull();
-    expect(toFound(place({ location: undefined }))).toBeNull();
-  });
-});
-
-describe("the Google provider", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const stub = (body: unknown, status = 200) => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status }));
-    vi.stubGlobal("fetch", fetch);
-    return fetch;
-  };
-
-  it("geocodes in the US only, and reads 'nothing found' as null", async () => {
-    const google = new GooglePlacesProvider("test-key");
-    const fetch = stub({ status: "OK", results: [{ geometry: { location: { lat: 30.27, lng: -97.74 } } }] });
-    expect(await google.geocode("Austin, TX")).toEqual({ lat: 30.27, lng: -97.74 });
-    const url = new URL(String((fetch.mock.calls[0] as unknown[])[0]));
-    expect(url.searchParams.get("components")).toBe("country:US");
-    stub({ status: "ZERO_RESULTS", results: [] });
-    expect(await google.geocode("nowhere at all")).toBeNull();
+  it("finds public libraries anywhere in the US, within the radius", async () => {
+    const austin = (await zipCenter("78701"))!;
+    const near = await surveyLibrariesNear(austin, 10);
+    expect(near.length).toBeGreaterThan(5);
+    expect(near.every((l) => l.state === "TX" && milesBetween(austin, l) <= 10)).toBe(true);
+    expect(near.map((l) => l.name)).toContain("Austin Public Library");
   });
 
-  it("reports Google refusing or failing as 'unavailable', without the address in the error", async () => {
-    const google = new GooglePlacesProvider("test-key");
-    stub({ status: "REQUEST_DENIED" });
-    const err = await google.geocode("12 Secret Lane, Vienna VA").catch((e) => e);
-    expect(err).toBeInstanceOf(PlacesUnavailableError);
-    expect(String(err.message)).not.toContain("Secret");
-    stub({}, 500);
-    await expect(google.nearbyLibraries(OAKTON, 16093)).rejects.toBeInstanceOf(PlacesUnavailableError);
-  });
-
-  it("asks Places for libraries within the radius, nearest first", async () => {
-    const google = new GooglePlacesProvider("test-key");
-    const fetch = stub({ places: [place()] });
-    const found = await google.nearbyLibraries(OAKTON, 16093.44);
-    expect(found.map((f) => f.name)).toEqual(["Oakton Library"]);
-    const body = JSON.parse(String(((fetch.mock.calls[0] as unknown[])[1] as RequestInit).body));
-    expect(body).toMatchObject({ includedTypes: ["library"], rankPreference: "DISTANCE", locationRestriction: { circle: { radius: 16093.44 } } });
+  it("leaves out Fairfax County's branches (TierUp lists those itself), bookmobiles, and outlets that aren't a library to meet in", async () => {
+    const near = await surveyLibrariesNear(OAKTON, 10);
+    expect(near.some((l) => l.sourceId.startsWith("VA0026-"))).toBe(false);
+    expect(near.map((l) => l.name)).toContain("Mary Riley Styles Public Library");
+    const all = await surveyLibrariesNear({ lat: 39.5, lng: -98.35 }, 5000);
+    expect(all.length).toBeGreaterThan(15000);
+    expect(all.filter((l) => /\b(bookmobile|law library|talking books?|access services)\b/i.test(l.name))).toEqual([]);
+    expect(new Set(all.map((l) => l.state)).size).toBe(51);
   });
 });

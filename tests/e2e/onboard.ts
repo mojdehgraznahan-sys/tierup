@@ -66,7 +66,7 @@ export async function fillStep(page: Page, a: Answers): Promise<string> {
   } else if (h2 === "Where and when do you want to meet?") {
     await main.locator("label.seg-opt", { hasText: "Both" }).click();
     // Libraries within 10 miles of an address (the fake geocoder knows Fairfax ZIP codes).
-    await page.getByLabel("Where are you starting from?").fill("22124");
+    await page.getByLabel("Your ZIP code").fill("22124");
     await main.getByRole("button", { name: "Find libraries" }).click();
     await main.getByRole("button", { name: /^Oakton Library · / }).click();
     await chip("Evenings").click();

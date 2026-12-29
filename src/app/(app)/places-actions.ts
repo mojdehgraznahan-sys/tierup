@@ -6,8 +6,8 @@ import { librariesNear, type nearbyQuery } from "@/server/services/places";
 import type { z } from "zod";
 
 /**
- * Libraries within 10 miles of an address, a ZIP code, or the browser's location (PLAN-nearby-libraries.md).
- * Signed-in users only (onboarding included). The address isn't stored.
+ * Libraries within 10 miles of a ZIP code (PLAN-nearby-libraries.md §9). Signed-in users only (onboarding
+ * included). The ZIP code isn't stored.
  */
 export async function findLibrariesAction(query: z.input<typeof nearbyQuery>) {
   const user = await requireUser();

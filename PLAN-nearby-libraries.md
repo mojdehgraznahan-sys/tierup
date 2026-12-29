@@ -199,3 +199,23 @@ Not recommended.
    point and the library search runs locally). Recommended: remove it, for a single simple input.
 3. Load **every US state** now (about 17,000 libraries; the table stays small), or only the states TierUp is
    in? Recommended: every state, since the search is nationwide.
+
+**Decisions (2026-12-29, "build the zip code only library search"):** the recommended answers. 1: Census ZCTA +
+IMLS. 2: "Use my location" removed. 3: every state (and DC).
+
+**Built (2026-12-29):**
+- Data: `scripts/places-data.ts` (`npm run places:data -- <zcta.txt> <outlet.csv>`) writes
+  `src/server/data/zip-centers.json` (2025 Gazetteer, 33,791 ZIP codes) and `us-libraries.json` (IMLS FY 2024,
+  16,583 libraries: central and branch only; bookmobiles, books-by-mail, closed and temporarily closed outlets,
+  territories, and service outlets like "Access Services" or law and local-history collections left out). Names are
+  title-cased.
+- Shipped with the app instead of loaded into the database: `src/server/library-data.ts` reads them on first use.
+  Libraries are saved as `PublicPlace` (source `imls`, `sourceId` = IMLS outlet id) the first time a search finds
+  them (`createMany … skipDuplicates`), so a row TierUp turned off stays off and no production load is needed.
+- Fairfax County (IMLS system `VA0026`) is skipped: TierUp's curated list is the source there (the survey has old
+  addresses for Patrick Henry and the closed Kingstowne site).
+- Migration `20261229200000_zip_library_search`: `googlePlaceId` renamed `sourceId`.
+- Removed: the Google provider and fake (`src/server/integrations/places/`), `PLACES_PROVIDER`,
+  `GOOGLE_MAPS_API_KEY`, the "unavailable" state, "Use my location" (Permissions-Policy back to `geolocation=()`).
+- UI: "Your ZIP code", digits only, 5 at most; "Find libraries" is off until there are 5 digits.
+- Tests: `tests/unit/places.test.ts`, `tests/integration/places.test.ts`, `tests/e2e/nearby-libraries.spec.ts`.

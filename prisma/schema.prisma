@@ -540,23 +540,24 @@ model TutorProfile {
 /// Curated public places where independent sessions may happen in person (libraries only for now).
 /// Managed by TierUp admins. Never a private address.
 model PublicPlace {
-  id            String   @id @default(cuid())
-  name          String
+  id        String   @id @default(cuid())
+  name      String
   /// "library"
-  kind          String   @default("library")
-  address       String
-  city          String
-  state         UsState
-  zip           String
-  lat           Float?
-  lng           Float?
-  active        Boolean  @default(true)
-  /// Google's place id, for libraries found by the nearby search (PLAN-nearby-libraries.md). Null for rows added
-  /// by hand that no search has matched yet.
-  googlePlaceId String?  @unique
-  /// "curated" (added by TierUp, like the FCPL list) or "google" (saved from a nearby search).
-  source        String   @default("curated")
-  createdAt     DateTime @default(now())
+  kind      String   @default("library")
+  address   String
+  city      String
+  state     UsState
+  zip       String
+  lat       Float?
+  lng       Float?
+  active    Boolean  @default(true)
+  /// The IMLS Public Libraries Survey outlet id ("VA0026-029") for libraries saved from the ZIP code search
+  /// (PLAN-nearby-libraries.md §9). Null for rows added by hand.
+  sourceId  String?  @unique
+  /// "curated" (added by TierUp, like the FCPL list), "imls" (saved from the ZIP code search), or "google" (from
+  /// the earlier Google search).
+  source    String   @default("curated")
+  createdAt DateTime @default(now())
 
   tutors   TutorPlace[]
   sessions TutoringSession[]
